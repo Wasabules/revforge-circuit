@@ -128,7 +128,7 @@ export async function cornicheScene(map: CornicheMap, options: MapSceneOptions):
   const ground = map.groundModel;
 
   // ── Le bâti ──
-  const d = new Decor(480);
+  const d = new Decor(640);
   map.guards.forEach((g, i) => {
     const w = g.wall;
     if (g.kind === 'parapet') parapet(d, w);
@@ -191,6 +191,7 @@ export async function cornicheScene(map: CornicheMap, options: MapSceneOptions):
   }
   land.merge([420, 1100]);
   for (const t of isles(material.terrain)) land.add(t, [1500]);
+  land.gather(1100);
   setStreets(null);
   await breathe();
 

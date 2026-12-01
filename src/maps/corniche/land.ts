@@ -259,6 +259,9 @@ export class LandLayer implements Layer, ShadowSource {
     this.pending.clear();
   }
 
+  /** Les quartiers : des tuiles voisines, et leur dernière finesse réunie en un seul dessin, pour quand elles sont toutes loin. */
+  private readonly clusters: { mesh: THREE.Mesh; tiles: { tile: LodTile; steps: readonly number[] }[]; shown: boolean }[] = [];
+
   add(tile: LodTile, steps: readonly number[]): void {
     this.tiles.push({ tile, steps });
     this.object.add(tile.mesh);
@@ -266,6 +269,39 @@ export class LandLayer implements Layer, ShadowSource {
   }
   update(eye: THREE.Vector3): void {
     for (const { tile, steps } of this.tiles) tile.select(Math.max(0, tile.center.distanceTo(eye) - tile.radius * 0.75), steps);
+    for (const c of this.clusters) {
+      // Les tuiles sont toutes à leur dernière finesse : le quartier est exactement la même chose, en un dessin. Rien ne change à l'œil.
+      let near = Infinity;
+      for (const { tile, steps } of c.tiles) near = Math.min(near, tile.center.distanceTo(eye) - tile.radius * 0.75 - (steps[tile.triangles.length - 2] ?? 0));
+      const shown = near > 0;
+      if (shown === c.shown) continue;
+      c.shown = shown;
+      c.mesh.visible = shown;
+      for (const { tile } of c.tiles) tile.mesh.visible = !shown;
+    }
+  }
+  /** Range les tuiles par quartiers de `size` m. */
+  gather(size: number): void {
+    const groups = new Map<string, { tile: LodTile; steps: readonly number[] }[]>();
+    for (const t of this.tiles) {
+      const k = `${(t.tile.mesh.material as THREE.Material).id},${Math.floor(t.tile.center.x / size)},${Math.floor(t.tile.center.y / size)}`;
+      const list = groups.get(k);
+      if (list) list.push(t);
+      else groups.set(k, [t]);
+    }
+    for (const tiles of groups.values()) {
+      // Une tuile qui garde ses mailles fines (la bouche d'un tunnel) ne passe pas par là.
+      const light = tiles.filter((t) => t.tile.triangles.length > 1 || t.tile.triangles[0] < 400);
+      if (light.length < 2) continue;
+      const mesh = new THREE.Mesh(compact(light.map((t) => t.tile)), light[0].tile.mesh.material);
+      mesh.matrixAutoUpdate = false;
+      mesh.receiveShadow = true;
+      mesh.renderOrder = 5;
+      mesh.visible = false;
+      mesh.name = 'quartier';
+      this.object.add(mesh);
+      this.clusters.push({ mesh, tiles: light, shown: false });
+    }
   }
   cast(attributes: Record<string, THREE.BufferAttribute>, index: number[], tile: LodTile): void {
     const g = new THREE.BufferGeometry();
@@ -287,9 +323,51 @@ export class LandLayer implements Layer, ShadowSource {
   }
   dispose(): void {
     for (const { tile } of this.tiles) tile.dispose();
+    for (const c of this.clusters) c.mesh.geometry.dispose();
     for (const c of this.casters) c.mesh.geometry.dispose();
     this.casterMaterial.dispose();
   }
+}
+
+/** La dernière finesse de plusieurs tuiles, avec les seuls sommets qu'elle lit. */
+function compact(tiles: readonly LodTile[]): THREE.BufferGeometry {
+  const last = tiles.map((t) => {
+    const l = (t as unknown as { levels: THREE.BufferGeometry[] }).levels;
+    return l[l.length - 1];
+  });
+  const maps = last.map((g) => {
+    const used = new Int32Array(g.getAttribute('position').count).fill(-1);
+    const a = g.index!.array;
+    let n = 0;
+    const order: number[] = [];
+    for (let k = 0; k < a.length; k++) if (used[a[k]] < 0) {
+      used[a[k]] = n++;
+      order.push(a[k]);
+    }
+    return { used, order };
+  });
+  const total = maps.reduce((sum, m) => sum + m.order.length, 0);
+  const out = new THREE.BufferGeometry();
+  for (const name of Object.keys(last[0].attributes)) {
+    const first = last[0].getAttribute(name) as THREE.BufferAttribute, w = first.itemSize;
+    const array = new (first.array.constructor as new (n: number) => THREE.TypedArray)(total * w);
+    let at = 0;
+    last.forEach((g, i) => {
+      const src = (g.getAttribute(name) as THREE.BufferAttribute).array;
+      for (const v of maps[i].order) for (let k = 0; k < w; k++) array[at++] = src[v * w + k];
+    });
+    out.setAttribute(name, new THREE.BufferAttribute(array, w, first.normalized));
+  }
+  const idx: number[] = [];
+  let base = 0;
+  last.forEach((g, i) => {
+    const a = g.index!.array;
+    for (let k = 0; k < a.length; k++) idx.push(maps[i].used[a[k]] + base);
+    base += maps[i].order.length;
+  });
+  out.setIndex(new THREE.BufferAttribute(total > 65535 ? Uint32Array.from(idx) : Uint16Array.from(idx), 1));
+  out.computeBoundingSphere();
+  return out;
 }
 
 /** Plusieurs tuiles de même matière en une seule, finesse par finesse. */

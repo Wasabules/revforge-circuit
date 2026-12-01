@@ -336,8 +336,8 @@ export function buildCorniche(): CornicheMap {
   const half = (s: number): number => Math.min(main.widths(s, 1).half, main.widths(s, -1).half);
   for (const s of VIADUCT_JOINTS) pads.push(new PatchPad(main, s, 0, 0.06, half(s) - 0.15, 0.14, 0.0065), new PatchPad(main, s + 0.5, 0, 0.1, half(s) - 0.15, 0.16, -0.004));
   for (const s of [WORKS.bridge[0] + 0.5, WORKS.bridge[1] - 0.5]) pads.push(new PatchPad(main, s, 0, 0.06, half(s) - 0.15, 0.14, 0.0065));
-  for (const s of SEAMS) pads.push(new PatchPad(main, s, 0, 0.05, 3.3, 0.18, (hash2(s, 1, 43) < 0.5 ? 1 : -1) * 0.007));
-  for (const [a, b, r, l] of PATCHES) pads.push(new PatchPad(main, 0.5 * (a + b), 0.5 * (r + l), 0.5 * (b - a) - 0.12, 0.5 * (l - r) - 0.12, 0.24, 0.0085));
+  for (const s of SEAMS) pads.push(new PatchPad(main, s, 0, 0.05, 3.3, 0.18, (hash2(s, 1, 43) < 0.5 ? 1 : -1) * 0.006));
+  for (const [a, b, r, l] of PATCHES) pads.push(new PatchPad(main, 0.5 * (a + b), 0.5 * (r + l), 0.5 * (b - a) - 0.12, 0.5 * (l - r) - 0.12, 0.24, 0.0062));
   // La chaussée fatiguée : des affaissements au bord, des bosses de racines, quelques cuvettes.
   for (let k = 0; k < 26; k++) {
     const s = t0 + 30 + ((t1 - t0 - 60) * (k + hash2(k, 1, 47))) / 26, side = hash2(k, 2, 47) < 0.62 ? -1 : 1;
@@ -582,7 +582,7 @@ export function buildCorniche(): CornicheMap {
   }
   for (const [s, d] of [[5300, -4.3], [5306, -4.3], [5460, 4.2]] as const) {
     const p = P(s, d);
-    props.push(propAt(ground, p[0], p[1], 0, 'barrel'));
+    props.push(propAt(ground, p[0], p[1], 0, 'cone'));
   }
 
   // ── Les tracés ──
