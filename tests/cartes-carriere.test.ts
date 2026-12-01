@@ -105,6 +105,22 @@ describe('la Carrière, son sol', () => {
     expect(checked).toBeGreaterThan(150);
     expect(open).toBe(0);
   });
+  test('chaque front a sa paroi : rien n’y entre', () => {
+    const statics = new Statics(map);
+    const s = newSample();
+    let open = 0, count = 0;
+    for (const f of map.faces) for (let i = 4; i + 4 < f.points.length; i += 2) {
+      const [x, y] = f.points[i], [ax, ay] = f.points[i - 2], [bx, by] = f.points[i + 2];
+      const l = Math.hypot(bx - ax, by - ay), nx = -(by - ay) / l, ny = (bx - ax) / l;
+      // De 5 m devant à 2 m dedans, à mi-hauteur d'une caisse.
+      const z = ground(x - 5 * nx, y - 5 * ny, s).height + 0.6;
+      count++;
+      if (statics.clearShare(x - 5 * nx, y - 5 * ny, z, 7 * nx, 7 * ny, 0, 0.1) > 0.999) open++;
+    }
+    console.log(`carrière : ${count} points de front, ${open} sans paroi devant`);
+    expect(count).toBeGreaterThan(600);
+    expect(open / count).toBeLessThan(0.03);
+  });
   test('un appel coûte moins de 2 µs, la piste dessinée est à moins d’un centimètre hors de la tôle ondulée', () => {
     const us = callTime(ground, map.road);
     const tiles = ribbonTiles(map.flat, 0, ribbonExtent(map.flat, 0, 4), { ground: (_x, _y, _z, _s, out) => out.fill(1), tile: 60, step: 1 }, new THREE.MeshBasicMaterial());

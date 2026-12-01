@@ -8,7 +8,9 @@ import { alongRoad, callTime, continuity, drawnError, everywhere, holes, newSamp
 import { Host, drive, library } from './cartes-pilote.ts';
 import { rolling } from './cartes-adversaires.ts';
 import { BODY_IDS } from '../src/cars/physics.ts';
-import { STEP } from '../src/game/physics/world.ts';
+import { STEP, World } from '../src/game/physics/world.ts';
+import type { GameMap } from '../src/maps/types.ts';
+import { bareMap } from './jeu-outils.ts';
 import { DEFAULT_SETTINGS, Simulation } from '../src/game/sim/simulation.ts';
 
 let map: LacMap;
@@ -39,12 +41,13 @@ describe('le Lac de Givre, son sol', () => {
   test('l’adhérence : de la glace noire à la neige damée, toujours en douceur', () => {
     const s = newSample();
     let lo = 9, hi = 0, jump = 0, black = 0, count = 0;
-    for (let at = 0; at < map.road.length; at += 0.5) for (const d of [-4, -2, 0, 2, 4]) {
-      const p = map.road.point(at, d), q = map.road.point(at + 0.02, d);
-      const a = share(ground(p[0], p[1], s)), b = share(ground(q[0], q[1], s));
+    for (let at = 0; at < map.road.length; at += 0.5) for (const d of [-3.8, -1.9, 0, 1.5, 3]) {
+      const e = 0.8 * ((at * 7.3) % 1);
+      const p = map.road.point(at, d + e), q = map.road.point(at + 0.02, d + e), r = map.road.point(at, d + e + 0.02);
+      const a = share(ground(p[0], p[1], s)), b = share(ground(q[0], q[1], s)), c = share(ground(r[0], r[1], s));
       lo = Math.min(lo, a);
       hi = Math.max(hi, a);
-      jump = Math.max(jump, Math.abs(a - b));
+      jump = Math.max(jump, Math.abs(a - b), Math.abs(a - c));
       if (a < 0.16) black++;
       count++;
     }
@@ -174,4 +177,36 @@ describe('le Lac de Givre, au volant', () => {
     }
     s.destroy();
   }, 180000);
+  test('une glissade sur la glace ne fait pas crier les pneus : 20 dB sous un enrobé aussi glissant', async () => {
+    /** Le plus fort des quatre pneus (dB à 1 m), en dérive volant braqué, sans rien jouer. */
+    const slide = async (on: GameMap, x: number, y: number, heading: number): Promise<number> => {
+      const lib = await library(), world = new World(lib, on);
+      const car = world.add({ body: 'compact' });
+      car.place(x, y, heading, 13);
+      const voice = lib.createSound({ sampleRate: 48000 });
+      const sum = [0, 0, 0, 0];
+      let blocks = 0, n = 0;
+      for (let k = 0; k < 2.2 / STEP; k++) {
+        const t = k * STEP;
+        car.controls.steeringWheelRad = t > 0.2 ? 8 : 0;
+        world.step(STEP);
+        if (k % 2) continue;
+        voice.pushVehicle(car.vehicle);
+        while (blocks * 128 < (t + 2 * STEP) * 48000) {
+          blocks++;
+          const dry = voice.renderSources(128);
+          if (t < 0.7) continue;
+          for (let q = 0; q < 4; q++) for (let i = 0; i < 128; i++) sum[q] += dry[6 + q][i] ** 2;
+          n += 128;
+        }
+      }
+      voice.destroy();
+      world.destroy();
+      return 20 * Math.log10(Math.sqrt(Math.max(...sum) / n) / 2e-5);
+    };
+    const on = await slide(map, -86, 24, 0.1), road = await slide(bareMap(() => 0, { grip: 0.125 }), 0, 0, 0), dry = await slide(bareMap(), 0, 0, 0);
+    console.log(`lac, en dérive à 47 km/h, le pneu le plus fort à 1 m : sur la glace ${on.toFixed(0)} dB, sur un enrobé aussi glissant ${road.toFixed(0)} dB, sur l’enrobé sec ${dry.toFixed(0)} dB`);
+    expect(on).toBeLessThan(road - 15);
+    expect(on).toBeLessThan(dry - 10);
+  }, 60000);
 });

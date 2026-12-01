@@ -87,6 +87,10 @@ function heaps(x: number, y: number): number {
   return z;
 }
 
+/** Le creux des lacets : entre les deux jambes, une pente douce de l'une à l'autre, pas la banquette. La part du creux, et sa hauteur. */
+const islet = (x: number, y: number): [number, number] =>
+  x > 0 ? [smooth(44, 88, x) * smooth(117, 110, x) * smooth(120, 125, y) * smooth(156, 151, y), 27 + (4.4 * (y - 118)) / 40] : [smooth(-183, -176, x) * smooth(-104, -148, x) * smooth(80, 85, y) * smooth(116, 111, y), 15.6 + (4.4 * (y - 78)) / 40];
+
 /** Le sol de la carrière : celui de la boîte à outils, et la tôle ondulée de la piste. */
 export class QuarryGround extends Ground {
   /** Par nœud de la piste : la part d'ondulation (0 à 1). */
@@ -236,7 +240,8 @@ export function buildCarriere(): CarriereMap {
     base: (x, y, trend, near) => {
       const f = outward(x, y);
       const floor = smooth(-2, -8, f) * smooth(FLOOR.south - 2, FLOOR.south + 8, y);
-      return benches(x, y) + trend * smooth(9, 2, near) + (heaps(x, y) + 0.16 * fbm(x / 17, y / 17, 3, 931)) * floor * smooth(1, 7, near) + 0.5 * fbm(x / 13, y / 13, 2, 932) * (1 - floor) * smooth(2, 9, near);
+      const [dip, level] = islet(x, y);
+      return benches(x, y) * (1 - dip) + level * dip + trend * smooth(9, 2, near) * (1 - dip) + (heaps(x, y) + 0.16 * fbm(x / 17, y / 17, 3, 931)) * floor * smooth(1, 7, near) + 0.5 * fbm(x / 13, y / 13, 2, 932) * (1 - floor) * smooth(2, 9, near);
     },
   }));
   const heapAt = (x: number, y: number): boolean => {
@@ -391,6 +396,12 @@ export function buildCarriere(): CarriereMap {
   const bund = wallThrough(flat, south, { kind: 'rock', height: 1.05, thickness: 1.7, step: 6 });
   walls.push(bund);
   merlons.push(bund);
+  // Au creux des lacets, un merlon du pied du front à la corde : on ne coupe pas.
+  for (const [x0, x1, y] of [[34, 97, 138], [-96, -163, 98]]) {
+    const m = wallThrough(flat, [[x0, y + 3], [0.5 * (x0 + x1), y - 1], [x1, y]], { kind: 'rock', height: 1.05, thickness: 1.7, step: 5 });
+    walls.push(m);
+    merlons.push(m);
+  }
 
   // ── Les blocs sciés du passage, les engins, la trémie ──
   const rng = new Rng(91);

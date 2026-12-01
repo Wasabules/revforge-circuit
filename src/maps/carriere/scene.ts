@@ -191,7 +191,7 @@ export async function carriereScene(map: CarriereMap, options: MapSceneOptions):
     out.fill(0);
     const n = fbm(x / 27, y / 27, 3, 991), big = fbm(x / 80, y / 80, 2, 992);
     // Les fronts ont leur maillage ; un remblai, lui, est de terre et de débris, jusqu'à son talus.
-    const rock = smooth(1.35, 1.95, slope + 0.3 * n);
+    const rock = smooth(1.7, 2.3, slope + 0.3 * n);
     const w = wild(x, y) ? smooth(-0.35, 0.25, n + 0.5 * big + 0.1) : 0;
     const coarse = smooth(0.12, 0.45, n) * 0.4 + smooth(0.2, 0.5, slope) * 0.5;
     out[R] = rock;
