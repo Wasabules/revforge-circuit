@@ -148,8 +148,9 @@ copie. `MapScene.setShadows` change de niveau (`off`, `low`, `medium`, `high`) s
 Les cartes de nuit (`ville`, `port` ; `src/maps/scene/night.ts`) n'ajoutent aucune lumière three : `lamps.ts` cuit une fois, en plan, ce que les réverbères
 (et la lune) versent au sol, murs compris, et toutes les matières la lisent à leur place, voitures comprises (`MapScene.adopt`). `mirror.ts` rend dans une
 petite cible les seules lueurs et façades, vues de sous la route : `urban.ts` les y lit, nettes dans une flaque, étirées sur un enrobé mouillé. Les façades
-(`facades.ts`) sont des prismes dont les fenêtres se calculent au point regardé. Une ville est un relief lisse où l'on pose des îlots (`kit/blocks.ts`) : la
-rue est ce qui reste entre eux, les carrefours n'ont rien à raccorder. Les voitures garées (`parked.ts`) sont celles du jeu, en deux finesses instanciées.
-`GameMap.ceiling` retient les caméras sous une voûte.
+(`facades.ts`) sont des prismes dont les fenêtres, et les boutiques derrière leur vitrine, se calculent au point regardé ; le bardage du port aussi
+(`port/cladding.ts`). Une ville est un relief lisse où l'on pose des îlots (`kit/blocks.ts`) : la
+rue est ce qui reste entre eux, les carrefours n'ont rien à raccorder. Les voitures garées (`parked.ts`) sont celles du jeu, fondues dans un worker sans ce que nul ne voit du dehors, en cinq finesses instanciées ; la carte n'en
+connaît que l'encombrement (`kit/parked.ts`), d'où leurs murs et leur pose. `GameMap.ceiling` retient les caméras sous une voûte.
 
 Les murs ne se déforment pas et les voitures non plus. Le tactile est sommaire.

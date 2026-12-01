@@ -504,7 +504,7 @@ vec3 shopInside(vec2 p, vec2 lean, float half_, float hi, float seed, float kind
       vec2 b = vec2(fract(q.x / 0.46) * 0.46 / 0.085, (q.y - 0.45) / 0.07);
       b.x += 0.5 * mod(floor(b.y), 2.0);
       float round_ = 1.0 - detail * 0.55 * smoothstep(0.1, 0.5, length(fract(b) - 0.5));
-      vec3 pile = 0.05 + 0.42 * vec3(fract(g * 7.1), fract(g * 11.9) * 0.85, fract(g * 5.3) * 0.3);
+      vec3 pile = mix(vec3(0.2, 0.17, 0.11), 0.04 + 0.36 * vec3(fract(g * 7.1), fract(g * 11.9) * 0.85, fract(g * 5.3) * 0.4), 0.7);
       c = mix(c, pile * round_ * power, on);
       c = mix(c, vec3(0.26, 0.17, 0.09) * power, max(cover(fract((q.y - 0.45) / 0.2 + 0.5) - 0.5, 0.1, i * 0.2) * cover(q.y - 0.75, 0.31, i), cover(q.y - 0.22, 0.23, i) * (0.5 + 0.3 * lines(q.x / 0.12, 0.1))));
     } else if (kind > 3.5 || kind < 0.5) {

@@ -25,6 +25,8 @@ for (const [map, [car, ...views]] of Object.entries(VIEWS)) {
   page.on('console', (m) => m.type() === 'error' && console.error('console :', m.text()));
   await page.goto(`${url}cartes.html?carte=${map}&bare=1&ratio=1&qualite=high&voiture=${car}`);
   await page.waitForFunction(() => globalThis.cartes?.ready, null, { timeout: 180000 });
+  // Les voitures garées prennent leur finesse de près un peu après le reste.
+  await page.waitForFunction(() => { const g = globalThis.cartes.scene.getObjectByName('garees'); globalThis.cartes.step(1, 1); return !g || g.userData.fine; }, null, { timeout: 60000 });
   const shot = async (name) => {
     await page.evaluate(() => globalThis.cartes.step(4, 3));
     await page.screenshot({ path: `${out}/${map}-${name}.jpg`, quality: 90, type: 'jpeg' });

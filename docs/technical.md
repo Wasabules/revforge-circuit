@@ -145,7 +145,8 @@ one, buildings dither, rocks sink into the ground, grass grows.
 Night maps (`ville`, `port`; `src/maps/scene/night.ts`) add no three light: `lamps.ts` bakes once, in plan, what the street lamps (and the moon) pour
 on the ground, walls included, and every material reads it at its own place, cars too (`MapScene.adopt`). `mirror.ts` renders only glows and façades into a
 small target, seen from under the road: `urban.ts` reads them there, sharp in a puddle, stretched on wet asphalt. Façades (`facades.ts`) are prisms whose
-windows are computed at the point you look at. A town is a smooth relief with blocks laid on it (`kit/blocks.ts`): the street is what remains between them,
-so junctions have nothing to join. Parked cars (`parked.ts`) are the game's own, instanced in two levels. `GameMap.ceiling` keeps cameras under a vault.
+windows, and the shops behind their panes, are computed at the point you look at; so is the cladding of the port (`port/cladding.ts`). A town is a smooth relief with blocks laid on it (`kit/blocks.ts`): the street is what remains between them,
+so junctions have nothing to join. Parked cars (`parked.ts`) are the game's own, melted in a worker without what nobody sees from outside, in five instanced levels; the map only knows their
+footprint (`kit/parked.ts`), hence their walls and how they sit. `GameMap.ceiling` keeps cameras under a vault.
 
 Walls do not deform, and neither do cars. Touch controls are basic.
