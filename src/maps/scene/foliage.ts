@@ -272,8 +272,8 @@ export const SPECIES: Record<Species, Shape> = {
   ash: { height: 15, crown: [4.3, 3.6, 5.7], cell: CELL.broadB, cell2: CELL.small, bark: CELL.bark, trunk: 0.34, cards: [140, 42], card: [1.6, 2.9], tint: [1, 1.02, 0.9] },
   poplar: { height: 21, crown: [2.1, 1.6, 9.8], cell: CELL.small, cell2: CELL.broadB, bark: CELL.bark, trunk: 0.32, cards: [190, 60], card: [1.75, 3.0], tint: [0.93, 1, 0.86] },
   birch: { height: 13, crown: [2.9, 3.2, 4.9], cell: CELL.small, cell2: CELL.broadB, bark: CELL.birch, trunk: 0.19, cards: [110, 34], card: [1.2, 2.2], tint: [1.08, 1.08, 0.86] },
-  spruce: { height: 19, crown: [3.3, 1.2, 0], cell: CELL.spruce, cell2: CELL.spruce, bark: CELL.bark, trunk: 0.3, cards: [17, 8], card: [1, 1], conifer: true, tint: [0.88, 0.98, 0.92] },
-  larch: { height: 17, crown: [3.0, 2.2, 0], cell: CELL.larch, cell2: CELL.larch, bark: CELL.bark, trunk: 0.28, cards: [14, 7], card: [1, 1], conifer: true, tint: [1.06, 1, 0.8] },
+  spruce: { height: 19, crown: [3.3, 1.2, 0], cell: CELL.spruce, cell2: CELL.spruce, bark: CELL.bark, trunk: 0.3, cards: [22, 12], card: [1, 1], conifer: true, tint: [0.88, 0.98, 0.92] },
+  larch: { height: 17, crown: [3.0, 2.0, 0], cell: CELL.larch, cell2: CELL.larch, bark: CELL.bark, trunk: 0.28, cards: [19, 11], card: [1, 1], conifer: true, tint: [1.06, 1, 0.8] },
   pine: { height: 15, crown: [3.6, 6.5, 4.0], cell: CELL.pine, cell2: CELL.pine, bark: CELL.bark, trunk: 0.3, cards: [90, 30], card: [1.5, 2.5], tint: [0.92, 1, 0.86] },
   bush: { height: 2.6, crown: [1.6, 0.1, 1.25], cell: CELL.bush, cell2: CELL.broadB, bark: CELL.bark, trunk: 0.05, cards: [34, 10], card: [0.8, 1.35], tint: [0.95, 0.98, 0.9] },
   young: { height: 6.5, crown: [1.7, 1.6, 2.3], cell: CELL.small, cell2: CELL.broadB, bark: CELL.bark, trunk: 0.1, cards: [54, 16], card: [0.9, 1.6], tint: [1.05, 1.06, 0.86] },
@@ -294,7 +294,7 @@ export function buildPlant(species: Species, lod: 0 | 1, seed: number): PlantSou
       const t = (w + 0.3 * rng.next()) / whorls;
       const z = cz + (H - cz - 0.35) * Math.pow(t, 0.92);
       const reach = cr * (1 - Math.pow(t, species === 'larch' ? 1.3 : 1.12)) * rng.range(0.88, 1.1) + 0.28;
-      const arms = lod === 0 ? 7 : 4;
+      const arms = lod === 0 ? 7 : 5;
       const turn = rng.next() * 6.283;
       for (let k = 0; k < arms; k++) {
         const a = turn + (k * 6.283) / arms + rng.range(-0.25, 0.25);
@@ -304,7 +304,7 @@ export function buildPlant(species: Species, lod: 0 | 1, seed: number): PlantSou
         // Un panneau le long de la branche, un peu tombant, et un autre en travers.
         const c = [ca * l * 0.5, sa * l * 0.5, z - drop * l * 0.5];
         const ax = [ca * l * 0.52, sa * l * 0.52, -drop * l * 0.52];
-        const width = (lod === 0 ? 0.36 : 0.62) * l + 0.12;
+        const width = (lod === 0 ? 0.42 : 0.62) * l + 0.16;
         const nrm = (p: readonly number[]): number[] => {
           const r = Math.hypot(p[0], p[1]) || 1;
           const n = [p[0] / r, p[1] / r, 0.75];
@@ -319,7 +319,7 @@ export function buildPlant(species: Species, lod: 0 | 1, seed: number): PlantSou
       }
     }
     // La flèche.
-    for (const a of [0, 1.57]) soup.card([bend, 0, H - 0.55], [0, 0, 0.95], [Math.cos(a) * 0.4, Math.sin(a) * 0.4, 0], s.cell, () => [0.2, 0, 0.98], () => 1, 0.8);
+    for (const a of [0, 1.57]) soup.card([bend, 0, H - 0.4], [0, 0, 0.62], [Math.cos(a) * 0.2, Math.sin(a) * 0.2, 0], s.cell, () => [0.2, 0, 0.98], () => 1, 0.8);
     return soup;
   }
   const H = s.height;
@@ -387,7 +387,9 @@ export function buildPlant(species: Species, lod: 0 | 1, seed: number): PlantSou
 
 // ── L'image de loin ──
 export const IMPOSTOR_VIEWS = 2;
-const IW = 128, IH = 256;
+const IW = 128, IH = 256, PAD = 8;
+/** La part de la case que l'arbre occupe. */
+export const IMPOSTOR_FILL: readonly [number, number] = [(IW - 2 * PAD) / IW, (IH - 2 * PAD) / IH];
 
 /** Peint un arbre de profil dans un rectangle : projection à plat, profondeur, l'occlusion des sommets. Rend ses dimensions (m). */
 function paintImpostor(soup: PlantSoup, yaw: number, out: Uint8Array, stride: number, ox: number, oy: number, half: number, height: number, tint: readonly [number, number, number]): void {
@@ -398,7 +400,8 @@ function paintImpostor(soup: PlantSoup, yaw: number, out: Uint8Array, stride: nu
     const P = [0, 1, 2].map((k) => {
       const i = soup.idx[t + k];
       const x = soup.pos[3 * i] * cy - soup.pos[3 * i + 1] * sy, y = soup.pos[3 * i] * sy + soup.pos[3 * i + 1] * cy;
-      return [((x / half) * 0.5 + 0.5) * IW, (1 - soup.pos[3 * i + 2] / height) * IH, -y, soup.uv[2 * i], soup.uv[2 * i + 1], soup.col[4 * i]];
+      // Une marge vide autour de l'arbre : les cases voisines ne bavent pas l'une sur l'autre.
+      return [PAD + ((x / half) * 0.5 + 0.5) * (IW - 2 * PAD), PAD + (1 - soup.pos[3 * i + 2] / height) * (IH - 2 * PAD), -y, soup.uv[2 * i], soup.uv[2 * i + 1], soup.col[4 * i]];
     });
     const [a, b, c] = P;
     const area = (b[0] - a[0]) * (c[1] - a[1]) - (c[0] - a[0]) * (b[1] - a[1]);
@@ -474,5 +477,5 @@ export function impostors(species: readonly Species[]): ImpostorAtlas {
       }
     }
   }
-  return { texture: cutoutTexture(data, W, H, 0.42), slots, columns, rows };
+  return { texture: cutoutTexture(data, W, H, 0.42, 4), slots, columns, rows };
 }

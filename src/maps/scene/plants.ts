@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import type { V3 } from '../../cars/kit/vec.ts';
 import type { Layer } from './base.ts';
 import { SKY_AMBIENT, type AmbientUniforms } from './groundMaterial.ts';
-import { SPECIES, buildPlant, foliageAtlas, impostors, type Species } from './foliage.ts';
+import { IMPOSTOR_FILL, SPECIES, buildPlant, foliageAtlas, impostors, type Species } from './foliage.ts';
 
 /** Un arbre : où, quelle essence, sa taille (1 : celle de l'essence), son cap, sa teinte. */
 export interface Plant {
@@ -95,6 +95,8 @@ export class PlantLayer implements Layer {
   private readonly slots: { index: number; half: number; height: number }[] = [];
   private readonly sphere = new THREE.Sphere();
   private lastFov = 0;
+  private readonly farEye = new THREE.Vector3(1e9, 0, 0);
+  private readonly farDir = new THREE.Vector3();
 
   constructor(plants: readonly Plant[], o: PlantOptions) {
     this.o = o;
@@ -161,7 +163,7 @@ export class PlantLayer implements Layer {
         .replace('#include <common>', '#include <common>\nuniform vec2 uGrid;\nuniform vec3 uSunDir;\nvarying vec3 vSunView;')
         .replace('#include <uv_vertex>', `#include <uv_vertex>
 // instanceMatrix : colonne 0 = demi-largeur, hauteur, case ; colonne 1 = cap ; colonne 3 = pied.
-vMapUv = (uv + vec2(instanceMatrix[0].z, instanceMatrix[1].x > 0.5 ? 1.0 : 0.0)) * uGrid;`)
+vMapUv = ((uv - 0.5) * vec2(${IMPOSTOR_FILL[0]}, ${IMPOSTOR_FILL[1]}) + 0.5 + vec2(instanceMatrix[0].z, instanceMatrix[1].x > 0.5 ? 1.0 : 0.0)) * uGrid;`)
         .replace('#include <beginnormal_vertex>', `
 vec3 eyeLocal = (inverse(modelMatrix) * vec4(cameraPosition, 1.0)).xyz;
 vec3 toEye = eyeLocal - instanceMatrix[3].xyz;
@@ -204,10 +206,16 @@ vSunView = normalize((viewMatrix * vec4(uSunDir.x, uSunDir.z, -uSunDir.y, 0.0)).
     this.lastEye.copy(eye);
     this.lastDir.copy(this.dir);
     this.lastFov = camera.fov;
+    // Les images de loin se rangent moins souvent : leur liste déborde du champ et de leur distance, pour rester juste entre-temps.
+    const farToo = eye.distanceTo(this.farEye) > 9 || this.dir.dot(this.farDir) < 0.9965;
+    if (farToo) {
+      this.farEye.copy(eye);
+      this.farDir.copy(this.dir);
+    }
     this.matrix.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse.copy(camera.matrixWorld).invert());
     this.frustum.setFromProjectionMatrix(this.matrix);
     const { near, middle, far } = this.o;
-    const n2 = near * near, m2 = middle * middle, f2 = far * far;
+    const n2 = near * near, m2 = middle * middle, f2 = far * far, o2 = (middle - 11) * (middle - 11);
     const fm = this.far.instanceMatrix.array as Float32Array, fc = this.far.instanceColor!.array as Float32Array;
     let f = 0;
     const sphere = this.sphere;
@@ -224,21 +232,25 @@ vSunView = normalize((viewMatrix * vec4(uSunDir.x, uSunDir.z, -uSunDir.y, 0.0)).
         const d2 = dx * dx + dy * dy + dz * dz;
         if (d2 > f2) continue;
         const scale = g.matrix[o + 10];
+        if (d2 > m2 && !farToo) continue;
         // Tout près, un arbre hors du champ peut y porter son ombre.
         if (d2 > 1600) {
           sphere.center.set(x, z + 0.5 * g.height * scale, -y);
-          sphere.radius = 0.62 * g.height * scale + g.radius;
+          sphere.radius = 0.62 * g.height * scale + g.radius + (d2 > o2 ? 0.1 * Math.sqrt(d2) : 0);
           if (!this.frustum.intersectsSphere(sphere)) continue;
         }
-        if (d2 < n2 && na < capA) {
+        if (d2 >= m2) {
+          // Au loin : plus bas.
+        } else if (d2 < n2 && na < capA) {
           for (let i = 0; i < 16; i++) am[16 * na + i] = g.matrix[o + i];
           for (let i = 0; i < 3; i++) ac[3 * na + i] = g.tint[3 * k + i];
           na++;
-        } else if (d2 < m2 && nb < capB) {
+        } else if (nb < capB) {
           for (let i = 0; i < 16; i++) bm[16 * nb + i] = g.matrix[o + i];
           for (let i = 0; i < 3; i++) bc[3 * nb + i] = g.tint[3 * k + i];
           nb++;
-        } else {
+        }
+        if (farToo && d2 > o2) {
           const q = 16 * f;
           const s = Math.hypot(g.matrix[o], g.matrix[o + 1]);
           fm[q] = slot.half * s;
@@ -272,6 +284,7 @@ vSunView = normalize((viewMatrix * vec4(uSunDir.x, uSunDir.z, -uSunDir.y, 0.0)).
         m.instanceColor!.needsUpdate = true;
       }
     });
+    if (!farToo) return;
     this.far.count = f;
     this.far.visible = f > 0;
     this.far.instanceMatrix.clearUpdateRanges();
