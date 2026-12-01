@@ -29,8 +29,8 @@ interface HomeDeps {
   setVolume: (v: number) => void;
 }
 
-/** La teinte d'un relief sur une vignette : le bas clair, le haut sombre. */
-const THUMB = { w: 232, h: 132 };
+/** Une vignette de carte, sa marge (points d'écran). */
+const THUMB = { w: 116, h: 74, pad: 14 };
 
 export class Home {
   private readonly scene = new THREE.Scene();
@@ -141,7 +141,8 @@ export class Home {
   private drawCard(key: MapKey): void {
     const c = this.cards.get(key), info = this.infos.get(key);
     if (!c || !info) return;
-    const dpr = Math.min(devicePixelRatio, 2);
+    // Au moins deux fois : sur un écran étroit, la vignette s'affiche plus grande.
+    const dpr = Math.max(2, Math.min(devicePixelRatio, 3));
     c.canvas.width = THUMB.w * dpr;
     c.canvas.height = THUMB.h * dpr;
     const g = c.canvas.getContext('2d')!;
@@ -163,13 +164,13 @@ export class Home {
     // Le plus long côté à plat : une carte étroite remplit sa vignette.
     const turn = (y1 - y0) / (x1 - x0) > 1.15;
     const w = turn ? y1 - y0 : x1 - x0, h = turn ? x1 - x0 : y1 - y0;
-    const scale = Math.min((THUMB.w - 28) / w, (THUMB.h - 28) / h);
+    const scale = Math.min((THUMB.w - THUMB.pad) / w, (THUMB.h - THUMB.pad) / h);
     const cx = (x0 + x1) / 2, cy = (y0 + y1) / 2;
     const X = (x: number, y: number): number => THUMB.w / 2 + (turn ? y - cy : x - cx) * scale;
     const Y = (x: number, y: number): number => THUMB.h / 2 - (turn ? -(x - cx) : y - cy) * scale;
     g.lineCap = g.lineJoin = 'round';
-    g.strokeStyle = 'rgba(232,233,234,.16)';
-    g.lineWidth = 1;
+    g.strokeStyle = 'rgba(232,233,234,.13)';
+    g.lineWidth = 0.6;
     g.beginPath();
     for (let k = 0; k < info.walls.length; k += 4) {
       g.moveTo(X(info.walls[k], info.walls[k + 1]), Y(info.walls[k], info.walls[k + 1]));
@@ -178,7 +179,7 @@ export class Home {
     g.stroke();
     info.routes.slice(1).forEach((r) => {
       g.strokeStyle = 'rgba(232,233,234,.35)';
-      g.lineWidth = 1.2;
+      g.lineWidth = 0.9;
       g.beginPath();
       for (let k = 0; k < r.points.length; k += 3) (k ? g.lineTo : g.moveTo).call(g, X(r.points[k], r.points[k + 1]), Y(r.points[k], r.points[k + 1]));
       if (r.closed) g.closePath();
@@ -192,7 +193,7 @@ export class Home {
         const a = 3 * k, b = 3 * ((k + 1) % n);
         const s = rise > 4 ? (main[a + 2] - z0) / rise : 0.5;
         g.strokeStyle = `rgb(${Math.round(150 + 92 * s)} ${Math.round(156 + 60 * s)} ${Math.round(165 - 75 * s)})`;
-        g.lineWidth = 2.6;
+        g.lineWidth = 1.9;
         g.beginPath();
         g.moveTo(X(main[a], main[a + 1]), Y(main[a], main[a + 1]));
         g.lineTo(X(main[b], main[b + 1]), Y(main[b], main[b + 1]));
