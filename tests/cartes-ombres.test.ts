@@ -114,8 +114,8 @@ describe('ce qu’on lit d’une cascade', () => {
         const focus: V3 = [200, -80, 12], look: V3 = [Math.cos(h), Math.sin(h), -0.1], eye: V3 = [200 - far * look[0], -80 - far * look[1], 14];
         const w = wanted(a, c!, eye, look, focus, spot(0, 0)), f = toLight(a, ...focus, spot(0, 0));
         const x = ((f.u - w.u) / c!.ru) ** 2, y = ((f.v - w.v) / c!.rv) ** 2;
-        // La part du rayon, comme le nuanceur : avant le début du fondu.
-        expect(Math.sqrt(x * x + y * y)).toBeLessThanOrEqual(FADE[0] + 0.05);
+        // La part du rayon, comme le nuanceur : au plus au tout début du fondu.
+        expect(x * x + y * y).toBeLessThanOrEqual(FADE[0] + 0.03);
       }
     }
   });

@@ -53,8 +53,8 @@ export interface CascadeSize {
   bias: number;
 }
 
-/** La part d'un rayon où une cascade commence à se fondre dans la suivante (au carré), et où il n'en reste rien. Le nuanceur lit ces mêmes nombres. */
-export const FADE: readonly [number, number] = [0.5, 0.96];
+/** La part d'un rayon, à la puissance quatre, où une cascade commence à se fondre dans la suivante, et où il n'en reste rien (0,7 et 0,98 du rayon). */
+export const FADE: readonly [number, number] = [0.25, 0.92];
 
 export interface LevelSpec {
   /** Rayon (m) et carte de chaque cascade ; null : pas de cascade moyenne. */
@@ -69,7 +69,7 @@ export interface LevelSpec {
   budget: number;
 }
 export const LEVELS: Readonly<Record<Exclude<ShadowLevel, 'off'>, LevelSpec>> = {
-  low: { near: [19, 1024], mid: null, far: [210, 1024], kernel: 1, soft: 1, budget: 14000 },
+  low: { near: [19, 768], mid: null, far: [210, 1024], kernel: 1, soft: 1, budget: 14000 },
   medium: { near: [24, 1024], mid: [84, 1280], far: [400, 2048], kernel: 5, soft: 1, budget: 26000 },
   high: { near: [27, 2048], mid: [120, 2048], far: [600, 3072], kernel: 5, soft: 0.65, budget: 60000 },
 };
@@ -109,7 +109,7 @@ export function wanted(a: LightAxes, c: Pick<CascadeSize, 'ru' | 'rv' | 'ahead'>
   toLight(a, eye[0] + look[0] * k, eye[1] + look[1] * k, focus[2], out);
   const f = toLight(a, focus[0], focus[1], focus[2], SCRATCH);
   // La voiture reste là où l'ombre est entière (la bande de fondu commence à FADE).
-  const lu = c.ru * 0.62, lv = c.rv * 0.62;
+  const lu = c.ru * 0.6, lv = c.rv * 0.6;
   out.u = Math.min(f.u + lu, Math.max(f.u - lu, out.u));
   out.v = Math.min(f.v + lv, Math.max(f.v - lv, out.v));
   out.w = f.w;

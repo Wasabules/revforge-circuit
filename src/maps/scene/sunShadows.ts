@@ -279,8 +279,6 @@ export class SunShadows {
     for (let k = 1; k < CASCADES; k++) {
       const c = this.cascades[k];
       if (!c) {
-        // Pas de cascade ici : on passe à la suivante.
-        SUN.set([-9, -9, 9, 9], 4 * k);
         SUN.fill(0, 4 + 8 * k, 12 + 8 * k);
         continue;
       }
@@ -300,6 +298,7 @@ export class SunShadows {
     SUN[31] = 1;
     SUN[32] = near.size.m / near.size.n;
     SUN[33] = LEVELS[this.level as Exclude<ShadowLevel, 'off'>].kernel;
+    SUN[34] = this.cascades[1] ? 1 : 0;
   }
 
   /** Dessine ces maillages dans une carte, sans rien changer au reste du rendu. */

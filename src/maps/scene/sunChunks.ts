@@ -9,12 +9,15 @@ import { FADE } from './cascades.ts';
 /**
  * vec4[9] : 0 à 2, le milieu et l'inverse des demi-axes de ce qu'on lit de chaque cascade, dans les coordonnées de sa carte ; 3 et 4, l'échelle
  * et le décalage de la première vers la deuxième, 5 et 6, vers la troisième ; les biais (profondeur de carte) dans les w de 3, 4 et 5 ; 7, les largeurs
- * des trois cartes, et 1 si les ombres sont en marche ; 8, leur hauteur pour une largeur de 1, et le filtre de près (3 ou 5).
+ * des trois cartes, et 1 si les ombres sont en marche ; 8, leur hauteur pour une largeur de 1, le filtre de
+ * près (1, 3 ou 5), et 1 s'il y a une deuxième cascade.
  */
 export const SUN = new Float32Array(36);
 
 /** Les lumières des cascades : le soleil et celles qui ne portent que leur carte. */
 export const CASCADES = 3;
+
+const FADE_SLOPE = 1 / (FADE[1] - FADE[0]);
 
 const PARS = /* glsl */ `
 #if defined( USE_SHADOWMAP ) && NUM_DIR_LIGHT_SHADOWS > 1 && defined( SHADOWMAP_TYPE_PCF )
@@ -41,11 +44,11 @@ const PARS = /* glsl */ `
 	}
 	// Au niveau le plus bas, une lecture comparée, lissée par la carte graphique entre quatre pixels.
 	float sunLow( sampler2DShadow m, vec2 n, vec3 c ) { return uSunMaps[ 8 ].y > 2.0 ? sunPcf3( m, n, c ) : SUN_TAP( c.x, c.y ); }
-	// Le rayon réduit dans ce qu'on lit d'une cascade, au carré : un carré aux coins ronds.
+	// La part de la cascade suivante en ce point : 0 au milieu de ce qu'on lit, 1 à son bord (un carré aux coins ronds).
 	float sunReach( vec2 p, vec4 f ) {
 		vec2 a = ( p - f.xy ) * f.zw;
 		a *= a;
-		return smoothstep( ${FADE[0].toFixed(3)}, ${FADE[1].toFixed(3)}, sqrt( dot( a, a ) ) );
+		return clamp( dot( a, a ) * ${FADE_SLOPE.toFixed(5)} - ${(FADE[0] * FADE_SLOPE).toFixed(5)}, 0.0, 1.0 );
 	}
 	vec3 sunBias( vec3 c, float b ) {
 		#ifdef USE_REVERSED_DEPTH_BUFFER
@@ -68,9 +71,12 @@ const PARS = /* glsl */ `
 			lit = uSunMaps[ 8 ].y > 4.0 ? sunPcf5( directionalShadowMap[ 0 ], uSunMaps[ 7 ].x * r, p ) : sunLow( directionalShadowMap[ 0 ], uSunMaps[ 7 ].x * r, p );
 		}
 		if ( f > 0.0 ) {
-			vec3 m = c * uSunMaps[ 3 ].xyz + uSunMaps[ 4 ].xyz;
-			float g = sunReach( m.xy, uSunMaps[ 1 ] ), next = 1.0;
-			if ( g < 1.0 ) next = sunPcf3( directionalShadowMap[ 1 ], uSunMaps[ 7 ].y * r, sunBias( m, uSunMaps[ 4 ].w ) );
+			float g = 1.0, next = 1.0;
+			if ( uSunMaps[ 8 ].z > 0.5 ) {
+				vec3 m = c * uSunMaps[ 3 ].xyz + uSunMaps[ 4 ].xyz;
+				g = sunReach( m.xy, uSunMaps[ 1 ] );
+				if ( g < 1.0 ) next = sunPcf3( directionalShadowMap[ 1 ], uSunMaps[ 7 ].y * r, sunBias( m, uSunMaps[ 4 ].w ) );
+			}
 			if ( g > 0.0 ) {
 				vec3 l = c * uSunMaps[ 5 ].xyz + uSunMaps[ 6 ].xyz;
 				float h = sunReach( l.xy, uSunMaps[ 2 ] ), last = 1.0;
