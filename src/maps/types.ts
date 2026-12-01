@@ -96,6 +96,8 @@ export interface MapScene {
   setShadows?(level: ShadowLevel): void;
   /** Ce que les pneus soulèvent en ce point (repère de la carte), s'il diffère de ce que dit le revêtement ; null, le revêtement décide. Sans allocation. */
   trail?(x: number, y: number, surface: GroundName): Trail | null;
+  /** Ce que le sol dessiné a de plus que celui de la physique en ce point (m ; de la poudreuse) : les traces s'y posent. Absent, rien. */
+  skin?(x: number, y: number): number;
   /** La carte est sombre (nuit, sous-bois) : le jeu allume les phares. Absent, il en juge à la lumière posée. */
   dark?: boolean;
 }

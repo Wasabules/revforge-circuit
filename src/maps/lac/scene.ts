@@ -27,7 +27,7 @@ import { SNOW, arch, baleWall, boat, drifted, fishing, hut, pier, sled, stake } 
 import { iceAt, lakeAt, lakeGlsl } from './ice.ts';
 import { crackTexture } from '../scene/cracks.ts';
 import { maskTexture, snowTexture } from './snowTexture.ts';
-import { BERM, GRIP, ICE_CELL, ICE_NX, ICE_NY, LAC, LINKS, RING, SHEETS, land, type LacMap } from './map.ts';
+import { BERM, ICE_CELL, ICE_NX, ICE_NY, LAC, LINKS, RING, SHEETS, land, type LacMap } from './map.ts';
 
 /** L'épaisseur de poudreuse dessinée en plus du sol de la physique (m) : hors de la piste, les roues s'y enfoncent. Après `sample` au même point. */
 function powderHere(g: Ground, x: number, y: number): number {
@@ -81,6 +81,10 @@ export class LacScene extends BaseScene {
   private readonly ice: Trail = { dust: [0.86, 0.9, 0.94], chip: [0.72, 0.8, 0.86], track: [0.6, 0.68, 0.74], puff: 0.16, mark: 0.4 };
   private readonly packed: Trail = { dust: [0.86, 0.89, 0.93], chip: [0.82, 0.86, 0.9], track: [0.52, 0.59, 0.68], puff: 0.7, mark: 0.75 };
   private readonly loose: Trail = { dust: [0.88, 0.91, 0.95], chip: [0.86, 0.89, 0.93], track: [0.46, 0.54, 0.65], puff: 1.8, mark: 1.5 };
+  skin(x: number, y: number): number {
+    this.map.groundModel.sample(x, y, this.under);
+    return powderHere(this.map.groundModel, x, y);
+  }
   trail(x: number, y: number, surface: GroundName): Trail {
     if (surface !== 'gravel') return this.loose;
     return this.map.ground(x, y, this.under).grip * 0.7 < 0.2 ? this.ice : this.packed;
@@ -209,7 +213,7 @@ export async function lacScene(map: LacMap, options: MapSceneOptions): Promise<B
     ambient: 0.86, fog: { color: 0xcfdcea, density: 0.00046 }, exposure: 0.9, cloudSpeed: 0.003, soft: 0.12,
   }, options.shadows ?? q);
   const scene = new LacScene(sky, options, map);
-  const { road, ring, groundModel: ground } = map;
+  const { road, groundModel: ground } = map;
   const L = road.length;
   const at = (x: number, y: number): V3 => [x, y, ground.height(x, y)];
   const place = (s: number, d: number): V3 => {
@@ -365,7 +369,5 @@ export async function lacScene(map: LacMap, options: MapSceneOptions): Promise<B
   const props = propLayer(map.props);
   scene.add(props);
   scene.setProps(props.set);
-  void GRIP;
-  void ring;
   return scene;
 }
