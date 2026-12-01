@@ -1,0 +1,36 @@
+{
+  "name": "revforge-circuit",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "description": "Les voitures 3D de la démo de jeu de Revforge, et un showroom pour les regarder.",
+  "license": "MIT",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview",
+    "check": "tsc --noEmit",
+    "test": "vitest run",
+    "test:e2e": "playwright test",
+    "budget": "vite-node scripts/budget.ts",
+    "paquet": "scripts/paquet.sh"
+  },
+  "dependencies": {
+    "three": "0.187.0"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.64.1",
+    "@types/node": "^26.6.6",
+    "@types/three": "0.187.0",
+    "typescript": "^6.0.3",
+    "vite": "^8.3.5",
+    "vitest": "^5.1.2"
+  },
+  "imports": {
+    "#revforge": {
+      "types": "./vendor/revforge/index.d.ts",
+      "default": "./vendor/revforge/index.js"
+    },
+    "#revforge/*": "./vendor/revforge/*"
+  }
+}

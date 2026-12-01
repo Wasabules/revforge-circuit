@@ -1,0 +1,359 @@
+// La voiture dans three.js : les maillages de chaque niveau de détail, partagés entre les voitures d'un même garage, et une voiture qui
+// prend la pose de la caisse et l'état de ses roues. Sans DOM : le showroom et le futur jeu s'en servent pareil.
+import * as THREE from 'three';
+import type { VehicleMount } from '#revforge';
+import type { Lod } from './body/kit.ts';
+import { buildCabin } from './cabin/cabin.ts';
+import { buildChassis, columnFrame, type Chassis } from './chassis/build.ts';
+import { buildPlatform } from './chassis/platform.ts';
+import { DESIGNS } from './designs/index.ts';
+import { GLOW, GLOWS, Soup } from './kit/soup.ts';
+import { blurMaterial, glassMaterial, lensMaterial, paintMaterial, universalMaterial, type PaintSpec } from './materials.ts';
+import type { CarPhysics } from './physics.ts';
+import { restState, type CarVisualState } from './state.ts';
+
+export const LODS: readonly Lod[] = [0, 1, 2, 3];
+
+type MeshName = 'paint' | 'accent' | 'trim' | 'glass' | 'lens' | 'cabin' | 'platform' | 'rig' | 'blur';
+/** Le groupe qui porte chaque maillage : la coque se soulève, la plateforme reste. */
+const GROUP: Record<MeshName, 'shell' | 'cabin' | 'floor'> = { paint: 'shell', accent: 'shell', trim: 'shell', glass: 'shell', lens: 'shell', cabin: 'cabin', platform: 'floor', rig: 'floor', blur: 'floor' };
+
+/** Ce qu'un niveau de détail a en commun entre les voitures de même carrosserie. */
+export interface LodSet {
+  lod: Lod;
+  geometry: Partial<Record<MeshName, THREE.BufferGeometry>>;
+  chassis: Chassis;
+  triangles: Partial<Record<MeshName, number>>;
+  /** Le calcul (ms). */
+  buildMs: number;
+}
+
+function toGeometry(s: Soup, skinned = false): THREE.BufferGeometry {
+  const g = new THREE.BufferGeometry();
+  const n = s.vertices;
+  g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(s.pos), 3));
+  const nor = new Int16Array(n * 4), col = new Uint16Array(n * 4), srf = new Uint8Array(n * 4);
+  for (let i = 0; i < n; i++) {
+    for (let k = 0; k < 3; k++) {
+      nor[4 * i + k] = Math.round(Math.max(-1, Math.min(1, s.nor[3 * i + k])) * 32767);
+      col[4 * i + k] = Math.round(Math.max(0, Math.min(1, s.col[3 * i + k])) * 65535);
+    }
+    col[4 * i + 3] = 65535;
+    for (let k = 0; k < 3; k++) srf[4 * i + k] = Math.round(Math.max(0, Math.min(1, s.srf[4 * i + k])) * 255);
+    srf[4 * i + 3] = s.srf[4 * i + 3];
+  }
+  g.setAttribute('normal', new THREE.BufferAttribute(nor, 4, true));
+  g.setAttribute('color', new THREE.BufferAttribute(col, 4, true));
+  g.setAttribute('surf', new THREE.BufferAttribute(srf, 4, true));
+  if (skinned) {
+    const idx = new Uint8Array(n * 4), w = new Uint16Array(n * 4);
+    for (let i = 0; i < n; i++) {
+      idx[4 * i] = s.skinI[2 * i];
+      idx[4 * i + 1] = s.skinI[2 * i + 1];
+      w[4 * i] = Math.round(s.skinW[2 * i] * 65535);
+      w[4 * i + 1] = 65535 - w[4 * i];
+    }
+    g.setAttribute('skinIndex', new THREE.BufferAttribute(idx, 4));
+    g.setAttribute('skinWeight', new THREE.BufferAttribute(w, 4, true));
+  }
+  g.setIndex(new THREE.BufferAttribute(n > 65535 ? new Uint32Array(s.idx) : new Uint16Array(s.idx), 1));
+  g.computeBoundingSphere();
+  return g;
+}
+
+/** Les soupes d'un niveau de détail, sans three.js : ce que les essais examinent. */
+export function buildSoups(p: CarPhysics, lod: Lod): { soups: Partial<Record<MeshName, Soup>>; chassis: Chassis } {
+  const d = DESIGNS[p.body].build(p, lod);
+  const chassis = buildChassis(p, d.chassis, lod);
+  buildCabin(d.kit, d.cabin, chassis.rig.soup, chassis.steeringWheel, columnFrame(d.chassis));
+  const platform = buildPlatform(p, d.platform, lod);
+  const out = d.kit.out;
+  const soups: Partial<Record<MeshName, Soup>> = { paint: out.paint, accent: out.accent, trim: out.trim, glass: out.glass, lens: out.lens, rig: chassis.rig.soup };
+  if (lod >= 2) out.trim.merge(out.cabin).merge(platform);
+  else {
+    soups.cabin = out.cabin;
+    soups.platform = platform;
+  }
+  if (lod <= 2) soups.blur = blurSoup(p, chassis, d.chassis.wheels.map((w) => ({ rim: w.rim, y: w.width * 0.46 - 0.006, color: w.face.color })));
+  return { soups, chassis };
+}
+
+/** Les disques flous qui prennent la place des rayons à grande vitesse. `surf.w` : la roue. */
+function blurSoup(p: CarPhysics, chassis: Chassis, wheels: { rim: number; y: number; color: number }[]): Soup {
+  const s = new Soup();
+  for (let i = 0; i < 4; i++) {
+    const a = i < 2 ? 0 : 1, side = i % 2 === 0 ? 1 : -1;
+    const w = wheels[a];
+    const n = 40;
+    const pos: number[] = [], nor: number[] = [], idx: number[] = [];
+    const rings = [0.08, 0.35, 0.7, 0.965];
+    for (const r of rings) for (let k = 0; k <= n; k++) {
+      const t = (2 * Math.PI * k) / n;
+      pos.push(p.axleX[a] + r * w.rim * Math.sin(t), side * (p.halfTrack[a] + w.y - 0.012 * (1 - r)), p.wheelZ[a] + r * w.rim * Math.cos(t));
+      nor.push(0, side, 0);
+    }
+    for (let r = 0; r + 1 < rings.length; r++) for (let k = 0; k < n; k++) {
+      const q = r * (n + 1) + k;
+      if (side > 0) idx.push(q, q + n + 1, q + n + 2, q, q + n + 2, q + 1);
+      else idx.push(q, q + n + 2, q + n + 1, q, q + 1, q + n + 2);
+    }
+    s.add({ p: pos, n: nor, i: idx }, { color: w.color, rough: 0.4, metal: 0.8, glow: i }, { bone: chassis.knuckles[i] });
+  }
+  return s;
+}
+
+/** Le garage : il garde les maillages des carrosseries déjà construites. */
+export class Garage {
+  private readonly sets = new Map<string, LodSet>();
+
+  lodSet(p: CarPhysics, lod: Lod): LodSet {
+    const key = `${lod}|${JSON.stringify(p)}`;
+    const known = this.sets.get(key);
+    if (known) return known;
+    const t0 = performance.now();
+    const { soups, chassis } = buildSoups(p, lod);
+    const geometry: LodSet['geometry'] = {}, triangles: LodSet['triangles'] = {};
+    for (const [name, s] of Object.entries(soups) as [MeshName, Soup][]) {
+      if (s.triangles === 0) continue;
+      geometry[name] = toGeometry(s, name === 'rig' || name === 'blur');
+      triangles[name] = s.triangles;
+    }
+    const set: LodSet = { lod, geometry, chassis, triangles, buildMs: performance.now() - t0 };
+    this.sets.set(key, set);
+    return set;
+  }
+
+  dispose(): void {
+    for (const s of this.sets.values()) for (const g of Object.values(s.geometry)) g.dispose();
+    this.sets.clear();
+  }
+}
+
+/** Un squelette dont les matrices sont écrites par le calcul des liaisons, sans objets three.js. */
+class RigSkeleton extends THREE.Skeleton {
+  constructor(count: number) {
+    super(Array.from({ length: count }, () => new THREE.Bone()));
+  }
+  override update(): void {
+    if (this.boneTexture) this.boneTexture.needsUpdate = true;
+  }
+}
+
+export interface CarOptions {
+  paint?: PaintSpec;
+  castShadow?: boolean;
+  /** Le niveau de détail au départ. */
+  lod?: Lod;
+}
+
+/** L'écart de charge d'une voiture : ce qu'elle demande au rendu. */
+export interface CarStats {
+  lod: Lod;
+  triangles: number;
+  drawCalls: number;
+  meshes: Partial<Record<MeshName, number>>;
+  buildMs: number;
+}
+
+interface Level {
+  set: LodSet;
+  groups: Record<'shell' | 'cabin' | 'floor', THREE.Group>;
+  meshes: Partial<Record<MeshName, THREE.Mesh>>;
+  skeleton: RigSkeleton;
+}
+
+export class CarModel {
+  /** La pose de la caisse : l'origine est le centre de gravité suspendu (VehicleOutput.body). */
+  readonly root = new THREE.Group();
+  /** Le repère de la voiture (x avant, y gauche, z haut ; au sol, au milieu de la longueur) : ce qu'on y accroche suit la caisse. */
+  readonly frame = new THREE.Group();
+  /** Un point d'ancrage par sortie d'échappement, `exhaust_outlet_0`… : à la bouche, +x vers l'arrière de la voiture (le sens du jet). */
+  readonly exhaustOutlets: THREE.Object3D[] = [];
+  /** Les phares (`headlight_0`…) : +x vers l'avant ; pour les projecteurs du jeu. */
+  readonly headlights: THREE.Object3D[] = [];
+  readonly state: CarVisualState;
+  private readonly levels = new Map<Lod, Level>();
+  private current: Lod;
+  private readonly glow = { value: new Float32Array(GLOWS) };
+  private readonly blur = { value: new THREE.Vector4() };
+  private readonly materials: { paint: THREE.MeshPhysicalMaterial; accent: THREE.MeshPhysicalMaterial; trim: THREE.MeshStandardMaterial; inner: THREE.MeshStandardMaterial; rig: THREE.MeshStandardMaterial; glass: THREE.MeshPhysicalMaterial; lens: THREE.MeshPhysicalMaterial; blur: THREE.Material };
+  private explodeAmount = 0;
+  private ghostAmount = 0;
+
+  constructor(
+    readonly physics: CarPhysics,
+    private readonly garage: Garage,
+    private readonly options: CarOptions = {},
+  ) {
+    this.state = restState(physics);
+    const paint = options.paint ?? DESIGNS[physics.body].paints[0];
+    this.materials = {
+      paint: paintMaterial(0xffffff, 0, 0),
+      accent: paintMaterial(0xffffff, 0, 0),
+      trim: universalMaterial(this.glow),
+      inner: universalMaterial(this.glow),
+      rig: universalMaterial(this.glow),
+      glass: glassMaterial(),
+      lens: lensMaterial(),
+      blur: blurMaterial(this.blur),
+    };
+    this.setPaint(paint);
+    // Du repère de Revforge (z vers le haut) à celui de three.js (y vers le haut).
+    const iso = new THREE.Group();
+    iso.rotation.x = -Math.PI / 2;
+    this.frame.position.set(-physics.offset[0], -physics.offset[1], -physics.offset[2]);
+    iso.add(this.frame);
+    this.root.add(iso);
+    physics.outlets.forEach((o, k) => {
+      const a = new THREE.Object3D();
+      a.name = `exhaust_outlet_${k}`;
+      a.position.set(...o.at);
+      a.rotation.z = Math.PI;
+      a.userData.radius = o.radius;
+      this.frame.add(a);
+      this.exhaustOutlets.push(a);
+    });
+    this.current = options.lod ?? 0;
+    this.setLod(this.current);
+  }
+
+  /** Pose la caisse : position et quaternion (w, x, y, z) du monde de Revforge. */
+  setPose(position: readonly number[], orientation: readonly number[]): void {
+    this.root.position.set(position[0], position[2], -position[1]);
+    this.root.quaternion.set(orientation[1], orientation[3], -orientation[2], orientation[0]);
+  }
+
+  get lod(): Lod {
+    return this.current;
+  }
+
+  setLod(lod: Lod): void {
+    if (!this.levels.has(lod)) this.levels.set(lod, this.buildLevel(lod));
+    for (const [k, l] of this.levels) for (const g of Object.values(l.groups)) g.visible = k === lod;
+    this.current = lod;
+    this.update(this.state);
+  }
+
+  /** Choisit le niveau d'après la hauteur de la voiture à l'écran (pixels), avec une marge pour ne pas hésiter. */
+  selectLod(camera: THREE.PerspectiveCamera, viewportHeight: number): Lod {
+    const d = Math.max(0.5, camera.position.distanceTo(this.root.position));
+    const pixels = (this.physics.height * viewportHeight) / (2 * d * Math.tan((camera.fov * Math.PI) / 360));
+    const bounds = [210, 85, 30];
+    let want = bounds.findIndex((b) => pixels > b);
+    if (want < 0) want = 3;
+    if (want !== this.current) {
+      const edge = bounds[Math.min(want, this.current)];
+      if (Math.abs(pixels - edge) > edge * 0.08) this.setLod(want as Lod);
+    }
+    return this.current;
+  }
+
+  private buildLevel(lod: Lod): Level {
+    const set = this.garage.lodSet(this.physics, lod);
+    const groups = { shell: new THREE.Group(), cabin: new THREE.Group(), floor: new THREE.Group() };
+    const meshes: Level['meshes'] = {};
+    const skeleton = new RigSkeleton(set.chassis.rig.bones.length);
+    for (const [name, g] of Object.entries(set.geometry) as [MeshName, THREE.BufferGeometry][]) {
+      const m = this.materials;
+      const material = { paint: m.paint, accent: m.accent, trim: m.trim, glass: m.glass, lens: m.lens, cabin: m.inner, platform: m.rig, rig: m.rig, blur: m.blur }[name];
+      let mesh: THREE.Mesh;
+      if (name === 'rig' || name === 'blur') {
+        const s = new THREE.SkinnedMesh(g, material);
+        s.bindMode = THREE.DetachedBindMode;
+        s.bind(skeleton, new THREE.Matrix4());
+        s.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 0, 0.5), this.physics.length * 0.75);
+        mesh = s;
+      } else mesh = new THREE.Mesh(g, material);
+      mesh.name = `${this.physics.body}_${name}_lod${lod}`;
+      const solid = name !== 'glass' && name !== 'lens' && name !== 'blur';
+      mesh.castShadow = (this.options.castShadow ?? true) && solid && name !== 'cabin';
+      mesh.receiveShadow = solid && lod <= 1;
+      if (name === 'glass') mesh.renderOrder = 2;
+      if (name === 'lens') mesh.renderOrder = 1;
+      groups[GROUP[name]].add(mesh);
+      meshes[name] = mesh;
+    }
+    for (const g of Object.values(groups)) this.frame.add(g);
+    return { set, groups, meshes, skeleton };
+  }
+
+  setPaint(p: PaintSpec): void {
+    const { paint, accent } = this.materials;
+    for (const [m, c, metal, flake] of [[paint, p.color, p.metal, p.flake], [accent, p.accent ?? p.color, p.accent === undefined ? p.metal : 0.1, p.accent === undefined ? p.flake : 0]] as const) {
+      m.color.setHex(c);
+      m.metalness = metal * 0.85;
+      m.roughness = metal > 0.1 ? 0.4 : 0.5;
+      (m.userData.uFlake as { value: number }).value = flake;
+    }
+  }
+
+  /** La voiture prend l'état de ses roues et de ses commandes. À appeler à chaque image. */
+  update(state: CarVisualState): void {
+    const level = this.levels.get(this.current);
+    if (!level) return;
+    const { rig } = level.set.chassis;
+    rig.update(state);
+    rig.write(level.skeleton.boneMatrices as Float32Array, this.explodeAmount);
+    const g = this.glow.value;
+    g[GLOW.head] = state.lights ? 5 : 0.02;
+    g[GLOW.drl] = state.lights ? 3.2 : 0.03;
+    g[GLOW.tail] = state.lights ? 1.1 : 0.01;
+    g[GLOW.stop] = state.brake > 0.02 ? 6 : 0.0;
+    g[GLOW.reverse] = state.reverse ? 4 : 0;
+    g[GLOW.indicator] = state.indicatorLeft || state.indicatorRight ? 4 : 0;
+    g[GLOW.dash] = state.lights ? 0.55 : 0.1;
+    // Les disques : une lueur par essieu suffit à l'œil (le plus chaud des deux).
+    g[GLOW.heat] = Math.max(...state.wheels.map((w) => w.heat));
+    for (let i = 0; i < 4; i++) {
+      const perFrame = Math.abs(state.wheels[i].omega) / 60;
+      this.blur.value.setComponent(i, Math.min(Math.max((perFrame - 0.3) / 0.5, 0), 1));
+    }
+    if (level.meshes.blur) level.meshes.blur.visible = this.blur.value.manhattanLength() > 0.01;
+  }
+
+  /** La carrosserie s'efface (0 opaque, 1 presque invisible) : on voit la mécanique. */
+  setGhost(a: number): void {
+    this.ghostAmount = a;
+    const { paint, accent, trim, inner, glass, lens } = this.materials;
+    const o = 1 - 0.9 * a;
+    for (const m of [paint, accent, trim, inner]) {
+      const was = m.transparent;
+      m.transparent = a > 0.01;
+      m.opacity = o;
+      m.depthWrite = a <= 0.01;
+      if (was !== m.transparent) m.needsUpdate = true;
+    }
+    glass.opacity = 0.42 * (1 - 0.85 * a);
+    lens.opacity = 1 - 0.8 * a;
+    for (const l of this.levels.values()) for (const n of ['paint', 'accent', 'trim', 'cabin'] as const) if (l.meshes[n]) l.meshes[n]!.castShadow = a < 0.5 && n !== 'cabin' && (this.options.castShadow ?? true);
+  }
+  get ghost(): number {
+    return this.ghostAmount;
+  }
+
+  /** La vue éclatée (0 à 1) : la coque se lève, l'habitacle aussi, les trains s'écartent. */
+  setExplode(a: number): void {
+    this.explodeAmount = a;
+    for (const l of this.levels.values()) {
+      l.groups.shell.position.z = 1.15 * a * (0.6 + 0.4 * this.physics.height);
+      l.groups.cabin.position.z = 0.62 * a;
+    }
+    this.update(this.state);
+  }
+
+  stats(lod: Lod): CarStats {
+    const set = this.garage.lodSet(this.physics, lod);
+    const meshes = set.triangles;
+    const names = Object.keys(meshes) as MeshName[];
+    return { lod, triangles: names.reduce((a, n) => a + (n === 'blur' ? 0 : meshes[n]!), 0), drawCalls: names.filter((n) => n !== 'blur').length, meshes, buildMs: set.buildMs };
+  }
+
+  dispose(): void {
+    this.root.removeFromParent();
+    for (const m of Object.values(this.materials)) m.dispose();
+    for (const l of this.levels.values()) l.skeleton.dispose();
+  }
+}
+
+/** Le montage d'un véhicule déjà lu : pour le jeu, qui garde sa poignée. */
+export type { VehicleMount };
