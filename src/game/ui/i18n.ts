@@ -1,0 +1,96 @@
+// Les textes du jeu : anglais par défaut, français au choix, aux mêmes clés (tests/jeu-textes.test.ts). Même stockage que le showroom.
+export const TEXTS = {
+  en: {
+    title: 'Revforge', tagline: 'Every sound and every tyre force on this page is computed, live.',
+    'map.circuit': 'Circuit', 'map.col': 'Mountain pass', 'map.aerodrome': 'Airfield', 'map.essais': 'Proving ground', 'map.foret': 'Forest stage', 'map.ville': 'City', 'map.port': 'Harbour', 'map.lac': 'Frozen lake', 'map.secours': 'Spare ring',
+    'car.city': 'City car', 'car.compact': 'Hot hatch', 'car.coupe': 'Coupe', 'car.supercar': 'Supercar', 'car.van': 'Van', 'car.retro': 'Retro coupe',
+    'engine.city': '1.4 four', 'engine.compact': '2.0 four, 7300 rpm', 'engine.coupe': '5.0 cross-plane V8', 'engine.supercar': '6.5 V12, 8900 rpm', 'engine.van': '2.0 turbo-diesel', 'engine.retro': '2.5 straight six',
+    'drive.front': 'front-wheel drive', 'drive.rear': 'rear-wheel drive', 'drive.all': 'all-wheel drive',
+    'ground.asphalt': 'asphalt', 'ground.rumbleStrip': 'rumble strips', 'ground.kerb': 'kerbs', 'ground.grass': 'grass', 'ground.gravel': 'gravel', 'ground.gravelTrap': 'gravel trap', 'ground.smoothFloor': 'smooth floor',
+    maps: 'Map', cars: 'Car', setup: 'Setup', drive: 'Drive', length: 'Length', climb: 'Climb', surfaces: 'Surfaces', open: 'open road', loop: 'loop', free: 'free area', mass: 'Mass', power: 'Power', zero: '0–100 km/h',
+    loadingMap: 'Preparing the map…', loadingCar: 'Building the car…', loadingPhysics: 'Starting the physics…', ready: 'Ready', loadError: 'Could not load', building: 'building…',
+    paint: 'Paint', opponents: 'Other cars', tyres: 'Tyres', gearbox: 'Gearbox', 'gearbox.auto': 'Automatic', 'gearbox.manual': 'Manual', mode: 'Shift mode', 'mode.normal': 'Normal', 'mode.eco': 'Eco', 'mode.sport': 'Sport', 'mode.track': 'Track', 'mode.paddles': 'Paddles',
+    'tyre.body': 'As fitted', 'tyre.touring': 'Touring', 'tyre.summer': 'Summer', 'tyre.sport': 'Sport', 'tyre.semislick': 'Semi-slick',
+    aids: 'Aids', 'aid.abs': 'ABS', 'aid.traction': 'Traction control', 'aid.stability': 'Stability control', 'aid.steer': 'Steering assist', 'aid.reverse': 'Brake held: reverse',
+    pops: 'Overrun pops', 'pops.preset': 'As set', 'pops.off': 'Off', 'pops.light': 'Light', 'pops.strong': 'Strong',
+    quality: 'Graphics', 'quality.low': 'Low', 'quality.medium': 'Medium', 'quality.high': 'High', volume: 'Volume', rumble: 'Rumble', language: 'Français', on: 'On', off: 'Off',
+    paused: 'Paused', resume: 'Resume', restart: 'Restart', changeCar: 'Change car or map', settings: 'Settings', controls: 'Controls',
+    'sound.start': 'Press a key for sound', 'sound.starting': 'Starting the sound…', 'sound.failed': 'No sound: the browser did not open an audio output. Check it, then click here to try again.',
+    'hud.kmh': 'km/h', 'hud.rpm': 'rpm', 'hud.lap': 'Lap', 'hud.best': 'Best', 'hud.last': 'Last', 'hud.out': 'Out lap', 'hud.finish': 'Finish', 'hud.wrong': 'Wrong way', 'hud.slow': 'Slow motion ×¼', 'hud.reset': 'Put back on track', 'hud.roof': 'Press R to put the car back', 'hud.behind': 'The physics is running slower than real time', 'hud.gate': 'Sector', 'hud.stalled': 'Engine stopped: press I', 'hud.start': 'Cross the line to start the clock',
+    'cam.chase': 'Chase', 'cam.hood': 'Bonnet', 'cam.cabin': 'Driver', 'cam.trackside': 'Trackside', 'cam.drone': 'Drone', 'cam.suspension': 'Suspension',
+    'wheel.0': 'front left', 'wheel.1': 'front right', 'wheel.2': 'rear left', 'wheel.3': 'rear right',
+    'ov.title': 'Tyres', 'ov.load': 'load', 'ov.travel': 'travel', 'ov.slip': 'slip', 'ov.gg': 'g', 'ov.brakeNm': 'brake', 'ov.kn': 'kN', 'ov.mm': 'mm',
+    'perf.frame': 'frame', 'perf.step': 'physics step', 'perf.sound': 'sound', 'perf.ms': 'ms',
+    'key.throttle': 'Throttle', 'key.brake': 'Brake, then reverse', 'key.steer': 'Steer', 'key.handbrake': 'Handbrake', 'key.shift': 'Shift down, up', 'key.reverse': 'Reverse', 'key.gearbox': 'Automatic or manual', 'key.mode': 'Shift mode', 'key.camera': 'Camera', 'key.physics': 'Tyre forces', 'key.rescue': 'Back on track', 'key.restart': 'Restart', 'key.slow': 'Slow motion', 'key.lights': 'Headlights', 'key.ghost': 'See-through body', 'key.mute': 'Mute', 'key.pause': 'Pause', 'key.crank': 'Start the engine',
+    'pad.note': 'Gamepad: triggers, left stick, right stick to look, LB and RB to shift, A handbrake, B reverse, Y camera, X back on track.', 'touch.note': 'Touch: slide the left thumb to steer, hold the right side to accelerate, the middle to brake.',
+    'space': 'Space', 'backspace': 'Backspace',
+  },
+  fr: {
+    title: 'Revforge', tagline: 'Chaque son et chaque force de pneu de cette page est calculé, en direct.',
+    'map.circuit': 'Circuit', 'map.col': 'Col de montagne', 'map.aerodrome': 'Aérodrome', 'map.essais': 'Terrain d’essais', 'map.foret': 'Spéciale en forêt', 'map.ville': 'Ville', 'map.port': 'Port', 'map.lac': 'Lac gelé', 'map.secours': 'Anneau de secours',
+    'car.city': 'Citadine', 'car.compact': 'Compacte sportive', 'car.coupe': 'Coupé', 'car.supercar': 'Supercar', 'car.van': 'Fourgon', 'car.retro': 'Coupé rétro',
+    'engine.city': 'quatre cylindres 1,4', 'engine.compact': 'quatre cylindres 2,0, 7300 tr/min', 'engine.coupe': 'V8 5,0 à vilebrequin en croix', 'engine.supercar': 'V12 6,5, 8900 tr/min', 'engine.van': 'turbodiesel 2,0', 'engine.retro': 'six en ligne 2,5',
+    'drive.front': 'traction', 'drive.rear': 'propulsion', 'drive.all': 'quatre roues motrices',
+    'ground.asphalt': 'enrobé', 'ground.rumbleStrip': 'bandes rugueuses', 'ground.kerb': 'vibreurs', 'ground.grass': 'herbe', 'ground.gravel': 'gravier', 'ground.gravelTrap': 'bac à graviers', 'ground.smoothFloor': 'sol lisse',
+    maps: 'Carte', cars: 'Voiture', setup: 'Réglages', drive: 'Rouler', length: 'Longueur', climb: 'Dénivelé', surfaces: 'Revêtements', open: 'route ouverte', loop: 'boucle', free: 'plateau libre', mass: 'Masse', power: 'Puissance', zero: '0 à 100 km/h',
+    loadingMap: 'Préparation de la carte…', loadingCar: 'Construction de la voiture…', loadingPhysics: 'Mise en route de la physique…', ready: 'Prêt', loadError: 'Chargement impossible', building: 'construction…',
+    paint: 'Teinte', opponents: 'Autres voitures', tyres: 'Pneus', gearbox: 'Boîte', 'gearbox.auto': 'Automatique', 'gearbox.manual': 'Manuelle', mode: 'Mode de boîte', 'mode.normal': 'Normal', 'mode.eco': 'Éco', 'mode.sport': 'Sport', 'mode.track': 'Piste', 'mode.paddles': 'Palettes',
+    'tyre.body': 'D’origine', 'tyre.touring': 'Tourisme', 'tyre.summer': 'Été', 'tyre.sport': 'Sport', 'tyre.semislick': 'Semi-slicks',
+    aids: 'Aides', 'aid.abs': 'ABS', 'aid.traction': 'Antipatinage', 'aid.stability': 'ESP', 'aid.steer': 'Aide à la direction', 'aid.reverse': 'Frein tenu : marche arrière',
+    pops: 'Détonations au lever de pied', 'pops.preset': 'D’origine', 'pops.off': 'Sans', 'pops.light': 'Légères', 'pops.strong': 'Franches',
+    quality: 'Image', 'quality.low': 'Basse', 'quality.medium': 'Moyenne', 'quality.high': 'Haute', volume: 'Volume', rumble: 'Vibration', language: 'English', on: 'Oui', off: 'Non',
+    paused: 'Pause', resume: 'Reprendre', restart: 'Recommencer', changeCar: 'Changer de voiture ou de carte', settings: 'Réglages', controls: 'Commandes',
+    'sound.start': 'Une touche pour le son', 'sound.starting': 'Le son démarre…', 'sound.failed': 'Pas de son : le navigateur n’a pas ouvert de sortie audio. Vérifiez-la, puis cliquez ici pour réessayer.',
+    'hud.kmh': 'km/h', 'hud.rpm': 'tr/min', 'hud.lap': 'Tour', 'hud.best': 'Meilleur', 'hud.last': 'Dernier', 'hud.out': 'Tour de lancement', 'hud.finish': 'Arrivée', 'hud.wrong': 'Sens interdit', 'hud.slow': 'Ralenti ×¼', 'hud.reset': 'Remise sur la piste', 'hud.roof': 'R pour reposer la voiture', 'hud.behind': 'La physique va moins vite que le temps réel', 'hud.gate': 'Secteur', 'hud.stalled': 'Moteur calé : touche I', 'hud.start': 'Le chrono part à la ligne',
+    'cam.chase': 'Poursuite', 'cam.hood': 'Capot', 'cam.cabin': 'Conducteur', 'cam.trackside': 'Bord de piste', 'cam.drone': 'Drone', 'cam.suspension': 'Suspension',
+    'wheel.0': 'avant gauche', 'wheel.1': 'avant droite', 'wheel.2': 'arrière gauche', 'wheel.3': 'arrière droite',
+    'ov.title': 'Pneus', 'ov.load': 'charge', 'ov.travel': 'débattement', 'ov.slip': 'glissement', 'ov.gg': 'g', 'ov.brakeNm': 'frein', 'ov.kn': 'kN', 'ov.mm': 'mm',
+    'perf.frame': 'image', 'perf.step': 'pas de physique', 'perf.sound': 'son', 'perf.ms': 'ms',
+    'key.throttle': 'Accélérer', 'key.brake': 'Freiner, puis reculer', 'key.steer': 'Tourner', 'key.handbrake': 'Frein à main', 'key.shift': 'Rapport inférieur, supérieur', 'key.reverse': 'Marche arrière', 'key.gearbox': 'Automatique ou manuelle', 'key.mode': 'Mode de boîte', 'key.camera': 'Caméra', 'key.physics': 'Forces des pneus', 'key.rescue': 'Retour sur la piste', 'key.restart': 'Recommencer', 'key.slow': 'Ralenti', 'key.lights': 'Phares', 'key.ghost': 'Carrosserie transparente', 'key.mute': 'Couper le son', 'key.pause': 'Pause', 'key.crank': 'Démarrer le moteur',
+    'pad.note': 'Manette : gâchettes, stick gauche, stick droit pour regarder, LB et RB pour les rapports, A frein à main, B marche arrière, Y caméra, X retour sur la piste.', 'touch.note': 'Tactile : le pouce gauche glisse pour tourner, la droite accélère, le milieu freine.',
+    'space': 'Espace', 'backspace': 'Retour arrière',
+  },
+} as const;
+
+export type Lang = keyof typeof TEXTS;
+export type TextKey = keyof (typeof TEXTS)['en'];
+
+let lang: Lang = 'en';
+const listeners: (() => void)[] = [];
+
+export function initialLang(): Lang {
+  const asked = new URLSearchParams(location.search).get('lang');
+  if (asked === 'fr' || asked === 'en') return asked;
+  try {
+    const kept = localStorage.getItem('revforge-circuit.lang');
+    if (kept === 'fr' || kept === 'en') return kept;
+  } catch {
+    // Sans stockage, l'anglais.
+  }
+  return 'en';
+}
+export function setLang(l: Lang): void {
+  lang = l;
+  document.documentElement.lang = l;
+  try {
+    localStorage.setItem('revforge-circuit.lang', l);
+  } catch {
+    // Le choix vaut pour cette visite.
+  }
+  for (const f of listeners) f();
+}
+export const currentLang = (): Lang => lang;
+export const t = (key: TextKey): string => TEXTS[lang][key];
+export const onLang = (f: () => void): void => {
+  listeners.push(f);
+};
+export const fixed = (v: number, digits: number): string => v.toLocaleString(lang, { minimumFractionDigits: digits, maximumFractionDigits: digits });
+
+/** Un temps au millième : 1:23.456. */
+export function lapTime(seconds: number, digits = 3): string {
+  if (!Number.isFinite(seconds) || seconds <= 0) return '–';
+  const m = Math.floor(seconds / 60);
+  const s = (seconds - 60 * m).toFixed(digits).padStart(digits + 3, '0');
+  return `${m}:${s}`;
+}
+export const signed = (v: number, digits: number): string => `${v < 0 ? '−' : '+'}${Math.abs(v).toFixed(digits)}`;

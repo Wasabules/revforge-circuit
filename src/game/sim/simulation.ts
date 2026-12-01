@@ -11,7 +11,7 @@ import { RouteDriver } from './driver.ts';
 import { racingLine } from './line.ts';
 import { CAR, HEAD, MAX_CARS, MAX_PROPS, MAX_SPARKS, PROPS_AT, PROP_SIZE, SNAPSHOT_SIZE, SPARKS_AT, SPARK_SIZE, WHEEL, carAt, wheelAt, type BestLap, type Command, type PlayerInput, type PlayerSettings } from './protocol.ts';
 
-export const DEFAULT_SETTINGS: PlayerSettings = { manual: false, shiftMode: 'normal', aids: { abs: true, traction: true, stability: true }, steeringAssist: true, autoReverse: true, tyre: 'body' };
+export { DEFAULT_SETTINGS } from './settings.ts';
 
 /** Une pédale de clavier se dose (1/s) : le pied descend en 0,2 s, se lève en 0,12 s. */
 const PEDAL_UP = 5, PEDAL_DOWN = 8;

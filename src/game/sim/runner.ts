@@ -3,6 +3,7 @@
 import { loadRevforge, type Revforge } from '#revforge';
 import type { GameMap } from '../../maps/types.ts';
 import { mapEntry } from '../maps.ts';
+import { describe } from './describe.ts';
 import { STEP } from '../physics/world.ts';
 import { Simulation } from './simulation.ts';
 import { HEAD, SNAPSHOT_SIZE, type FromSim, type ToSim } from './protocol.ts';
@@ -16,8 +17,9 @@ export const epoch = (): number => performance.timeOrigin + performance.now();
 
 interface Voice {
   port: MessagePort | null;
+  car: number;
   generation: number;
-  cut: boolean;
+  lift: boolean;
 }
 
 export class Runner {
@@ -48,8 +50,25 @@ export class Runner {
         this.last = epoch();
         this.due = 0;
         break;
-      case 'sound': this.voices[m.car] = { port: m.port, generation: -1, cut: false }; break;
+      case 'sound': {
+        const v = (this.voices[m.slot] ??= { port: null, car: -1, generation: -1, lift: false });
+        if (m.port) v.port = m.port;
+        v.car = m.car;
+        v.generation = -1;
+        break;
+      }
       case 'recycle': if (this.pool.length < 16) this.pool.push(m.buffer); break;
+      case 'describe': {
+        try {
+          const t0 = performance.now();
+          const info = describe(await mapEntry(m.map).load());
+          info.ms = performance.now() - t0;
+          this.send({ type: 'described', map: m.map, info });
+        } catch (error) {
+          this.send({ type: 'described', map: m.map, info: null, message: error instanceof Error ? error.message : String(error) });
+        }
+        break;
+      }
       case 'stop': this.stop(); break;
     }
   }
@@ -57,7 +76,7 @@ export class Runner {
   stop(): void {
     this.sim?.destroy();
     this.sim = null;
-    this.voices.length = 0;
+    for (const v of this.voices) if (v) v.car = -1;
   }
 
   private async init(m: Extract<ToSim, { type: 'init' }>): Promise<void> {
@@ -119,8 +138,9 @@ export class Runner {
     const seats = this.sim!.seats;
     for (let k = 0; k < this.voices.length; k++) {
       const v = this.voices[k];
-      if (!v?.port || !seats[k]) continue;
-      const vehicle = seats[k].car.vehicle;
+      const seat = v && v.car >= 0 ? seats[v.car] : undefined;
+      if (!v?.port || !seat) continue;
+      const vehicle = seat.car.vehicle;
       const generation = vehicle.generation;
       if (generation !== v.generation) {
         const setup = vehicle.soundSetup();
@@ -129,6 +149,13 @@ export class Runner {
       }
       const frame = vehicle.soundFrame();
       v.port.postMessage({ type: 'frame', bytes: frame.buffer }, [frame.buffer as ArrayBuffer]);
+      // Le pied levé, en prise et assez haut en régime : là où le son peut détoner.
+      const state = vehicle.carState();
+      const lift = state.throttle < 0.04 && state.rpm > 1700 && state.running;
+      if (lift !== v.lift) {
+        v.lift = lift;
+        v.port.postMessage({ type: 'lift', on: lift });
+      }
     }
   }
 

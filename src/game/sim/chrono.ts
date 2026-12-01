@@ -105,7 +105,7 @@ export class Chrono {
     const a = line[best], b = line[closed ? (best + 1) % n : Math.min(best + 1, n - 1)];
     const along = (b[0] - a[0]) * vx + (b[1] - a[1]) * vy;
     const speed = Math.hypot(vx, vy) * (Math.hypot(b[0] - a[0], b[1] - a[1]) || 1);
-    this.backwards = speed > 12 && along < -0.4 * speed ? this.backwards + dt : Math.max(0, this.backwards - 2 * dt);
+    this.backwards = d2 < 30 * 30 && speed > 12 && along < -0.4 * speed ? this.backwards + dt : Math.max(0, this.backwards - 2 * dt);
     this.wrongWay = this.backwards > 1;
     if (best !== this.index && this.state === 1) {
       const t = time - this.start;

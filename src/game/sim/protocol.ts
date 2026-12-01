@@ -86,12 +86,28 @@ export type ToSim =
   | { type: 'command'; command: Command }
   | { type: 'scale'; scale: number }
   | { type: 'pause'; paused: boolean }
-  | { type: 'sound'; car: number; port: MessagePort | null }
+  | { type: 'sound'; slot: number; car: number; port: MessagePort | null }
   | { type: 'recycle'; buffer: ArrayBuffer }
+  | { type: 'describe'; map: MapId | 'secours' }
   | { type: 'stop' };
+
+/** Ce qu'un écran d'accueil dit d'une carte : ses tracés, sa longueur, son dénivelé, ses revêtements (part du tracé et de ses abords). */
+export interface MapInfo {
+  routes: { points: Float32Array; closed: boolean }[];
+  bounds: { x0: number; x1: number; y0: number; y1: number };
+  /** Les murs, pour la vignette d'une carte sans tracé : x0, y0, x1, y1 par pan. */
+  walls: Float32Array;
+  length: number;
+  climb: number;
+  low: number;
+  high: number;
+  surfaces: { name: string; share: number }[];
+  ms: number;
+}
 
 export type FromSim =
   | { type: 'ready'; cars: number; ms: number }
   | { type: 'snapshot'; buffer: ArrayBuffer }
   | { type: 'best'; best: BestLap }
+  | { type: 'described'; map: MapId | 'secours'; info: MapInfo | null; message?: string }
   | { type: 'error'; message: string };

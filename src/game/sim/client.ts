@@ -2,7 +2,7 @@
 // instantanés, et rend l'état interpolé à l'instant de l'image.
 import { nlerp } from '../physics/linear.ts';
 import { Runner, epoch } from './runner.ts';
-import { CAR, CAR_HEAD, CAR_SIZE, HEAD, MAX_CARS, SNAPSHOT_SIZE, WHEEL, WHEEL_SIZE, carAt, wheelAt, type BestLap, type FromSim, type ToSim } from './protocol.ts';
+import { CAR, CAR_SIZE, HEAD, MAX_CARS, SNAPSHOT_SIZE, WHEEL, carAt, wheelAt, type BestLap, type FromSim, type MapInfo, type ToSim } from './protocol.ts';
 
 /** Le retard d'affichage (s) : deux instantanés, et la gigue du réveil du worker. */
 const DELAY = 0.015;
@@ -52,6 +52,15 @@ export class SimClient {
     });
   }
 
+  private readonly describing = new Map<string, { resolve: (info: MapInfo) => void; reject: (error: Error) => void }>();
+  /** Ce que l'accueil dit d'une carte, calculé par la physique. */
+  describe(map: Extract<ToSim, { type: 'describe' }>['map']): Promise<MapInfo> {
+    return new Promise((resolve, reject) => {
+      this.describing.set(map, { resolve, reject });
+      this.send({ type: 'describe', map });
+    });
+  }
+
   private forget(): void {
     while (this.ring.length) this.recycle(this.ring.pop()!);
     this.offset = NaN;
@@ -73,6 +82,13 @@ export class SimClient {
         this.failed = null;
         break;
       case 'best': this.onbest?.(m.best); break;
+      case 'described': {
+        const wait = this.describing.get(m.map);
+        this.describing.delete(m.map);
+        if (m.info) wait?.resolve(m.info);
+        else wait?.reject(new Error(m.message));
+        break;
+      }
       case 'snapshot': {
         const a = new Float64Array(m.buffer);
         this.onsnapshot?.(a);
@@ -141,8 +157,6 @@ export class SimClient {
         v[p + WHEEL.spin] = a[p + WHEEL.spin] + a[p + WHEEL.omega] * (time - a[HEAD.time]);
       }
     }
-    void CAR_HEAD;
-    void WHEEL_SIZE;
   }
 
   close(): void {

@@ -1,0 +1,311 @@
+// Le jeu : l'accueil, le chargement, la partie, la pause. La physique est dans un worker (`?worker=0` la garde dans la page, pour comparer).
+import * as THREE from 'three';
+import wasmUrl from '#revforge/revforge.wasm?url';
+import { Revforge, compileRevforge, wasmBytes } from '#revforge';
+import { BODY_IDS, type BodyId } from '../cars/physics.ts';
+import { GameSound } from './audio/sound.ts';
+import { Controls, type Action } from './input.ts';
+import { MAPS, SPARE, type MapKey } from './maps.ts';
+import { CAMERAS, type CameraMode } from './render/cameras.ts';
+import { GameGarage } from './render/garage.ts';
+import { Session, type Quality, type RaceOptions } from './session.ts';
+import { SimClient } from './sim/client.ts';
+import type { PlayerInput, PlayerSettings } from './sim/protocol.ts';
+import { DEFAULT_SETTINGS } from './sim/settings.ts';
+import { Home } from './ui/home.ts';
+import { initialLang, onLang, setLang, t } from './ui/i18n.ts';
+import { Pause } from './ui/pause.ts';
+
+const params = new URLSearchParams(location.search);
+setLang(initialLang());
+const $ = (id: string): HTMLElement => document.getElementById(id)!;
+
+// ── Ce qu'on garde d'une visite à l'autre ──
+const STORE = 'revforge-circuit.game';
+interface Kept { options: RaceOptions; volume: number }
+const maps: MapKey[] = [...MAPS.map((m) => m.key), ...(MAPS.length === 0 || params.has('secours') ? [SPARE.key] : [])];
+
+function restore(): Kept {
+  const options: RaceOptions = { map: maps[0], body: 'compact', paint: 0, opponents: 0, pops: 'preset', quality: 'medium', settings: { ...DEFAULT_SETTINGS, aids: { ...DEFAULT_SETTINGS.aids } } };
+  let volume = 0.8;
+  try {
+    const kept = JSON.parse(localStorage.getItem(STORE) ?? 'null') as Partial<Kept> | null;
+    if (kept?.options) {
+      const { settings, ...rest } = kept.options;
+      Object.assign(options, rest);
+      Object.assign(options.settings, settings, { aids: { ...options.settings.aids, ...settings?.aids } });
+    }
+    if (typeof kept?.volume === 'number') volume = kept.volume;
+  } catch {
+    // Rien de gardé : les réglages d'origine.
+  }
+  const asked = params.get('map') as MapKey | null;
+  if (asked && maps.includes(asked)) options.map = asked;
+  if (!maps.includes(options.map)) options.map = maps[0];
+  const car = params.get('car') as BodyId | null;
+  if (car && BODY_IDS.includes(car)) options.body = car;
+  if (!BODY_IDS.includes(options.body)) options.body = 'compact';
+  const quality = params.get('quality') as Quality | null;
+  if (quality && ['low', 'medium', 'high'].includes(quality)) options.quality = quality;
+  if (params.has('opponents')) options.opponents = Math.max(0, Math.min(7, Number(params.get('opponents')) || 0));
+  return { options, volume };
+}
+const kept = restore();
+const keep = (): void => {
+  try {
+    localStorage.setItem(STORE, JSON.stringify(kept));
+  } catch {
+    // Sans stockage, les réglages valent pour cette visite.
+  }
+};
+
+// ── Le dessin ──
+const canvas = $('stage') as HTMLCanvasElement;
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance', preserveDrawingBuffer: params.has('shot') });
+renderer.toneMapping = THREE.NeutralToneMapping;
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFShadowMap;
+
+async function main(): Promise<void> {
+  const bytes = await wasmBytes(wasmUrl);
+  const library = new Revforge(await compileRevforge(bytes));
+  const client = new SimClient(params.get('worker') !== '0');
+  const garage = new GameGarage();
+  const sound = new GameSound(client, bytes);
+  sound.setVolume(kept.volume);
+  const controls = new Controls(window, () => undefined);
+  controls.bindTouch(canvas);
+  let session: Session | null = null;
+  let loading = false;
+  let last = 0;
+
+  const home = new Home({
+    renderer, library, client, garage, root: $('home'), maps, options: kept.options,
+    go: () => void start(), changed: keep,
+    volume: () => kept.volume,
+    setVolume: (v) => {
+      kept.volume = v;
+      sound.setVolume(v);
+      keep();
+    },
+  });
+  const pause = new Pause($('pause'), {
+    settings: () => kept.options.settings,
+    apply: (s: PlayerSettings) => {
+      Object.assign(kept.options.settings, s);
+      session?.applySettings({ ...kept.options.settings, aids: { ...kept.options.settings.aids } });
+      keep();
+    },
+    resume: () => setPaused(false),
+    restart: () => {
+      session?.restart();
+      setPaused(false);
+    },
+    leave: () => leave(),
+    volume: () => kept.volume,
+    setVolume: (v) => {
+      kept.volume = v;
+      sound.setVolume(v);
+      keep();
+    },
+    rumble: () => controls.rumble,
+    setRumble: (v) => {
+      controls.rumble = v;
+    },
+  });
+
+  // ── Le son, au premier geste ──
+  const soundBadge = $('sound') as HTMLButtonElement;
+  const showSound = (): void => {
+    soundBadge.hidden = sound.state === 'on' || (sound.state === 'off' && !session);
+    soundBadge.textContent = t(sound.state === 'failed' ? 'sound.failed' : sound.state === 'starting' ? 'sound.starting' : 'sound.start');
+    soundBadge.dataset.state = sound.state;
+  };
+  sound.onstate = showSound;
+  soundBadge.addEventListener('click', () => void sound.start());
+  for (const type of ['pointerdown', 'keydown', 'touchend'] as const) window.addEventListener(type, () => {
+    if (sound.state === 'off') void sound.start();
+  }, { capture: true });
+  onLang(() => {
+    showSound();
+    document.title = t('title');
+  });
+
+  // ── Les écrans ──
+  async function start(): Promise<void> {
+    if (loading) return;
+    loading = true;
+    const t0 = performance.now();
+    const box = $('loading');
+    box.hidden = false;
+    home.setVisible(false);
+    const label = box.querySelector('p')!, bar = box.querySelector('i')!;
+    box.classList.remove('failed');
+    try {
+      session?.dispose();
+      session = null;
+      session = await Session.create({ ...kept.options, settings: { ...kept.options.settings, aids: { ...kept.options.settings.aids } } }, {
+        renderer, client, controls, sound, garage, library, ui: $('ui'),
+        step: (key, share) => {
+          label.textContent = t(key);
+          bar.style.transform = `scaleX(${share})`;
+        },
+      });
+      controls.driving = true;
+      box.hidden = true;
+      loadedMs = performance.now() - t0;
+      showSound();
+    } catch (error) {
+      console.error(error);
+      label.textContent = `${t('loadError')} : ${error instanceof Error ? error.message : String(error)}`;
+      box.classList.add('failed');
+      setTimeout(() => {
+        box.hidden = true;
+        home.setVisible(true);
+      }, 2500);
+    } finally {
+      loading = false;
+      last = 0;
+    }
+  }
+  let loadedMs = 0;
+
+  function leave(): void {
+    pause.close();
+    controls.driving = false;
+    controls.release();
+    sound.setQuiet(true);
+    session?.dispose();
+    session = null;
+    resize();
+    home.setVisible(true);
+    showSound();
+  }
+
+  function setPaused(paused: boolean): void {
+    if (!session) return;
+    session.setPaused(paused);
+    controls.driving = !paused;
+    controls.release();
+    if (paused) pause.open();
+    else pause.close();
+  }
+
+  let muted = false;
+  function act(action: Action): void {
+    const s = session;
+    if (!s) return;
+    const o = kept.options.settings;
+    const set = (): void => {
+      s.applySettings({ ...o, aids: { ...o.aids } });
+      keep();
+    };
+    switch (action) {
+      case 'shiftUp': client.send({ type: 'command', command: { name: 'shift', direction: 1 } }); break;
+      case 'shiftDown': client.send({ type: 'command', command: { name: 'shift', direction: -1 } }); break;
+      case 'reverse': client.send({ type: 'command', command: { name: 'reverse' } }); break;
+      case 'crank': client.send({ type: 'command', command: { name: 'crank' } }); break;
+      case 'camera': s.nextCamera(1); break;
+      case 'cameraBack': s.nextCamera(-1); break;
+      case 'physics': s.forces = !s.forces; break;
+      case 'rescue': s.rescue(); break;
+      case 'restart': s.restart(); break;
+      case 'pause': setPaused(!s.paused); break;
+      case 'lights': s.setLights(!s.lights); break;
+      case 'slow': s.setSlow(!s.slow); break;
+      case 'ghost': s.ghost = !s.ghost; break;
+      case 'mute':
+        muted = !muted;
+        sound.setVolume(muted ? 0 : kept.volume);
+        break;
+      case 'gearbox':
+        o.manual = !o.manual;
+        set();
+        s.hud.say(t(o.manual ? 'gearbox.manual' : 'gearbox.auto'));
+        break;
+      case 'mode': {
+        const modes = ['normal', 'eco', 'sport', 'track', 'paddles'] as const;
+        o.shiftMode = modes[(modes.indexOf(o.shiftMode) + 1) % modes.length];
+        set();
+        s.hud.say(t(`mode.${o.shiftMode}`));
+        break;
+      }
+      case 'help': setPaused(true); break;
+    }
+  }
+
+  // Le regard autour, à la souris tenue.
+  let drag: { x: number; y: number } | null = null;
+  canvas.addEventListener('pointerdown', (e) => {
+    if (session && e.pointerType === 'mouse') drag = { x: e.clientX, y: e.clientY };
+  });
+  window.addEventListener('pointermove', (e) => {
+    if (!drag || !session?.rig) return;
+    session.rig.yaw = Math.max(-2.8, Math.min(2.8, session.rig.yaw - (e.clientX - drag.x) * 0.005));
+    session.rig.pitch = Math.max(-0.35, Math.min(0.6, session.rig.pitch + (e.clientY - drag.y) * 0.003));
+    drag = { x: e.clientX, y: e.clientY };
+  });
+  window.addEventListener('pointerup', () => {
+    drag = null;
+  });
+  window.addEventListener('blur', () => {
+    if (session && !session.paused && !params.has('nopause')) setPaused(true);
+  });
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden && session && !session.paused && !params.has('nopause')) setPaused(true);
+  });
+
+  function resize(): void {
+    if (session) session.resize();
+    else {
+      renderer.setPixelRatio(Math.min(devicePixelRatio, 1.5));
+      renderer.setSize(innerWidth, innerHeight, false);
+    }
+  }
+  window.addEventListener('resize', resize);
+  resize();
+
+  renderer.setAnimationLoop((now) => {
+    const dt = last ? Math.min((now - last) / 1000, 0.1) : 1 / 60;
+    last = now;
+    if (session && !loading) {
+      for (const a of controls.take()) act(a);
+      session.frame(now);
+      // Le regard revient quand on lâche la souris.
+      if (!drag && session.rig) {
+        session.rig.yaw *= Math.exp(-dt / 0.35);
+        session.rig.pitch *= Math.exp(-dt / 0.35);
+      }
+    } else if (!loading) home.frame(dt);
+  });
+
+  $('boot').remove();
+  showSound();
+  if (params.has('go')) void start();
+
+  // Pour les essais et les captures.
+  (globalThis as unknown as { game: unknown }).game = {
+    start, leave, act, setPaused, options: kept.options, client, renderer,
+    get session() { return session; },
+    get loadedMs() { return loadedMs; },
+    get sound() { return { state: sound.state, rms: sound.rms(), peak: sound.peak(), stats: sound.stats(), voices: sound.voices }; },
+    startSound: () => sound.start(),
+    cameras: CAMERAS,
+    setCamera: (m: CameraMode, wheel = 0) => session?.setCamera(m, wheel),
+    script: (f: ((seconds: number) => Partial<PlayerInput>) | null) => {
+      controls.script = f;
+    },
+    report: () => session?.report(),
+    perf: () => session?.perf(),
+    place: (x: number, y: number, heading: number, speed: number) => {
+      client.send({ type: 'command', command: { name: 'place', x, y, heading, speed } });
+      session?.rig.jump();
+    },
+  };
+}
+
+main().catch((error: unknown) => {
+  console.error(error);
+  const box = document.getElementById('boot');
+  if (box) box.textContent = `${t('loadError')} : ${error instanceof Error ? error.message : String(error)}`;
+});

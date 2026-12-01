@@ -1,0 +1,309 @@
+// Les caméras : poursuite, capot, habitacle (la tête du conducteur du montage), bord de piste, drone, et une caméra au ras d'une roue. Chacune dit
+// quand elle saute : l'écoute fait alors un fondu au lieu de traverser l'espace.
+import * as THREE from 'three';
+import type { GameMap, Route } from '../../maps/types.ts';
+import type { CarPhysics } from '../../cars/physics.ts';
+import { clamp } from '../physics/linear.ts';
+import type { Statics } from '../physics/statics.ts';
+import { groundSample } from '../physics/wheelGround.ts';
+import { CAR, WHEEL, carAt, wheelAt } from '../sim/protocol.ts';
+
+export const CAMERAS = ['chase', 'hood', 'cabin', 'trackside', 'drone', 'suspension'] as const;
+export type CameraMode = (typeof CAMERAS)[number];
+
+const UP = new THREE.Vector3(0, 1, 0);
+
+/** Un ressort critique : rejoint sa cible sans dépasser, quelle que soit la cadence. */
+class Smooth {
+  private v = 0;
+  constructor(public x = 0) {}
+  set(x: number): void {
+    this.x = x;
+    this.v = 0;
+  }
+  to(target: number, time: number, dt: number): number {
+    const w = 2 / time, e = Math.exp(-w * dt);
+    const d = this.x - target;
+    const k = (this.v + w * d) * dt;
+    this.v = (this.v - w * k) * e;
+    this.x = target + (d + k) * e;
+    return this.x;
+  }
+}
+
+export class CameraRig {
+  mode: CameraMode = 'chase';
+  /** La roue de la caméra de suspension. */
+  wheel = 0;
+  /** Le regard autour (rad), par la souris ou le stick droit. */
+  yaw = 0;
+  pitch = 0;
+  private cut = true;
+  private readonly heading = new Smooth();
+  private readonly height = new Smooth();
+  private readonly distance = new Smooth(6);
+  private readonly lookUp = new Smooth();
+  private readonly fov = new Smooth(58);
+  private readonly roll = new Smooth();
+  private droneYaw = new Smooth();
+  private readonly dronePosition = new THREE.Vector3();
+  private readonly posts: THREE.Vector3[] = [];
+  private post = -1;
+  private shake = 0;
+  private shakeTime = 0;
+  private turns = 0;
+  private lastHeading = 0;
+  private readonly sample = groundSample();
+  private readonly p = new THREE.Vector3();
+  private readonly q = new THREE.Quaternion();
+  private readonly back = new THREE.Quaternion();
+  private readonly target = new THREE.Vector3();
+  private readonly forward = new THREE.Vector3();
+  private readonly a = new THREE.Vector3();
+  private readonly head = { x: new Smooth(), y: new Smooth(), z: new Smooth() };
+
+  constructor(
+    readonly camera: THREE.PerspectiveCamera,
+    private readonly map: GameMap,
+    private readonly statics: Statics,
+    private readonly physics: CarPhysics,
+  ) {
+    if (map.routes[0]) this.placePosts(map.routes[0]);
+  }
+
+  /** Les poteaux du bord de piste : tous les 130 m environ, à l'extérieur, un peu en hauteur. */
+  private placePosts(route: Route): void {
+    const { line, halfWidth, closed } = route;
+    let since = Infinity, side = 1;
+    for (let k = 0; k < line.length - (closed ? 0 : 1); k++) {
+      const p = line[k], q = line[(k + 1) % line.length];
+      const l = Math.hypot(q[0] - p[0], q[1] - p[1]);
+      since += l;
+      if (since < 130) continue;
+      since = 0;
+      side = -side;
+      const nx = -(q[1] - p[1]) / l, ny = (q[0] - p[0]) / l;
+      for (const off of [7, 4.5, 2.5]) {
+        const d = side * (halfWidth[k] + off);
+        const x = p[0] + nx * d, y = p[1] + ny * d;
+        const z = this.map.ground(x, y, this.sample).height + 2.2;
+        // Ce que la caméra verrait du tracé : pas depuis l'intérieur d'un mur ni de derrière lui.
+        if (off > 2.5 && this.statics.clearShare(x, y, z, p[0] - x, p[1] - y, p[2] + 0.8 - z, 0.2) < 0.95) continue;
+        this.posts.push(new THREE.Vector3(x, z, -y));
+        break;
+      }
+    }
+  }
+
+  setMode(mode: CameraMode): void {
+    this.mode = mode;
+    this.jump();
+  }
+  next(step = 1): CameraMode {
+    if (this.mode === 'suspension' && step > 0 && this.wheel < 3) {
+      this.wheel++;
+      this.cut = true;
+      return this.mode;
+    }
+    this.wheel = 0;
+    this.setMode(CAMERAS[(CAMERAS.indexOf(this.mode) + step + CAMERAS.length) % CAMERAS.length]);
+    return this.mode;
+  }
+  jump(): void {
+    this.cut = true;
+    this.post = -1;
+  }
+  /** Un choc : la caméra le ressent (Δv de la caisse, m/s). */
+  hit(impact: number): void {
+    this.shake = Math.max(this.shake, clamp((impact - 0.4) * 0.09, 0, 0.7));
+  }
+  get interior(): boolean {
+    return this.mode === 'cabin';
+  }
+
+  private groundAt(x: number, z: number): number {
+    return this.map.ground(x, -z, this.sample).height;
+  }
+
+  /** Place la caméra pour cette image ; rend vrai si elle a sauté. */
+  update(view: Float64Array, k: number, dt: number, look: { x: number; y: number }): boolean {
+    const cam = this.camera, o = carAt(k);
+    const jumped = this.cut;
+    this.cut = false;
+    let switched = jumped;
+    const p = this.p.set(view[o], view[o + 2], -view[o + 1]);
+    const q = this.q.set(view[o + CAR.orientation + 1], view[o + CAR.orientation + 3], -view[o + CAR.orientation + 2], view[o + CAR.orientation]);
+    const vx = view[o + CAR.velocity], vy = view[o + CAR.velocity + 1], vz = view[o + CAR.velocity + 2];
+    const speed = Math.hypot(vx, vy);
+    const f = this.forward.set(1, 0, 0).applyQuaternion(q);
+    // Le stick droit, ou la souris tenue, regarde autour ; lâché, le regard revient.
+    const wantYaw = -look.x * 2.6 + this.yaw, wantPitch = look.y * 0.7 + this.pitch;
+    let near = 0.12;
+    const ph = this.physics;
+    if (this.mode === 'chase') {
+      // Le cap suivi : celui de la voiture, ramené vers sa trajectoire quand elle glisse ; en marche arrière, on regarde l'avant.
+      let heading = Math.atan2(-f.z, f.x);
+      if (speed > 4 && vx * f.x - vy * f.z > 0) {
+        const course = Math.atan2(vy, vx);
+        let d = course - heading;
+        d = Math.atan2(Math.sin(d), Math.cos(d));
+        heading += clamp(d, -0.7, 0.7) * 0.55 * clamp((speed - 4) / 8, 0, 1);
+      }
+      heading = this.unwrap(heading, jumped);
+      const back = ph.length * 0.5 + 3.75 + clamp(speed * 0.014, 0, 0.9);
+      if (jumped) {
+        this.heading.set(heading);
+        this.distance.set(back);
+        this.height.set(p.y);
+        this.lookUp.set(0);
+      }
+      const h = this.heading.to(heading, 0.28, dt) + wantYaw;
+      const dist = this.distance.to(back, 0.5, dt);
+      // Le haut suit la route, pas la caisse : bosses et plongée passent dans la voiture, pas dans l'image.
+      const y = this.height.to(p.y, speed > 1 ? 0.22 : 0.35, dt);
+      const climb = speed > 3 ? clamp(Math.atan2(vz, speed), -0.4, 0.4) : 0;
+      const slope = this.lookUp.to(climb, 0.5, dt);
+      const lift = ph.height * 0.55 + 0.86 + wantPitch * 2;
+      cam.position.set(p.x - Math.cos(h) * dist * Math.cos(slope * 0.8), y + lift - Math.sin(slope) * dist * 0.75, p.z + Math.sin(h) * dist * Math.cos(slope * 0.8));
+      this.target.set(p.x + Math.cos(h) * 3, y + ph.height * 0.42 + Math.sin(slope) * 3, p.z - Math.sin(h) * 3);
+      this.clear(p, ph.height * 0.5);
+      cam.up.copy(UP);
+      cam.lookAt(this.target);
+      // Un peu de roulis dans les virages rapides, presque rien : l'horizon reste l'horizon.
+      const side = vx * -Math.sin(h) + vy * Math.cos(h);
+      cam.rotateZ(this.roll.to(clamp(side * 0.002, -0.02, 0.02), 0.4, dt));
+      cam.fov = this.fov.to(clamp(56 + speed * 0.16, 56, 68), 0.6, dt);
+    } else if (this.mode === 'hood') {
+      this.attach(p, q, ph.front - ph.length * 0.27, 0, ph.height * 0.63 + 0.14, wantYaw, -0.04 + wantPitch);
+      cam.fov = 62;
+      near = 0.08;
+    } else if (this.mode === 'cabin') {
+      // La tête du conducteur, portée par la caisse ; elle suit un peu ses secousses, comme un cou.
+      const s = ph.seat;
+      const ax = view[o + CAR.acceleration], ay = view[o + CAR.acceleration + 1], az = view[o + CAR.acceleration + 2];
+      const local = this.a.set(ax, az, -ay).applyQuaternion(this.back.copy(q).invert());
+      if (jumped) for (const c of [this.head.x, this.head.y, this.head.z]) c.set(0);
+      const hx = this.head.x.to(clamp(-local.x * 0.0022, -0.035, 0.035), 0.16, dt);
+      const hy = this.head.y.to(clamp(local.z * 0.002, -0.03, 0.03), 0.16, dt);
+      const hz = this.head.z.to(clamp(-local.y * 0.0015, -0.02, 0.02), 0.12, dt);
+      this.attach(p, q, s[0] + hx + 0.09, s[1] + hy, s[2] + hz, wantYaw, -0.06 + wantPitch);
+      cam.fov = 64;
+      near = 0.04;
+    } else if (this.mode === 'trackside' && this.posts.length) {
+      let best = 0, distance = Infinity;
+      // On vise un peu devant : le poteau vers lequel la voiture arrive.
+      const px = p.x + vx * 0.8, pz = p.z - vy * 0.8;
+      this.posts.forEach((w, i) => {
+        const d = Math.hypot(w.x - px, w.z - pz);
+        if (d < distance) {
+          best = i;
+          distance = d;
+        }
+      });
+      const current = this.post >= 0 ? Math.hypot(this.posts[this.post].x - p.x, this.posts[this.post].z - p.z) : Infinity;
+      if (this.post < 0 || (best !== this.post && (current > 1.35 * distance + 12 || current > 140))) {
+        switched = true;
+        this.post = best;
+      }
+      cam.position.copy(this.posts[this.post]);
+      this.target.set(p.x, p.y + 0.2, p.z);
+      cam.up.copy(UP);
+      cam.lookAt(this.target);
+      const d = Math.max(cam.position.distanceTo(this.target), 2);
+      const fov = clamp((2 * Math.atan((ph.length * 1.5) / d) * 180) / Math.PI, 7, 62);
+      if (switched) this.fov.set(fov);
+      cam.fov = this.fov.to(fov, 0.3, dt);
+    } else if (this.mode === 'drone' || this.mode === 'trackside') {
+      const heading = this.unwrap(Math.atan2(-f.z, f.x), jumped);
+      if (jumped) this.droneYaw.set(heading);
+      const h = this.droneYaw.to(heading, 1.6, dt) + wantYaw;
+      const want = this.target.set(p.x - Math.cos(h) * 15, p.y + 8.5 + wantPitch * 10, p.z + Math.sin(h) * 15);
+      if (jumped) this.dronePosition.copy(want);
+      // Un vol souple : il rattrape, sans jamais être collé.
+      this.dronePosition.lerp(want, 1 - Math.exp(-dt / 0.4));
+      this.dronePosition.x += vx * dt * 0.86;
+      this.dronePosition.z -= vy * dt * 0.86;
+      cam.position.copy(this.dronePosition);
+      cam.position.y = Math.max(cam.position.y, this.groundAt(cam.position.x, cam.position.z) + 2.5);
+      this.target.set(p.x + f.x * 3 + vx * 0.12, p.y, p.z + f.z * 3 - vy * 0.12);
+      cam.up.copy(UP);
+      cam.lookAt(this.target);
+      cam.fov = 50;
+    } else {
+      // La suspension : au ras de la roue, hors de la voiture, accrochée à la caisse en plan (pas à ses mouvements : on les voit).
+      const i = this.wheel, side = i % 2 === 0 ? 1 : -1, front = i < 2;
+      const w = wheelAt(k, i);
+      const heading = Math.atan2(-f.z, f.x);
+      const c = Math.cos(heading), s = Math.sin(heading);
+      const cx = view[w + WHEEL.center], cy = view[w + WHEEL.center + 1];
+      const wx = p.x + c * cx - s * cy, wz = p.z - (s * cx + c * cy);
+      const y = this.height.to(p.y, 0.35, dt);
+      if (jumped) this.height.set(p.y);
+      // De trois quarts devant l'essieu (derrière, à l'arrière), à hauteur de moyeu : on voit l'amortisseur, les bras, le pneu qui s'écrase.
+      const along = front ? 1.5 : -1.5, out = side * 0.62;
+      cam.position.set(wx + c * along - s * out, y - ph.offset[2] + 0.5, wz - (s * along + c * out));
+      cam.position.y = Math.max(cam.position.y, this.groundAt(cam.position.x, cam.position.z) + 0.25);
+      this.target.set(wx + s * side * 0.2, y - ph.offset[2] + ph.wheelZ[front ? 0 : 1] + 0.1, wz + c * side * 0.2);
+      cam.up.copy(UP);
+      cam.lookAt(this.target);
+      cam.fov = 54;
+      near = 0.06;
+    }
+    // Un choc secoue l'image, et passe en un tiers de seconde.
+    if (this.shake > 0.002) {
+      this.shakeTime += dt;
+      const t = this.shakeTime * 34, s = this.shake * (this.interior ? 0.5 : 1);
+      cam.position.x += s * 0.16 * Math.sin(t * 1.1);
+      cam.position.y += s * 0.2 * Math.sin(t * 1.37 + 1);
+      cam.position.z += s * 0.16 * Math.sin(t * 0.93 + 2);
+      cam.rotateZ(s * 0.04 * Math.sin(t));
+      this.shake *= Math.exp(-dt / 0.14);
+    }
+    cam.near = near;
+    cam.updateProjectionMatrix();
+    cam.updateMatrixWorld();
+    return switched;
+  }
+
+  /** Le cap sans saut de tour. */
+  private unwrap(heading: number, reset: boolean): number {
+    if (reset) this.turns = 0;
+    else {
+      const d = heading + this.turns - this.lastHeading;
+      if (d > Math.PI) this.turns -= 2 * Math.PI * Math.round(d / (2 * Math.PI));
+      else if (d < -Math.PI) this.turns += 2 * Math.PI * Math.round(-d / (2 * Math.PI));
+    }
+    this.lastHeading = heading + this.turns;
+    return this.lastHeading;
+  }
+
+  /** Une caméra portée par la caisse : place dans le repère de la voiture, regard vers l'avant. */
+  private attach(p: THREE.Vector3, q: THREE.Quaternion, x: number, y: number, z: number, yaw: number, pitch: number): void {
+    const cam = this.camera, off = this.physics.offset;
+    cam.position.set(x - off[0], z - off[2], -(y - off[1])).applyQuaternion(q).add(p);
+    cam.quaternion.copy(q);
+    // three.js regarde vers −z : un quart de tour vers l'avant de la caisse (+x).
+    cam.rotateY(-Math.PI / 2 + yaw);
+    cam.rotateX(pitch);
+  }
+
+  /** La poursuite ne rentre ni dans le sol ni dans un mur. */
+  private clear(p: THREE.Vector3, up: number): void {
+    const cam = this.camera.position;
+    const ox = p.x, oy = p.y + up, oz = p.z;
+    const share = this.statics.clearShare(ox, -oz, oy, cam.x - ox, -(cam.z - oz), cam.y - oy, 0.25);
+    if (share < 1) {
+      const s = Math.max(share, 0.18);
+      cam.set(ox + (cam.x - ox) * s, oy + (cam.y - oy) * s + (1 - s) * 0.35, oz + (cam.z - oz) * s);
+    }
+    // Le sol entre la voiture et la caméra (une crête) et sous elle.
+    let lift = 0;
+    for (let i = 1; i <= 4; i++) {
+      const s = i / 4;
+      const x = ox + (cam.x - ox) * s, z = oz + (cam.z - oz) * s, y = oy + (cam.y - oy) * s;
+      const g = this.groundAt(x, z) + (i === 4 ? 0.45 : 0.3);
+      if (g > y) lift = Math.max(lift, (g - y) / s);
+    }
+    cam.y += lift;
+  }
+}

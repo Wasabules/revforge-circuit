@@ -1,0 +1,398 @@
+// Une partie à l'écran : la carte, les voitures, les caméras, les effets, le tableau de bord, à la cadence de l'image ; la physique est ailleurs.
+import * as THREE from 'three';
+import type { RevforgeVehicle, Revforge } from '#revforge';
+import { CAR_PRESETS, physicsFor } from '../cars/library.ts';
+import { DESIGNS } from '../cars/designs/index.ts';
+import type { BodyId, CarPhysics } from '../cars/physics.ts';
+import type { GameMap, MapScene } from '../maps/types.ts';
+import type { GameSound } from './audio/sound.ts';
+import type { Controls } from './input.ts';
+import { mapEntry, type MapKey } from './maps.ts';
+import { Statics } from './physics/statics.ts';
+import { clamp } from './physics/linear.ts';
+import { CameraRig, type CameraMode } from './render/cameras.ts';
+import { CarView } from './render/carView.ts';
+import { Effects } from './render/effects.ts';
+import type { GameGarage } from './render/garage.ts';
+import { SimClient } from './sim/client.ts';
+import type { CarSetup } from './physics/carHost.ts';
+import { CAR, HEAD, PROPS_AT, PROP_SIZE, WHEEL, carAt, wheelAt, type BestLap, type PlayerSettings } from './sim/protocol.ts';
+import { Hud } from './ui/hud.ts';
+import { t, type TextKey } from './ui/i18n.ts';
+
+export type Quality = 'low' | 'medium' | 'high';
+
+export interface RaceOptions {
+  map: MapKey;
+  body: BodyId;
+  paint: number;
+  opponents: number;
+  pops: 'preset' | 'off' | 'light' | 'strong';
+  settings: PlayerSettings;
+  quality: Quality;
+  skill?: number;
+}
+
+const OTHERS: readonly BodyId[] = ['supercar', 'coupe', 'compact', 'retro', 'city', 'van'];
+const PIXELS: Readonly<Record<Quality, [number, number]>> = { low: [0.5, 0.8], medium: [0.6, 1], high: [0.7, 1.5] };
+
+/** La physique du dessin d'une carrosserie, lue une fois. */
+const physicsCache = new Map<BodyId, CarPhysics>();
+export function drawPhysics(library: Revforge, body: BodyId): CarPhysics {
+  let p = physicsCache.get(body);
+  if (!p) {
+    const v: RevforgeVehicle = library.createVehicle({ preset: CAR_PRESETS[body] });
+    p = physicsFor(library, v, CAR_PRESETS[body]);
+    v.destroy();
+    physicsCache.set(body, p);
+  }
+  return p;
+}
+
+export class Frames {
+  private readonly ms = new Float32Array(240);
+  private n = 0;
+  add(v: number): void {
+    this.ms[this.n++ % 240] = v;
+  }
+  stats(): { median: number; p95: number; worst: number; count: number } {
+    const a = Array.from(this.ms.subarray(0, Math.min(this.n, 240))).sort((x, y) => x - y);
+    const at = (q: number): number => a[Math.min(a.length - 1, Math.floor(q * a.length))] ?? 0;
+    return { median: at(0.5), p95: at(0.95), worst: a[a.length - 1] ?? 0, count: this.n };
+  }
+}
+
+const bestKey = (o: RaceOptions): string => `revforge-circuit.best.${o.map}.${o.body}`;
+
+export function loadBest(o: RaceOptions): BestLap | null {
+  try {
+    const kept = JSON.parse(localStorage.getItem(bestKey(o)) ?? 'null') as { seconds: number; gates: number[]; trace: (number | null)[] } | null;
+    return kept ? { seconds: kept.seconds, gates: kept.gates, trace: Float32Array.from(kept.trace, (v) => v ?? NaN) } : null;
+  } catch {
+    return null;
+  }
+}
+function saveBest(o: RaceOptions, best: BestLap): void {
+  try {
+    localStorage.setItem(bestKey(o), JSON.stringify({ seconds: best.seconds, gates: best.gates, trace: Array.from(best.trace, (v) => (Number.isFinite(v) ? Math.round(v * 1000) / 1000 : null)) }));
+  } catch {
+    // Un stockage plein ou refusé : le meilleur tour vaut pour cette visite.
+  }
+}
+
+export class Session {
+  readonly scene = new THREE.Scene();
+  readonly camera = new THREE.PerspectiveCamera(58, 1, 0.12, 4500);
+  readonly cars: CarView[] = [];
+  readonly physics: CarPhysics[] = [];
+  readonly effects = new Effects();
+  readonly hud: Hud;
+  readonly work = new Frames();
+  readonly interval = new Frames();
+  rig!: CameraRig;
+  map!: GameMap;
+  mapScene!: MapScene;
+  settings: PlayerSettings;
+  forces = false;
+  slow = false;
+  paused = false;
+  /** Les phares : d'eux-mêmes sur une carte sombre, ou à la main. */
+  lights = false;
+  dark = false;
+  ghost = false;
+  private readonly spots: THREE.SpotLight[] = [];
+  private ghostAmount = 0;
+  private scale = 1;
+  private slowFrames = 0;
+  private quickFrames = 0;
+  private raises = 0;
+  private last = 0;
+  private time = 0;
+  private rescues = -1;
+  private readonly focus: [number, number, number] = [0, 0, 0];
+  private readonly pose: [number, number, number] = [0, 0, 0];
+  private readonly quat: [number, number, number, number] = [1, 0, 0, 0];
+  private disposed = false;
+
+  private constructor(
+    readonly options: RaceOptions,
+    private readonly renderer: THREE.WebGLRenderer,
+    private readonly client: SimClient,
+    private readonly controls: Controls,
+    private readonly sound: GameSound,
+    private readonly garage: GameGarage,
+    ui: HTMLElement,
+  ) {
+    this.settings = options.settings;
+    this.hud = new Hud(ui);
+  }
+
+  static async create(options: RaceOptions, deps: { renderer: THREE.WebGLRenderer; client: SimClient; controls: Controls; sound: GameSound; garage: GameGarage; library: Revforge; ui: HTMLElement; step: (key: TextKey, share: number) => void }): Promise<Session> {
+    const s = new Session(options, deps.renderer, deps.client, deps.controls, deps.sound, deps.garage, deps.ui);
+    try {
+      await s.load(deps.library, deps.step);
+    } catch (error) {
+      s.dispose();
+      throw error;
+    }
+    return s;
+  }
+
+  private async load(library: Revforge, step: (key: TextKey, share: number) => void): Promise<void> {
+    const { options: o, scene, garage } = this;
+    step('loadingMap', 0.1);
+    const entry = mapEntry(o.map);
+    const setups: CarSetup[] = [{ body: o.body, pops: o.pops === 'preset' ? undefined : o.pops, paint: o.paint }];
+    for (let k = 0; k < o.opponents; k++) setups.push({ body: OTHERS[k % OTHERS.length], paint: k + 1 });
+    // La physique se prépare pendant que la page fait le décor.
+    const physicsReady = this.client.init({ type: 'init', wasm: null, map: o.map, cars: setups, settings: o.settings, best: loadBest(o), opponents: o.opponents, skill: o.skill ?? 0.92 });
+    for (const c of setups) this.physics.push(drawPhysics(library, c.body));
+    const models = Promise.all(setups.map((c, k) => CarView.prepare(garage, drawPhysics(library, c.body), k === 0 ? 0 : 1, k === 0 ? 20 : 10 - k)));
+    this.map = await entry.load();
+    step('loadingMap', 0.35);
+    this.mapScene = await entry.loadScene(this.map, { quality: o.quality });
+    scene.add(this.mapScene.root);
+    this.mapScene.light(scene, this.renderer, this.map.spawns[0].position);
+    step('loadingCar', 0.6);
+    await models;
+    const statics = new Statics(this.map);
+    this.rig = new CameraRig(this.camera, this.map, statics, this.physics[0]);
+    setups.forEach((c, k) => {
+      const paints = DESIGNS[c.body].paints;
+      const view = new CarView(this.physics[k], garage, paints[(c.paint ?? 0) % paints.length], k === 0 ? 0 : 1, 2);
+      scene.add(view.model.root);
+      this.cars.push(view);
+      this.effects.addCar(k, this.physics[k], view.model.exhaustOutlets);
+    });
+    scene.add(this.effects.root);
+    this.dark = this.measureLight() < 0.35;
+    this.setLights(this.dark);
+    step('loadingPhysics', 0.85);
+    await physicsReady;
+    this.hud.setMap(this.map);
+    this.client.onsnapshot = (a) => this.receive(a);
+    this.client.onbest = (best) => saveBest(this.options, best);
+    this.sound.attach(this.physics);
+    this.sound.onpop = (car, ratio) => {
+      // Une flamme pour chaque coup vraiment rendu ; sa force est celle qu'on entend.
+      this.effects.pop(car, clamp((ratio - 1.2) / 2.2, 0.25, 1));
+    };
+    this.client.sample();
+    this.frameCars(0);
+    this.rig.update(this.client.view, 0, 0.016, this.controls.look);
+    this.resize();
+    // Les programmes de dessin, avant la première image : pas de à-coup au départ.
+    await this.renderer.compileAsync(scene, this.camera);
+    step('ready', 1);
+    this.client.send({ type: 'pause', paused: false });
+    this.sound.setQuiet(false);
+  }
+
+  /** La lumière de la carte, en ordre de grandeur : pour les phares d'office, et pour que fumée et poussière prennent le jour qu'il fait. */
+  private measureLight(): number {
+    let sum = 0;
+    this.scene.traverse((o) => {
+      if (o instanceof THREE.DirectionalLight && o.intensity > 0) sum += o.intensity * 0.28 * luminance(o.color) * clamp(o.position.clone().sub(o.target.position).normalize().y + 0.25, 0, 1);
+      else if (o instanceof THREE.HemisphereLight) sum += o.intensity * 0.3 * luminance(o.color);
+      else if (o instanceof THREE.AmbientLight) sum += o.intensity * 0.3 * luminance(o.color);
+    });
+    if (this.scene.environment) sum += 0.35 * this.scene.environmentIntensity;
+    const declared = (this.mapScene as MapScene & { dark?: boolean }).dark;
+    const light = sum * this.renderer.toneMappingExposure;
+    this.effects.setLight(clamp(sum, 0.06, 1.15));
+    return declared === undefined ? light : declared ? 0 : 1;
+  }
+
+  setLights(on: boolean): void {
+    this.lights = on;
+    this.cars.forEach((c) => {
+      c.lights = on || this.dark;
+    });
+    if (on && this.spots.length === 0) {
+      const p = this.physics[0];
+      for (const side of [-1, 1]) {
+        const l = new THREE.SpotLight(0xfff1d8, 240, 95, 0.42, 0.75, 1.6);
+        l.position.set(p.front - 0.12, side * 0.34 * p.width, 0.46 * p.height);
+        l.target.position.set(p.front + 22, side * 0.9, -0.25);
+        this.cars[0].model.frame.add(l, l.target);
+        this.spots.push(l);
+      }
+    }
+    for (const l of this.spots) l.visible = on;
+  }
+
+  private receive(a: Float64Array): void {
+    const n = a[HEAD.props];
+    for (let k = 0; k < n; k++) {
+      const o = PROPS_AT + k * PROP_SIZE;
+      for (let i = 0; i < 3; i++) this.pose[i] = a[o + 1 + i];
+      for (let i = 0; i < 4; i++) this.quat[i] = a[o + 4 + i];
+      this.mapScene.setProp(a[o], this.pose, this.quat);
+    }
+    if (a[HEAD.sparks] > 0) this.effects.sparks(a, a);
+    const o = carAt(0);
+    const impact = a[o + CAR.impact];
+    if (impact > 0.4) this.rig?.hit(impact);
+    const rescues = a[o + CAR.rescues];
+    if (this.rescues >= 0 && rescues !== this.rescues) {
+      this.rig?.jump();
+      this.hud.say(t('hud.reset'));
+    }
+    this.rescues = rescues;
+  }
+
+  resize(): void {
+    const [, max] = PIXELS[this.options.quality];
+    this.renderer.setPixelRatio(Math.min(devicePixelRatio, max) * this.scale);
+    this.renderer.setSize(innerWidth, innerHeight, false);
+    this.camera.aspect = innerWidth / innerHeight;
+    this.camera.updateProjectionMatrix();
+  }
+
+  /** La résolution s'adapte : une image trop longue la baisse, une suite d'images à l'heure la remonte, avec prudence. */
+  private adapt(dt: number): void {
+    const [floor, max] = PIXELS[this.options.quality];
+    const low = floor / Math.min(devicePixelRatio, max);
+    if (dt > 0.021) {
+      this.slowFrames++;
+      this.quickFrames = 0;
+    } else {
+      this.quickFrames++;
+      this.slowFrames = Math.max(0, this.slowFrames - 0.5);
+    }
+    if (this.slowFrames > 24 && this.scale > low) {
+      this.scale = Math.max(low, this.scale * 0.87);
+      this.slowFrames = 0;
+      this.raises++;
+      this.resize();
+    } else if (this.quickFrames > 300 * (1 + this.raises) && this.scale < 1) {
+      this.scale = Math.min(1, this.scale * 1.08);
+      this.quickFrames = 0;
+      this.resize();
+    }
+  }
+
+  setCamera(mode: CameraMode, wheel = 0): void {
+    this.rig.wheel = wheel;
+    this.rig.setMode(mode);
+  }
+  nextCamera(step: 1 | -1): void {
+    this.rig.next(step);
+  }
+
+  setPaused(paused: boolean): void {
+    this.paused = paused;
+    this.client.send({ type: 'pause', paused });
+    this.sound.setQuiet(paused);
+    this.last = 0;
+  }
+  setSlow(slow: boolean): void {
+    this.slow = slow;
+    this.client.send({ type: 'scale', scale: slow ? 0.25 : 1 });
+  }
+  applySettings(settings: PlayerSettings): void {
+    this.settings = settings;
+    this.client.send({ type: 'settings', settings });
+  }
+  rescue(): void {
+    this.client.send({ type: 'command', command: { name: 'rescue' } });
+  }
+  restart(): void {
+    this.client.send({ type: 'command', command: { name: 'restart' } });
+    this.effects.clear();
+    this.rig.jump();
+  }
+
+  private frameCars(dt: number): void {
+    const v = this.client.view;
+    this.cars.forEach((c, k) => c.update(v, k, dt));
+  }
+
+  /** Une image. */
+  frame(now: number): void {
+    if (this.disposed) return;
+    const dt = this.last ? Math.min((now - this.last) / 1000, 0.1) : 1 / 60;
+    if (this.last && !this.paused) {
+      this.interval.add(now - this.last);
+      this.adapt(dt);
+    }
+    this.last = now;
+    const t0 = performance.now();
+    this.time += dt;
+    if (!this.paused) this.client.send({ type: 'input', input: { ...this.controls.update(this.time) } });
+    if (!this.client.sample()) return;
+    const v = this.client.view;
+    const simDt = this.paused ? 0 : dt * (this.slow ? 0.25 : 1);
+    this.frameCars(simDt);
+    const cut = this.rig.update(v, 0, this.paused ? 0 : dt, this.controls.look);
+    // La carrosserie en fantôme : la caméra de suspension, ou à la demande.
+    const wantGhost = this.rig.mode === 'suspension' ? 0.9 : this.ghost ? 0.85 : 0;
+    if (Math.abs(wantGhost - this.ghostAmount) > 0.004) {
+      this.ghostAmount += clamp(wantGhost - this.ghostAmount, -dt * 4, dt * 4);
+      if (Math.abs(wantGhost - this.ghostAmount) <= 0.004) this.ghostAmount = wantGhost;
+      this.cars[0].model.setGhost(this.ghostAmount);
+    }
+    this.cars[0].fine = this.rig.mode === 'suspension' || this.rig.mode === 'hood' || this.rig.mode === 'cabin';
+    this.cars[0].clearGlass(this.rig.mode === 'cabin');
+    for (const c of this.cars) c.detail(this.camera, innerHeight);
+    this.effects.step(v, simDt);
+    const o = carAt(0);
+    this.focus[0] = v[o];
+    this.focus[1] = v[o + 1];
+    this.focus[2] = v[o + 2];
+    this.mapScene.light(this.scene, this.renderer, this.focus);
+    this.mapScene.update(this.camera, this.time);
+    this.renderer.render(this.scene, this.camera);
+    if (!this.paused) this.sound.listen(v, this.camera, dt, cut);
+    this.vibrate(v, now);
+    this.hud.update(v, this.physics[0], { camera: `cam.${this.rig.mode}` as TextKey, wheel: this.rig.mode === 'suspension' ? this.rig.wheel : null, mode: `mode.${this.settings.shiftMode}` as TextKey, slow: this.slow, forces: this.forces, touch: this.controls.source === 'touch' }, now);
+    this.work.add(performance.now() - t0);
+  }
+
+  /** Ce que la manette rend : le relief sous les roues, l'ABS, un choc. */
+  private vibrate(v: Float64Array, now: number): void {
+    if (this.controls.source !== 'pad') return;
+    const o = carAt(0);
+    let rough = 0, slide = 0;
+    for (let i = 0; i < 4; i++) {
+      const w = wheelAt(0, i);
+      rough = Math.max(rough, Math.abs(v[w + WHEEL.travelMs]));
+      slide = Math.max(slide, v[w + WHEEL.gripUsed] - 1);
+    }
+    const abs = (v[o + CAR.aids] & 1) !== 0 ? 0.3 : 0;
+    this.controls.vibrate(clamp(v[o + CAR.impact] * 0.1 + clamp(rough - 0.25, 0, 1) * 0.35, 0, 0.6), clamp(abs + clamp(slide, 0, 1) * 0.12 + clamp(rough - 0.15, 0, 1) * 0.25, 0, 0.5), now);
+  }
+
+  /** L'état, pour les essais. */
+  report(): Record<string, unknown> {
+    const v = this.client.view, o = carAt(0);
+    return {
+      time: v[HEAD.time], position: [v[o], v[o + 1], v[o + 2]], speedKmh: v[o + CAR.speed] * 3.6, rpm: v[o + CAR.rpm], gear: v[o + CAR.gear],
+      camera: this.rig.mode, cars: v[HEAD.cars], lap: v[HEAD.lapTime], gate: v[HEAD.gate], laps: v[HEAD.laps], map: this.options.map, body: this.options.body,
+      lod: this.cars[0].model.lod, dark: this.dark, scale: this.scale, rescues: v[o + CAR.rescues], starved: this.client.starved, frames: this.client.frames,
+      cameraAt: this.camera.position.toArray(),
+    };
+  }
+  perf(): Record<string, unknown> {
+    const v = this.client.view;
+    const info = this.renderer.info.render;
+    return { work: this.work.stats(), interval: this.interval.stats(), stepMs: v[HEAD.stepMs], stepWorst: v[HEAD.stepWorstMs], behind: v[HEAD.behind], calls: info.calls, triangles: info.triangles, worker: this.client.inWorker, sound: this.sound.stats(), voices: this.sound.voices, pixelRatio: this.renderer.getPixelRatio() };
+  }
+
+  dispose(): void {
+    if (this.disposed) return;
+    this.disposed = true;
+    this.client.onsnapshot = null;
+    this.client.onbest = null;
+    this.sound.onpop = null;
+    this.client.send({ type: 'stop' });
+    for (const l of this.spots) l.dispose();
+    for (const c of this.cars) c.dispose();
+    this.effects.dispose();
+    this.mapScene?.dispose();
+    this.hud.root.remove();
+    this.scene.clear();
+  }
+}
+
+const luminance = (c: THREE.Color): number => 0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b;
