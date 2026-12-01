@@ -383,7 +383,7 @@ export interface UrbanStyle {
 }
 
 const TONES: Record<keyof typeof URBAN, readonly [number, number]> = {
-  asphalt: [0x303134, 0x434448], cobble: [0x4f4b47, 0x746d64], slab: [0x6f6d69, 0x85827b], granite: [0x85827d, 0x9a968f], grass: [0x1f2917, 0x343c22], paver: [0x6d655b, 0x867c6e], concrete: [0x77756f, 0x8d8a83],
+  asphalt: [0x303134, 0x434448], cobble: [0x4f4b47, 0x746d64], slab: [0x6f6d69, 0x85827b], granite: [0x85827d, 0x9a968f], grass: [0x151b11, 0x2d3320], paver: [0x6d655b, 0x867c6e], concrete: [0x77756f, 0x8d8a83],
 };
 
 /** Un enrobé sombre renvoie les phares bien mieux qu'une surface mate ne le ferait au ras du sol : la loi de Lambert, relevée ; un béton clair, non. */
@@ -531,7 +531,10 @@ ${o.glsl ?? ''}`)
     rough = 0.42;
   } else if (kind == 4) {
     vec4 t = layerAt(4, uv, uv2, blend);
-    c = mix(uTone[8], uTone[9], clamp(0.5 + (n2.r - 0.5) + 0.7 * (n1.r - 0.5), 0.0, 1.0)) * (0.5 + t.r);
+    // Des touffes plus hautes, des ronds jaunis, la terre nue par places.
+    c = mix(uTone[8], uTone[9], clamp(0.5 + 1.3 * (n2.r - 0.5) + 0.9 * (n1.r - 0.5), 0.0, 1.0)) * (0.35 + 1.2 * t.r);
+    c = mix(c, vec3(0.055, 0.045, 0.022) * (0.5 + t.r), 0.7 * smoothstep(0.5, 0.68, n1.b * 0.6 + n2.g * 0.4));
+    c = mix(c, vec3(0.028, 0.022, 0.016) * (0.5 + t.r), 0.85 * smoothstep(0.56, 0.7, n1.a * 0.7 + n2.b * 0.3));
     slope = (t.ba - 0.5) * 1.2;
     wet = 0.0;
     rough = 0.9;

@@ -2,7 +2,7 @@
 // matière lit à sa place. Une face debout y lit ce qui tombe devant elle ; une carrosserie y voit passer les lampes au-dessus d'elle.
 import * as THREE from 'three';
 import type { Lamp } from '../kit/lights.ts';
-import { clamp } from '../kit/num.ts';
+import { clamp, mix } from '../kit/num.ts';
 
 export interface LampBox {
   x0: number;
@@ -28,12 +28,13 @@ export interface Moon {
 }
 
 /** L'éclairement au pied d'un mât de puissance 1 (unités du jeu) : règle tout le reste. */
-const PEAK = 2.6;
+const PEAK = 4;
 
 /**
  * Cuit la carte : `cell` mètres par point. `ground` : la hauteur du sol ; `solid` : ce qui arrête la lumière (le bâti).
  */
-export function bakeLamps(lamps: readonly Lamp[], box: LampBox, cell: number, ground: (x: number, y: number) => number, solid: (x: number, y: number) => boolean, moon?: Moon): LampUniforms {
+export function bakeLamps(lamps: readonly Lamp[], box: LampBox, cell: number, ground: (x: number, y: number) => number, solid: (x: number, y: number) => boolean, o: { moon?: Moon; pale?: number; tight?: number } = {}): LampUniforms {
+  const { moon, pale = 0, tight = 0 } = o;
   const nx = Math.ceil((box.x1 - box.x0) / cell), ny = Math.ceil((box.y1 - box.y0) / cell);
   const rgb = new Float32Array(3 * nx * ny);
   const wall = new Uint8Array(nx * ny);
@@ -41,6 +42,9 @@ export function bakeLamps(lamps: readonly Lamp[], box: LampBox, cell: number, gr
   const color = new THREE.Color();
   for (const l of lamps) {
     color.setHex(l.color, THREE.SRGBColorSpace);
+    // L'œil s'accoutume à la teinte d'une rue : ce qui tombe d'une lampe est plus pâle que son ampoule.
+    const grey = 0.2126 * color.r + 0.7152 * color.g + 0.0722 * color.b;
+    color.setRGB(mix(color.r, grey, pale), mix(color.g, grey, pale), mix(color.b, grey, pale));
     const [hx, hy, hz] = l.head;
     const g = ground(hx, hy), h = Math.max(1.5, hz - g);
     // Sous la lampe, l'éclairement voulu ; plus loin, celui d'une optique qui ouvre son faisceau.
@@ -53,7 +57,7 @@ export function bakeLamps(lamps: readonly Lamp[], box: LampBox, cell: number, gr
       if (r2 > l.reach * l.reach) continue;
       const r = Math.sqrt(r2), d2 = r2 + h * h, d = Math.sqrt(d2);
       const c = h / d, s = r / d;
-      let e = (norm * c * (1 + 1.3 * s * s)) / d2;
+      let e = (norm * c * (1 + 1.3 * (1 - tight) * s * s)) / d2;
       const end = clamp((l.reach - r) / (0.4 * l.reach), 0, 1);
       e *= end * end * (3 - 2 * end);
       if (e < 0.002) continue;
@@ -66,10 +70,10 @@ export function bakeLamps(lamps: readonly Lamp[], box: LampBox, cell: number, gr
         if (a >= 0 && b >= 0 && a < nx && b < ny && wall[b * nx + a]) free = false;
       }
       if (!free) continue;
-      const o = 3 * (j * nx + i);
-      rgb[o] += e * color.r;
-      rgb[o + 1] += e * color.g;
-      rgb[o + 2] += e * color.b;
+      const k = 3 * (j * nx + i);
+      rgb[k] += e * color.r;
+      rgb[k + 1] += e * color.g;
+      rgb[k + 2] += e * color.b;
     }
   }
   if (moon) {

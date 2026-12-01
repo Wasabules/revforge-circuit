@@ -79,7 +79,7 @@ export async function portScene(map: PortMap, options: MapSceneOptions): Promise
     const e = footprint(s);
     return Math.abs(x - e.x) < e.hx && Math.abs(y - e.y) < e.hy;
   }) || (Math.abs(Math.abs(y - HANGAR.y) - HANGAR.half) < 0.5 && x > HANGAR.x0 && x < HANGAR.x1);
-  const lamps = bakeLamps(map.lamps, DOCK, 0.8, () => 0, solid, { toward: sky.direction, color: new THREE.Color().setHex(sky.style.sun, THREE.SRGBColorSpace).multiplyScalar(sky.style.sunPower), height: 7 });
+  const lamps = bakeLamps(map.lamps, DOCK, 0.8, () => 0, solid, { pale: 0.25, moon: { toward: sky.direction, color: new THREE.Color().setHex(sky.style.sun, THREE.SRGBColorSpace).multiplyScalar(sky.style.sunPower), height: 7 } });
   const glows: Glow[] = [], mirrored: Glow[] = [];
   const glow = (x: number, y: number, z: number, color: number, size: number, power: number, wet = 0): void => {
     glows.push({ x, y, z, color, size, power });

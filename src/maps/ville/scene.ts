@@ -8,8 +8,9 @@ import { Rng, fbm, hash2 } from '../kit/num.ts';
 import { breathe } from '../scene/base.ts';
 import { church, house, MOUNTAIN } from '../scene/buildings.ts';
 import { Decor, paint } from '../scene/decor.ts';
-import { FacadeLayer, facadeDetails, lotStyle, type FacadeLot } from '../scene/facades.ts';
+import { FacadeLayer, facadeDetails, lotStyle, trade, type FacadeLot } from '../scene/facades.ts';
 import { bakeLamps, type Glow } from '../scene/lamps.ts';
+import { LawnLayer, type LawnPiece } from '../scene/lawn.ts';
 import { NightScene } from '../scene/night.ts';
 import { ParkedLayer, parkedModels, parkedShade } from '../scene/parked.ts';
 import { PlantLayer } from '../scene/plants.ts';
@@ -30,7 +31,7 @@ export async function villeScene(map: VilleMap, options: MapSceneOptions): Promi
   const stock = parkedModels();
   const sky = new Sky({
     azimuth: 128, elevation: 38, sun: 0xa9c0ea, sunPower: 0.16, glow: 0x9aa6c0, glowPower: 0.06,
-    zenith: 0x0d1018, mid: 0x1d1e25, horizon: 0x4b3f36, bounce: 0x221d18,
+    zenith: 0x0d1018, mid: 0x1d1e25, horizon: 0x453d3b, bounce: 0x1c1d22,
     clouds: { cover: 0.42, soft: 0.2, light: 0x37343a, dark: 0x15161d, scale: 1.1, alpha: 0.75, high: 0.12 },
     ambient: 1.35, fog: { color: 0x211f25, density: 0.0021 }, exposure: 1.3, disc: 0.05, soft: 0.3, cloudSpeed: 0.0025,
   }, options.shadows ?? q);
@@ -41,6 +42,7 @@ export async function villeScene(map: VilleMap, options: MapSceneOptions): Promi
   // ── Les immeubles ──
   const lots: FacadeLot[] = [];
   const spill: Lamp[] = [];
+  const recent: Parameters<typeof trade>[2] = [];
   const add = (lot: Lot, far = false): void => {
     const m = lot.front[Math.floor(lot.front.length / 2)];
     let low = 1e9, sum = 0;
@@ -49,7 +51,7 @@ export async function villeScene(map: VilleMap, options: MapSceneOptions): Promi
       low = Math.min(low, h);
       sum += h;
     }
-    const style = lotStyle(lot);
+    const base = lotStyle(lot), style = base.shop ? trade(base, lot, recent) : base;
     const f = { lot, style, z: sum / lot.front.length, low };
     lots.push(f);
     if (far || style.shop !== 1) return;
@@ -104,7 +106,9 @@ export async function villeScene(map: VilleMap, options: MapSceneOptions): Promi
     const b = map.streets.blocks[map.streets.block];
     return b.kind === 'built' || (b.kind === 'quay' && x > CANAL.x1 + 1);
   };
-  const lamps = bakeLamps(allLamps, CITY, 1, (x, y) => terrain.height(x, y), built, { toward: sky.direction, color: new THREE.Color().setHex(sky.style.sun, THREE.SRGBColorSpace).multiplyScalar(sky.style.sunPower * 1.5), height: 16 });
+  const lamps = bakeLamps(allLamps, CITY, 1, (x, y) => terrain.height(x, y), built, {
+    pale: 0.5, tight: 0.7, moon: { toward: sky.direction, color: new THREE.Color().setHex(sky.style.sun, THREE.SRGBColorSpace).multiplyScalar(sky.style.sunPower * 1.5), height: 16 },
+  });
   const glows: Glow[] = [], mirrored: Glow[] = [];
   for (const l of map.lamps) {
     const big = l.kind === 'ceiling' ? 0.7 : l.kind === 'lantern' ? 1.2 : 1.7;
@@ -196,6 +200,13 @@ export async function villeScene(map: VilleMap, options: MapSceneOptions): Promi
   }));
   await breathe();
   if (map.plants.length) scene.addLit(new PlantLayer(map.plants, { near: q === 'low' ? 14 : q === 'high' ? 48 : 24, middle: q === 'low' ? 36 : q === 'high' ? 120 : 58, far: 420, sun: sky.direction, sunColor: 0x8aa0c8, translucency: 0.04, ambient: sky.ambient, wind: 0.4, tints: { ash: 0x8f8a6a, young: 0x96906c, oak: 0x8a8868, birch: 0x9a9670, bush: 0x7a7c5c } }), 0.5);
+  // L'herbe du terre-plein, en tronçons de huit mètres.
+  const lawn: LawnPiece[] = [];
+  for (const b of map.streets.blocks) if (b.kind === 'median') {
+    const xs = b.points.map((p) => p[0]), a = Math.min(...xs) + 1.2, e = Math.max(...xs) - 1.2 - 8;
+    for (let k = 0; k <= Math.floor((e - a) / 8); k++) lawn.push({ x: a + (8 * k * (e - a)) / Math.max(8, 8 * Math.floor((e - a) / 8)), y: 0, z: z(a + 8 * k, 0) - 0.01 });
+  }
+  scene.addLit(new LawnLayer(lawn, { length: 8, half: 1.12, tufts: q === 'low' ? 160 : q === 'high' ? 900 : 480, reach: q === 'low' ? 18 : q === 'high' ? 48 : 34 }));
   await stock.plain;
   scene.add(new ParkedLayer(map.cars, stock, { lamps, quality: q }));
   const props = propLayer(map.props);
