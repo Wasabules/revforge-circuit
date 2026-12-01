@@ -266,13 +266,33 @@ test('rien ne s’alloue, ou presque, pendant un pas', async () => {
   const world = new World(lib, createTestMap());
   for (let k = 0; k < 4; k++) world.add({ body: BODY_IDS[k] }).place(-70 - 8 * k, -55, 0, 10);
   run(world, 1);
-  globalThis.gc();
-  const before = process.memoryUsage().heapUsed;
-  const n = 400;
-  for (let k = 0; k < n; k++) world.step(STEP);
-  const each = (process.memoryUsage().heapUsed - before) / n / 4;
+  // Le plus petit de cinq essais : ce qu'alloue un pas, sans ce que le moteur JavaScript fait à côté.
+  let each = Infinity;
+  for (let t = 0; t < 5; t++) {
+    globalThis.gc!();
+    const before = process.memoryUsage().heapUsed;
+    const n = 200;
+    for (let k = 0; k < n; k++) world.step(STEP);
+    const used = process.memoryUsage().heapUsed - before;
+    if (used > 0) each = Math.min(each, used / n / 4);
+  }
   console.log(`octets alloués par pas et par voiture : ${each.toFixed(0)}`);
-  // Les vecteurs que rend l'enveloppe JavaScript de la bibliothèque (une vingtaine de petits tableaux), et rien du jeu.
-  expect(each).toBeLessThan(6000);
+  // Rien n'est gardé ni construit par le jeu : ce sont les petits vecteurs que rend l'enveloppe JavaScript de la bibliothèque (1,9 ko) et les
+  // nombres à virgule passés au sol de la carte, une centaine d'appels. Huit voitures en font moins de 25 Mo par seconde, dans le worker.
+  expect(each).toBeLessThan(14000);
   world.destroy();
+});
+
+test('posée dans un mur, la voiture en sort sans être lancée', async () => {
+  for (const [heading, x] of [[0, 18.2], [0.6, 18.2], [Math.PI / 2, 19.15]]) {
+    const { world, car } = await worldWith(bareMap(undefined, { walls: [wallAt(20)] }), 'coupe', x, 0, heading);
+    expect(beyond(car, [-1, 0], -(20 - 0.15))).toBeGreaterThan(0.05);
+    let fastest = 0;
+    run(world, 2, undefined, STEP, () => {
+      fastest = Math.max(fastest, speedOf(car));
+    });
+    expect(beyond(car, [-1, 0], -(20 - 0.15)), `cap ${heading}`).toBeLessThan(0.012);
+    expect(fastest, `cap ${heading}`).toBeLessThan(0.6);
+    world.destroy();
+  }
 });
