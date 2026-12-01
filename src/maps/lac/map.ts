@@ -18,9 +18,9 @@ export const LAC = { x0: -736, x1: 736, y0: -480, y1: 544 };
 /**
  * L'adhérence, en part de l'enrobé sec (μ 1,04). Svendenius (Lund, 2007, mesures du VTI à Arjeplog, 2006) : pneu d'hiver sur neige, μ 0,40 ; clouté,
  * 0,51 ; pneu d'hiver sur glace, 0,08 à 0,10 ; clouté, 0,16. Wong (tableau 1.1) : neige dure, 0,2 ; glace, 0,1. Ici des pneus d'hiver à petits clous
- * (supposé) : la neige tassée à 0,38, la damée, striée, à 0,40 (supposé : les stries retiennent), le poli des roues à 0,20 et la glace noire à 0,125.
+ * (supposé) : la neige tassée à 0,38, la damée, striée, à 0,40 (supposé : les stries retiennent), le poli des roues à 0,25 (supposé, entre les deux) et la glace noire à 0,125.
  */
-export const GRIP = { packed: 0.38, groomed: 0.4, polished: 0.2, black: 0.125, powder: 0.33 } as const;
+export const GRIP = { packed: 0.38, groomed: 0.4, polished: 0.25, black: 0.125, powder: 0.33 } as const;
 /**
  * Le sol que la physique connaît le mieux : le gravier (roulement 0,03 : la neige tassée) pour la piste, qui ne fait pas crier un pneu comme le ferait
  * l'enrobé glissant (mesuré : 102 dB à 1 m de la roue en dérive, contre 77) ; l'herbe (0,10) pour la poudreuse, le bac (0,30) pour le bourrelet.
@@ -118,7 +118,7 @@ export function buildLac(): LacMap {
   // Le poli : là où l'on freine, où l'on tourne, où l'on relance.
   const gum = blurTable(Float64Array.from({ length: n }, (_, i) => {
     let m = 0.1;
-    for (const t of al.turns) for (const k of [0, L]) m = Math.max(m, smooth(t.s0 - 60, t.s0 - 18, i * al.ds - k) * (1 - smooth(t.s1 - 4, t.s1 + 34, i * al.ds - k)) * (t.radius < 40 ? 0.95 : 0.75));
+    for (const t of al.turns) for (const k of [0, L]) m = Math.max(m, smooth(t.s0 - 60, t.s0 - 18, i * al.ds - k) * (1 - smooth(t.s1 - 4, t.s1 + 34, i * al.ds - k)) * (t.radius < 40 ? 0.85 : 0.65));
     // La terre de la berge tient la neige : moins de glace.
     return m * (1 - 0.6 * shore(i * al.ds));
   }), 5, true);
