@@ -4,6 +4,8 @@
 
 **Un petit jeu de conduite où rien n'est truqué : chaque force de pneu et chaque son est calculé en direct par [Revforge](https://github.com/Wasabules/revforge), une simulation physique en temps réel d'une voiture et de son moteur.**
 
+**[Jouer dans le navigateur](https://wasabules.github.io/revforge-circuit/)** (avec le son, de préférence au casque et à la manette).
+
 ![Une compacte rouge dans la spéciale en forêt](docs/images/forest.jpg)
 
 C'est la démo jouable de la bibliothèque Revforge. Il n'y a ni échantillon sonore, ni fichier de modèle, de texture ou d'image : les voitures, les routes, les arbres et le ciel sont faits de code, et le son vient, échantillon par échantillon, du modèle qui fait avancer la voiture.
@@ -22,7 +24,7 @@ Le jeu existe en anglais et en français.
 
 ## Essayer
 
-Il faut Node 22.12 ou plus, et un navigateur avec WebGL 2 et `AudioWorklet`.
+[Jouer en ligne](https://wasabules.github.io/revforge-circuit/) (le [showroom](https://wasabules.github.io/revforge-circuit/showroom.html) est à côté), ou le lancer chez soi. Il faut Node 22.12 ou plus, et un navigateur avec WebGL 2 et `AudioWorklet`.
 
 ```bash
 npm ci

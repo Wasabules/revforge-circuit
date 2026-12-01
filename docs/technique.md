@@ -22,7 +22,7 @@ node scripts/mesure-plateau.mjs 8        # le temps d'une image à huit voitures
 node scripts/captures.mjs dossier        # les captures ; node scripts/film.mjs banc.mp4 supercar bumps frontAxle pour un film du banc (ffmpeg)
 ```
 
-Seul `jeu.html` joue du son, après un geste. Aucune page ne charge quoi que ce soit d'ailleurs.
+`scripts/site.sh` construit le site publié (le jeu à la racine, le showroom dans `showroom.html`, les licences). Seul `jeu.html` joue du son, après un geste. Aucune page ne charge quoi que ce soit d'ailleurs.
 
 ## Le paquet de Revforge
 

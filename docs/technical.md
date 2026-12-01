@@ -22,7 +22,7 @@ node scripts/mesure-plateau.mjs 8        # frame time with eight cars (server ru
 node scripts/captures.mjs folder         # screenshots; node scripts/film.mjs banc.mp4 supercar bumps frontAxle for a film of the bench (ffmpeg)
 ```
 
-Only `jeu.html` plays sound, after a gesture. No page loads anything from elsewhere.
+`scripts/site.sh` builds the published site (the game at the root, the showroom in `showroom.html`, the licences). Only `jeu.html` plays sound, after a gesture. No page loads anything from elsewhere.
 
 ## The Revforge package
 
