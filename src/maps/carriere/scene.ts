@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import type { GroundName } from '#revforge';
 import type { V3 } from '../../cars/kit/vec.ts';
 import type { MapSceneOptions, Trail } from '../types.ts';
-import { areasGlsl } from '../kit/areas.ts';
+import { areaDistance } from '../kit/areas.ts';
 import { clamp, fbm, hash2, noise2, smooth } from '../kit/num.ts';
 import { clearance } from '../kit/scatter.ts';
 import { BaseScene, breathe } from '../scene/base.ts';
@@ -27,6 +27,34 @@ import { CIRCLE, FLOOR, MUD, PIT, benches, outward, wild, type CarriereMap } fro
 
 /** Les allées et venues des engins, d'un tas à l'autre (m). */
 const PATHS: readonly (readonly [number, number, number, number])[] = [[-150, -150, -112, -70], [-112, -70, -96, 8], [-96, 8, -40, 22], [-40, 22, 22, 24], [100, 18, 60, -60], [60, -60, 96, -150], [96, -150, -40, -156], [-112, -70, 40, -70], [140, -60, 96, 12], [-40, -156, -130, -150]];
+
+const FLOOR_BOX = { x0: FLOOR.x0 - 10, x1: FLOOR.x1 + 10, y0: FLOOR.south - 10, y1: FLOOR.y1 + 10 };
+/** Ce qui se lit sur le fond, cuit une fois : R, la terre tassée des passages et du cercle ; V, l'argile des cuvettes. */
+function floorTexture(): THREE.DataTexture {
+  const cell = 0.5, nx = Math.round((FLOOR_BOX.x1 - FLOOR_BOX.x0) / cell), ny = Math.round((FLOOR_BOX.y1 - FLOOR_BOX.y0) / cell);
+  const d = new Uint8Array(4 * nx * ny);
+  for (let j = 1; j < ny - 1; j++) for (let i = 1; i < nx - 1; i++) {
+    const x = FLOOR_BOX.x0 + (i + 0.5) * cell, y = FLOOR_BOX.y0 + (j + 0.5) * cell;
+    let worn = smooth(3.6, 1.2, Math.abs(Math.hypot(x - CIRCLE.x, y - CIRCLE.y) - 15));
+    const px = x + 7 * noise2(x / 60, y / 60, 985), py = y + 7 * noise2(x / 60 + 9, y / 60, 986);
+    for (const [ax, ay, bx, by] of PATHS) {
+      const ex = bx - ax, ey = by - ay, t = clamp(((px - ax) * ex + (py - ay) * ey) / (ex * ex + ey * ey), 0, 1);
+      const off = (Math.hypot(px - ax - ex * t, py - ay - ey * t) - 1.15) / 0.55;
+      if (Math.abs(off) < 3) worn = Math.max(worn, Math.exp(-off * off) * smooth(0, 0.08, t) * smooth(1, 0.92, t));
+    }
+    const o = 4 * (j * nx + i);
+    d[o] = Math.round(255 * worn * smooth(FLOOR.south, FLOOR.south + 14, y));
+    d[o + 1] = Math.round(255 * smooth(2.2, -2.2, areaDistance(MUD, x, y)));
+    d[o + 3] = 255;
+  }
+  const t = new THREE.DataTexture(d, nx, ny, THREE.RGBAFormat);
+  t.minFilter = THREE.LinearMipmapLinearFilter;
+  t.magFilter = THREE.LinearFilter;
+  t.generateMipmaps = true;
+  t.anisotropy = 4;
+  t.needsUpdate = true;
+  return t;
+}
 
 export class CarriereScene extends BaseScene {
   // Le calcaire broyé : une poussière claire, lourde, qui reste en l'air.
@@ -167,7 +195,7 @@ export async function carriereScene(map: CarriereMap, options: MapSceneOptions):
     const p = place(m, side * (road.widths(m, side).half + 1.1));
     board(d, p, road.heading(m), { w: 0.55 + 0.2 * text.length, h: 0.55, z: 1.1, face: YEL, draw: (b) => b.text(text, 0, -0.01, 1.25, 0.24, INK, { align: 'center' }) });
   };
-  for (const [name, t] of Object.entries(map.turn)) if (!name.includes(',')) small(t.s0 - 24, name.toUpperCase());
+  for (const [name, t] of Object.entries(map.turn)) if (!name.includes(',') && name !== 'La Cuvette') small(t.s0 - 24, name.toUpperCase());
   for (const j of map.jumps) small(j.s - 70, j.name.toUpperCase());
   for (const t of road.align.turns) {
     if (t.radius > 36) continue;
@@ -205,7 +233,7 @@ export async function carriereScene(map: CarriereMap, options: MapSceneOptions):
   const plants = map.plants;
   const shade = bakeShade(PIT, 2.5, plants, sky.direction, map.machines);
   terrainShade(shade, PIT, 2.5, (x, y) => flat.terrain.height(x, y), sky.direction);
-  const cracks = crackTexture(256);
+  const cracks = crackTexture(256), floor = floorTexture();
   const material = withUniforms(groundMaterial({
     ambient: sky.ambient,
     palette: {
@@ -215,16 +243,12 @@ export async function carriereScene(map: CarriereMap, options: MapSceneOptions):
     shade, shadeBox: PIT,
     glsl: `
 uniform sampler2D uCracks;
-${areasGlsl([MUD])}
-float gMud, gRock;
-/** Les deux traces d'un engin d'un point à un autre. */
-float haul(vec2 p, vec2 a, vec2 b) {
-  vec2 e = b - a, w = p - a;
-  float t = clamp(dot(w, e) / dot(e, e), 0.0, 1.0), x = abs(length(w - e * t) - 1.15) / 0.55;
-  return exp(-x * x) * smoothstep(0.0, 0.08, t) * smoothstep(1.0, 0.92, t);
-}`,
+uniform sampler2D uFloor;
+uniform vec4 uFloorBox;
+float gMud, gRock;`,
     areas: `
 float loose = texture2D(uNoise, vec2(s / 41.0, d / 3.1)).a;
+vec4 floorMask = texture2D(uFloor, (gp - uFloorBox.xy) * uFloorBox.zw);
 if (vRoad.z < 1.0) {
   // La piste : deux traces de terre tassée, le gravier rejeté entre elles et aux bords.
   float tr = exp(-pow((abs(d) - 0.78) / 0.42, 2.0));
@@ -233,12 +257,9 @@ if (vRoad.z < 1.0) {
   wMat[0] += hard;
   wMat[3] += wMat[2] - g - hard;
   wMat[2] = g;
-} else if (wMat[3] + wMat[2] > 0.5 && vGround.z < 1.4) {
+} else if (wMat[3] + wMat[2] > 0.5) {
   // Le fond : des passages d'engins entre les tas, la trémie et le front, et le cercle.
-  vec2 p = gp + 5.0 * (vec2(n3.r, n3.g) - 0.5) * 4.0;
-  float worn = smoothstep(3.6, 1.2, abs(length(gp - vec2(${CIRCLE.x.toFixed(1)}, ${CIRCLE.y.toFixed(1)})) - 15.0)) * (0.55 + 0.45 * smoothstep(0.35, 0.6, n1.g));
-${PATHS.map(([ax, ay, bx, by]) => `  worn = max(worn, haul(p, vec2(${ax.toFixed(1)}, ${ay.toFixed(1)}), vec2(${bx.toFixed(1)}, ${by.toFixed(1)})));`).join('\n')}
-  worn *= 0.75 * smoothstep(0.1, 0.5, n2.g * 0.6 + n1.r * 0.4) * smoothstep(${(FLOOR.south - 2).toFixed(1)}, ${(FLOOR.south + 14).toFixed(1)}, gp.y);
+  float worn = floorMask.r * 0.75 * smoothstep(0.1, 0.5, n2.g * 0.6 + n1.r * 0.4);
   wMat[0] += worn * (wMat[3] + wMat[2]);
   wMat[3] *= 1.0 - worn;
   wMat[2] *= 1.0 - worn;
@@ -254,8 +275,7 @@ ${PATHS.map(([ax, ay, bx, by]) => `  worn = max(worn, haul(p, vec2(${ax.toFixed(
 }
 {
   // La cuvette : l'argile séchée, du bord vers le milieu.
-  float m = area0(gp);
-  gMud = m > 4.0 ? 0.0 : smoothstep(1.4, -1.6, m + 2.6 * (n1.g - 0.5));
+  gMud = smoothstep(0.32, 0.62, floorMask.g + 0.5 * (n1.g - 0.5) * smoothstep(0.02, 0.2, floorMask.g));
   if (gMud > 0.0) {
     for (int k = 0; k < 8; k++) wMat[k] *= 1.0 - gMud;
     wMat[1] += gMud;
@@ -277,16 +297,16 @@ vec3 paintTone(float s, float d, float e) {
   vec3 an = abs(vUp);
   float h = an.x > an.y ? vGround.y : vGround.x, z = vGround.z - 0.014 * vGround.x + 0.006 * vGround.y;
   float bed = texture2D(uNoise, vec2(h / 140.0, z / 6.1)).g, fine = texture2D(uNoise, vec2(h / 31.0, z / 1.15 + 0.2)).r;
-  float run = texture2D(uNoise, vec2(h / 4.1, z / 47.0)).g, patches = texture2D(uNoise, vec2(h, z) / 9.0).b;
+  float run = texture2D(uNoise, vec2(h / 4.1, z / 47.0)).g${q === 'low' ? ', patches = 0.5' : ', patches = texture2D(uNoise, vec2(h, z) / 9.0).b'};
   c = mix(vec3(0.60, 0.555, 0.48), vec3(0.86, 0.82, 0.745), clamp(0.5 + 1.0 * (bed - 0.5) + 0.8 * (fine - 0.5), 0.0, 1.0));
   // Les coulures de rouille, et le gris des faces anciennes.
   c = mix(c, vec3(0.56, 0.40, 0.235), 0.5 * smoothstep(0.55, 0.82, run) * smoothstep(0.2, 0.7, an.z < 0.7 ? 1.0 : 0.0));
   c = mix(c, vec3(0.47, 0.45, 0.42), 0.4 * smoothstep(0.52, 0.8, patches + 0.25 * (run - 0.5)));
   // Les joints : des fentes presque droites, d'un banc à l'autre.
-  float joint = texture2D(uCracks, vec2(h / 15.0, z / 41.0)).r;
+  float joint = ${q === 'low' ? '0.1' : 'texture2D(uCracks, vec2(h / 15.0, z / 41.0)).r'};
   return c * (1.0 - 0.3 * joint);
 }`,
-  }), { uCracks: { value: cracks } });
+  }), { uCracks: { value: cracks }, uFloor: { value: floor }, uFloorBox: { value: new THREE.Vector4(FLOOR_BOX.x0, FLOOR_BOX.y0, 1 / (FLOOR_BOX.x1 - FLOOR_BOX.x0), 1 / (FLOOR_BOX.y1 - FLOOR_BOX.y0)) } });
   const extent = ribbonExtent(flat, 0, 4);
   await breathe();
   const ribbons = ribbonTiles(flat, 0, extent, { ground: cover, tile: 63, step: 1 }, material.material);
@@ -337,7 +357,7 @@ vec3 paintTone(float s, float d, float e) {
     scene.add(new DriftLayer({ ...common, count: q === 'high' ? 90 : 56, reach: 90, alpha: 0.3, size: [15, 2.6], rise: 1.1, near: 14 }));
     scene.add(new DriftLayer({ ...common, wind: [1.6, 0.8], count: q === 'high' ? 44 : 28, reach: 260, alpha: 0.24, size: [64, 15], rise: 7, near: 50 }));
   }
-  scene.add({ dispose: () => cracks.dispose() });
+  scene.add({ dispose: () => [cracks, floor].forEach((t) => t.dispose()) });
   const props = propLayer(map.props);
   scene.add(props);
   scene.setProps(props.set);

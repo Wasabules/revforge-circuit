@@ -94,7 +94,7 @@ export class LacScene extends BaseScene {
 /** Le vent, au sol : son cap (rad). */
 const WIND = 0.593;
 /** Le dessin de la neige et de la glace : tout passe par `paint`, sur la couche lisse du sol. Peu de lectures : le relief est cuit (snowTexture.ts). */
-function snowGlsl(): { glsl: string; areas: string; paint: string } {
+function snowGlsl(fine: boolean): { glsl: string; areas: string; paint: string } {
   const w = `vec2(${Math.cos(WIND).toFixed(4)}, ${Math.sin(WIND).toFixed(4)})`;
   return {
     glsl: `
@@ -103,11 +103,13 @@ uniform sampler2D uSnowMap;
 uniform sampler2D uMask;
 uniform vec4 uMaskBox;
 uniform float uBlow;
+// En qualité basse, ni le grain de près ni la glace en profondeur.
+const float FINE = ${fine ? '1.0' : '0.0'};
 float polishAt(float gum, float d) { return gum * exp(-(d / 1.9) * (d / 1.9)); }
 float gIce, gPol, gOn, gEdge, gTexel, gShore, gWet, gAlong, gAcross;
 vec2 downWind(vec2 p) { return vec2(dot(p, ${w}), dot(p, vec2(-${w}.y, ${w}.x))); }
 vec3 snowTone(vec2 p) {
-  float near = smoothstep(0.09, 0.02, gTexel);
+  float near = FINE * smoothstep(0.09, 0.02, gTexel);
   vec2 w = downWind(p);
   vec3 c;
   float shade = 0.0;
@@ -143,7 +145,7 @@ vec3 iceTone(vec2 p) {
   float si = clamp(length(v.xy) / length(v), 0.0, 0.9999);
   // Ce qu'on voit dessous est décalé de la profondeur, par la réfraction (1,31).
   vec2 under = normalize(v.xy + 1e-5) * si / sqrt(1.716 - si * si);
-  float close = smoothstep(0.2, 0.03, gTexel);
+  float close = FINE * smoothstep(0.2, 0.03, gTexel);
   vec2 q = p / 10.0, q2 = mat2(0.8, 0.6, -0.6, 0.8) * p / 4.3;
   vec4 top = texture2D(uIce, q), other = texture2D(uIce, q2 * 0.37 + 0.2);
   vec3 c = mix(vec3(0.012, 0.030, 0.040), vec3(0.035, 0.085, 0.100), smoothstep(0.25, 0.8, other.a));
@@ -308,7 +310,7 @@ export async function lacScene(map: LacMap, options: MapSceneOptions): Promise<B
       asphalt: [0xe6ebf0, 0xf2f4f6, 0.85], concrete: [0xe2e9f0, 0xf3f5f7, 0.82], gravel: [0xe4eaf0, 0xf2f4f6, 0.9], dirt: [0x2f3b3a, 0x4a5856, 0.95],
       grass: [0xdfe6ee, 0xeef2f5, 0.9], meadow: [0xdfe6ee, 0xeef2f5, 0.9], rock: [0x565d66, 0x868e97, 0.93], kerb: [0xe6ebf0, 0xf2f4f6, 0.85],
     },
-    shade, shadeBox: LAC, ...snowGlsl(),
+    shade, shadeBox: LAC, ...snowGlsl(q !== 'low'),
   }), { uIce: { value: ice }, uSnowMap: { value: snow }, uMask: { value: mask }, uMaskBox: { value: new THREE.Vector4(LAC.x0, LAC.y0, 1 / (ICE_CELL * ICE_NX), 1 / (ICE_CELL * ICE_NY)) }, uBlow: blow });
   const drawn = underSnow(map);
   const main = ribbonExtent(ground, 0, 6), round = ribbonExtent(ground, 1, 5);
@@ -343,7 +345,7 @@ export async function lacScene(map: LacMap, options: MapSceneOptions): Promise<B
     }, material.terrain),
   );
   await breathe();
-  const leaf = snowOnPlants(new PlantLayer(map.plants, { near: q === 'low' ? 18 : q === 'high' ? 52 : 32, middle: q === 'low' ? 46 : q === 'high' ? 130 : 80, far: q === 'low' ? 700 : 900, sun: sky.direction, sunColor: 0xffe2bf, translucency: 0.5, ambient: sky.ambient, wind: 0.5 }), { color: 0xeef3f7, amount: 0.92 });
+  const leaf = snowOnPlants(new PlantLayer(map.plants, { near: q === 'low' ? 18 : q === 'high' ? 52 : 32, middle: q === 'low' ? 46 : q === 'high' ? 130 : 80, far: q === 'low' ? 700 : 900, sun: sky.direction, sunColor: 0xffe2bf, translucency: 0.5, ambient: sky.ambient, wind: 0.5 }), { color: 0xeef3f7, amount: 0.92, grain: q !== 'low' });
   scene.add(leaf);
   scene.add(new RockLayer(map.rocks, { color: 0xa9adb2, reach: q === 'low' ? 90 : 170 }));
   scene.add(new RockLayer(q === 'low' ? map.clods.filter((_, i) => i % 3 === 0) : map.clods, { color: 0xffffff, reach: q === 'low' ? 60 : 110 }));

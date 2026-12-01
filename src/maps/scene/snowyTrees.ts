@@ -7,6 +7,8 @@ export interface SnowOnTrees {
   /** La neige (sRVB), et ce qu'elle couvre (0 à 1). */
   color: number;
   amount: number;
+  /** Le grain de la neige sur les rameaux, de près. */
+  grain: boolean;
 }
 
 const HEAD = /* glsl */ `
@@ -24,17 +26,17 @@ float snowNoise(vec2 p) {
  * Les rameaux : la neige tient sur le dessus, plus au bout qu'au tronc, et sur les aiguilles claires (le dehors) plus que dans les creux ; dessous, on
  * voit le vert. Au loin, la moyenne de la texture donne la moyenne de neige : rien ne saute d'une finesse à l'autre.
  */
-const NEAR = /* glsl */ `
+const near = (grain: boolean): string => /* glsl */ `
 {
   // La case de l'atlas (quatre par quatre) : l'écorce ne prend qu'un peu de neige.
   vec2 cell = floor(vMapUv * 4.0);
   float bark = step(abs(cell.x + 4.0 * cell.y - 7.5), 0.6);
   vec3 raw = texture2D(map, vMapUv).rgb;
   float lit = smoothstep(0.045, 0.125, dot(raw, vec3(0.25, 0.65, 0.1)));
-  float clump = 0.6 * snowNoise(vMapUv * 90.0) + 0.4 * snowNoise(vMapUv * 210.0 + 7.0);
+  float clump = 0.5;
+${grain ? `  // De près, le bruit éclaircit autant qu'il creuse : la part de neige reste celle d'un peu plus loin.
   float fine = smoothstep(0.03, 0.008, fwidth(vMapUv.x) + fwidth(vMapUv.y));
-  // De près, le bruit éclaircit autant qu'il creuse : la part de neige reste celle d'un peu plus loin.
-  clump = mix(0.5, clump + 0.12, fine);
+  if (fine > 0.0) clump = mix(0.5, 0.12 + 0.6 * snowNoise(vMapUv * 90.0) + 0.4 * snowNoise(vMapUv * 210.0 + 7.0), fine);` : ''}
   float s = smoothstep(0.48, 0.92, 0.44 * vShade.r + 0.42 * lit + 0.44 * clump) * (gl_FrontFacing ? 1.0 : 0.55);
   s = min(s * uSnow, 1.0) * mix(1.0, 0.1, bark);
   diffuseColor.rgb = mix(diffuseColor.rgb, uSnowTone * (0.45 + 0.4 * vShade.r + 0.15 * lit), s);
@@ -64,9 +66,9 @@ export function snowOnPlants(layer: PlantLayer, o: SnowOnTrees): PlantLayer {
       Object.assign(s.uniforms, uniforms);
       s.fragmentShader = s.fragmentShader
         .replace('void main() {', `${HEAD}\nvoid main() {`)
-        .replace('#include <alphatest_fragment>', `#include <alphatest_fragment>${far ? FAR : NEAR}`);
+        .replace('#include <alphatest_fragment>', `#include <alphatest_fragment>${far ? FAR : near(o.grain)}`);
     };
-    material.customProgramCacheKey = () => `${key.call(material)}-neige`;
+    material.customProgramCacheKey = () => `${key.call(material)}-neige${o.grain ? '-grain' : ''}`;
   });
   return layer;
 }
