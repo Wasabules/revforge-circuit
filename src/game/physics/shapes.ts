@@ -87,6 +87,12 @@ export const PROP_SHAPES: Readonly<Record<Prop['kind'], PropShape>> = (() => {
       ring(o, 6, 0.26, 0.4, 0.03);
       o.push(0, 0, -0.14, 0.29, 0, 0, 0.14, 0.29);
     }, 0.45, 0.2),
+    // Une poubelle de rue, légère et haute.
+    bin: make(7, [0.22, 0.22, 0.45], 0.42, (o) => {
+      ring(o, 6, 0.2, -0.39, 0.03);
+      ring(o, 6, 0.25, 0.5, 0.03);
+      o.push(0, 0, -0.14, 0.24, 0, 0, 0.22, 0.26);
+    }, 0.45, 0.25),
     tyre: make(9, [0.3, 0.3, 0.11], 0.11, (o) => ring(o, 8, 0.21, 0, 0.11), 0.8, 0.35),
     board: make(8, [0.06, 0.65, 0.5], 0.5, (o) => {
       for (const y of [-0.66, 0.66]) for (const z of [-0.31, 0.51]) o.push(0, y, z, 0.04);

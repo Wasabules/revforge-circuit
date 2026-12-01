@@ -43,7 +43,7 @@ export interface Post {
 /** Un objet qu'on renverse : le jeu lui donne sa physique, le décor dessine `kind` à sa pose. */
 export interface Prop {
   pose: Pose;
-  kind: 'cone' | 'barrel' | 'tyre' | 'board';
+  kind: 'cone' | 'barrel' | 'tyre' | 'board' | 'bin';
 }
 
 /** Le tracé à suivre, pour le chronomètre, le retour sur la piste et la mini-carte. */

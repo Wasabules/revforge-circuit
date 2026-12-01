@@ -244,7 +244,7 @@ export function buildVille(): VilleMap {
       if (s.lamp === 'arm' && streets.distance(x, y) > -2.5) continue;
       const heading = left + (side > 0 ? Math.PI : 0);
       if (s.lamp === 'mast') addLamp('mast', x, y, heading, { h: 7.6, arm: 1.7, color: s.id === 'quai' || s.id === 'verriers' ? LAMP_TONES.cold : s.id === 'butte' ? LAMP_TONES.sodium : s.id === 'arsenal' ? LAMP_TONES.white : LAMP_TONES.warm, power: 1.15, reach: 24, radius: 0.09 });
-      else if (s.lamp === 'lantern') addLamp('lantern', x, y, heading, { h: 4.3, arm: 0, color: LAMP_TONES.sodium, power: 0.6, reach: 20, radius: 0.08 });
+      else if (s.lamp === 'lantern') addLamp('lantern', x, y, heading, { h: 4.3, arm: 0, color: LAMP_TONES.sodium, power: 0.75, reach: 21, radius: 0.08 });
       else addLamp('arm', x, y, heading, { h: 6.2, arm: 1.5, color: LAMP_TONES.sodium, power: 0.62, reach: 20, radius: 0 });
     }
   }
@@ -287,7 +287,10 @@ export function buildVille(): VilleMap {
   for (let y = 24; y < 560; y += 17) if (Math.abs(y - 362) > 42 && free(-6.2, y) && clearOf(-6.2, y, 3)) tree(-6.3, y, 'young', rng.range(0.9, 1.25));
   for (let t = 46; t < 270; t += 21) for (const side of [1, -1] as const) {
     const [x, y] = onStreet(street('tanneurs'), t + (side > 0 ? 0 : 10), side * 5.05);
-    if (t % 2 && free(x, y) && clearOf(x, y, 2) && hash2(t, side) > 0.6) spot('planter', x, y, Math.PI / 2);
+    if (t % 2 && free(x, y) && clearOf(x, y, 2) && hash2(t, side) > 0.6) {
+      spot('planter', x, y, Math.PI / 2);
+      post(x, y, 0.42, 0.8);
+    }
   }
 
   // ── Les feux, les bornes, les bancs, les abribus ──
@@ -379,14 +382,13 @@ export function buildVille(): VilleMap {
   // Des poubelles (renversables) et des plots de chantier.
   for (const [t, d, id] of [[90, 6.4, 'lampistes'], [128, 6.2, 'cordier'], [262, -6.4, 'cordier'], [702, -6.1, 'lampistes'], [768, 6.3, 'lampistes'], [480, -6.8, 'horloge'], [600, 6.6, 'horloge'], [470, 6.3, 'verriers'], [520, -6.2, 'verriers'], [350, -6.6, 'arsenal'], [60, 6.5, 'quai'], [180, -6.6, 'quai'], [210, 5.9, 'tanneurs'], [112, -5.9, 'tanneurs'], [60, -6.3, 'ecluse'], [100, 6.2, 'ecluse']] as const) {
     const [x, y] = onStreet(street(id), t, d);
-    if (clearOf(x, y, 0.7) && !cars.some((c) => Math.hypot(c.x - x, c.y - y) < 3)) prop('barrel', x, y);
+    if (clearOf(x, y, 0.7) && !cars.some((c) => Math.hypot(c.x - x, c.y - y) < 3)) prop('bin', x, y);
   }
   for (let k = 0; k < 7; k++) {
     const [x, y] = onStreet(street('arsenal'), 324 + 3.4 * k, 2.9 + 1.3 * Math.sin((k * Math.PI) / 6));
     prop('cone', x, y);
   }
   prop('board', ...onStreet(street('arsenal'), 321, 3.6), Math.PI / 2);
-  spot('barrier', ...onStreet(street('arsenal'), 336, 4.2), Math.PI / 2);
 
   // ── La boucle ──
   const pieces = cornersToPieces(LOOP, { closed: true, start: 500 });
