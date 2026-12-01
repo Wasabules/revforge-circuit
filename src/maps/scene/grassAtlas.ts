@@ -22,7 +22,7 @@ const LOOKS: ReadonlyMap<number, Look> = new Map([
   [CELL.flowers, { own: [104, 124, 60], keep: 0.9 }],
   [CELL.fern, { own: [88, 116, 50], keep: 0.3 }],
   [CELL.reed, { own: [132, 136, 80], keep: 0.45 }],
-  [CELL.heather, { own: [104, 96, 78], keep: 0.35 }],
+  [CELL.heather, { own: [120, 110, 88], keep: 0.35 }],
   [CELL.dead, { own: [158, 146, 98], keep: 0.4 }],
 ]);
 /** La place d'une sorte dans l'atlas. */

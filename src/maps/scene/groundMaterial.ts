@@ -131,8 +131,8 @@ const LAYER_GLSL = /* glsl */ `
       float dry = i == 4 ? 0.5 + 1.2 * (n2.r - 0.5) + 0.7 * (n3.r - 0.5) + 0.35 * (n1.r - 0.5) : 0.5 + 1.0 * (n3.g - 0.5) + 1.1 * (n2.g - 0.5) + 0.6 * (n1.g - 0.5);
       mixTone = clamp(dry, 0.0, 1.0);
       // La nappe des touffes : claire en haut, sombre entre elles, son relief au soleil. De moyenne nulle : au loin, il n'en reste que la teinte.
-      c = mix(uTone[2 * i], uTone[2 * i + 1], clamp(mixTone + (i == 4 ? 0.7 : 1.0) * clump, 0.0, 1.0)) * (0.95 + 1.5 * (t.r - 0.451));
-      c *= 1.0 + (i == 4 ? 0.7 : 0.95) * (clump + 0.8 * lee);
+      c = mix(uTone[2 * i], uTone[2 * i + 1], clamp(mixTone + 0.7 * clump, 0.0, 1.0)) * (0.95 + 1.5 * (t.r - 0.451));
+      c *= 1.0 + (i == 4 ? 0.7 : 0.8) * (clump + 0.7 * lee);
       if (i == 4 && uMow > 0.0 && e < 15.0) {
         float band = dash((e - 1.2) / 4.4 + 0.12 * (n1.r - 0.5), 0.5);
         c *= 1.0 + uMow * (band - 0.5) * smoothstep(15.0, 9.0, e);
@@ -314,7 +314,8 @@ vec4 layerAt(int l, vec2 uv, vec2 uv2, float blend) {
     vec2 cu = R * gp / 5.9 + 0.13;
     float tuft = texture2D(uNoise, cu).b;
     // De tout près, ce sont les brins qui se voient : la nappe s'efface.
-    float seen = mix(0.35, 1.0, smoothstep(0.006, 0.05, texel));
+    // Sur un talus, vue d'en haut, elle s'étire en traînées : elle y pâlit.
+    float seen = mix(0.35, 1.0, smoothstep(0.006, 0.05, texel)) * mix(0.35, 1.0, smoothstep(0.7, 0.95, normalize(vUp).z));
     clump = seen * (0.62 * tuft + 0.38 * texture2D(uNoise, gp / 14.3 + 0.6).g - 0.5);
 #if NUM_DIR_LIGHTS > 0
     // Le côté d'une touffe qui regarde le soleil est clair, l'autre sombre : d'autant plus que le soleil est bas.

@@ -381,8 +381,8 @@ async function film(browser) {
   const page = await open(browser, { base, map: maps, quality, width: +W, height: +H, extra: image.map((i) => `&${i}`).join('') });
   const fps = +(process.env.FPS ?? 60), n = Math.round(+seconds * fps), step = +kmh / 3.6 / fps;
   for (let i = -12; i < n; i++) {
-    await page.evaluate(({ d, v, t }) => { const B = globalThis.bench; B.pose(d, v); B.full(t); }, { d: +from + i * step, v: VIEWS[view], t: 1 + i / fps });
-    if (i >= 0) await page.screenshot({ path: `${dir}/${String(i).padStart(4, '0')}.jpg`, type: 'jpeg', quality: 93 });
+    const jpeg = await page.evaluate(({ d, v, t }) => { const B = globalThis.bench; B.pose(d, v); B.full(t); return document.getElementById('stage').toDataURL('image/jpeg', 0.93); }, { d: +from + i * step, v: VIEWS[view], t: 1 + i / fps });
+    if (i >= 0) writeFileSync(`${dir}/${String(i).padStart(4, '0')}.jpg`, Buffer.from(jpeg.split(',')[1], 'base64'));
   }
   await page.close();
 }
