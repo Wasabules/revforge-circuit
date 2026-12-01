@@ -4,7 +4,7 @@ import type { GroundName } from '#revforge';
 import type { V3 } from '../../cars/kit/vec.ts';
 import type { MapSceneOptions, Trail } from '../types.ts';
 import { areaDistance } from '../kit/areas.ts';
-import { clamp, fbm, hash2, noise2, smooth } from '../kit/num.ts';
+import { clamp, fbm, hash2, noise2, smooth, spline } from '../kit/num.ts';
 import { clearance } from '../kit/scatter.ts';
 import { BaseScene, breathe } from '../scene/base.ts';
 import { flag } from '../scene/buildings.ts';
@@ -16,42 +16,73 @@ import { CELL } from '../scene/foliage.ts';
 import { GrassLayer } from '../scene/grass.ts';
 import { groundMaterial, lookIndex } from '../scene/groundMaterial.ts';
 import { GroundSoup, LodTile, farLand, ribbonExtent, ribbonTiles, terrainTiles } from '../scene/groundMesh.ts';
-import { PlantLayer } from '../scene/plants.ts';
 import { propLayer } from '../scene/props.ts';
 import { SIGN, board } from '../scene/roadside.ts';
+import { fitLod } from '../scene/lod.ts';
+import { ScrubLayer } from '../scene/scrub.ts';
 import { bakeShade } from '../scene/shade.ts';
 import { Sky } from '../scene/sky.ts';
 import { cabin, conveyor, digger, drill, dumper, hopper, loader, merlon, sawn, screen, shed, stone } from './decor.ts';
 import { CliffLayer } from './faces.ts';
-import { CIRCLE, FLOOR, MUD, PIT, benches, outward, wild, type CarriereMap } from './map.ts';
+import { CIRCLE, FLOOR, MUD, PILES, PIT, benches, outward, wild, type CarriereMap } from './map.ts';
 
-/** Les allées et venues des engins, d'un tas à l'autre (m). */
-const PATHS: readonly (readonly [number, number, number, number])[] = [[-150, -150, -112, -70], [-112, -70, -96, 8], [-96, 8, -40, 22], [-40, 22, 22, 24], [100, 18, 60, -60], [60, -60, 96, -150], [96, -150, -40, -156], [-112, -70, 40, -70], [140, -60, 96, 12], [-40, -156, -130, -150]];
-
+/** Les allées et venues des engins, d'un tas à l'autre : des points, reliés en courbe (m). */
+const PATHS: readonly (readonly (readonly [number, number])[])[] = [
+  [[-146, -156], [-134, -122], [-120, -74], [-118, -24], [-104, 4]],
+  [[-146, -156], [-96, -148], [-20, -152], [56, -144], [112, -160]],
+  [[112, -160], [134, -118], [122, -72], [102, -26], [94, 12]],
+  [[94, 12], [52, -44], [6, -66], [-34, -18], [-60, 18]],
+  [[-60, 18], [-20, 22], [26, 24]],
+  [[-118, -74], [-60, -78], [10, -74], [70, -92], [124, -100]],
+];
 const FLOOR_BOX = { x0: FLOOR.x0 - 10, x1: FLOOR.x1 + 10, y0: FLOOR.south - 10, y1: FLOOR.y1 + 10 };
-/** Ce qui se lit sur le fond, cuit une fois : R, la terre tassée des passages et du cercle ; V, l'argile des cuvettes. */
+/**
+ * Ce qui se lit sur le fond, cuit une fois : R, la terre tassée (des dizaines de passages, chacun à sa place : une bande striée, pas deux traits) ; V,
+ * l'argile des cuvettes ; B, le gravier et les déblais ; A, la poussière, claire ou sombre.
+ */
 function floorTexture(): THREE.DataTexture {
   const cell = 0.5, nx = Math.round((FLOOR_BOX.x1 - FLOOR_BOX.x0) / cell), ny = Math.round((FLOOR_BOX.y1 - FLOOR_BOX.y0) / cell);
+  const worn = new Float32Array(nx * ny);
+  const splat = (x: number, y: number, r: number, a: number): void => {
+    const u = (x - FLOOR_BOX.x0) / cell - 0.5, v = (y - FLOOR_BOX.y0) / cell - 0.5, k = Math.ceil((2 * r) / cell);
+    for (let j = Math.max(0, Math.round(v) - k); j <= Math.min(ny - 1, Math.round(v) + k); j++) for (let i = Math.max(0, Math.round(u) - k); i <= Math.min(nx - 1, Math.round(u) + k); i++) {
+      const d2 = ((i - u) ** 2 + (j - v) ** 2) * cell * cell;
+      const o = j * nx + i;
+      worn[o] += (1 - worn[o]) * a * Math.exp(-d2 / (r * r));
+    }
+  };
+  PATHS.forEach((path, n) => {
+    const xs = spline(path.map((p, i) => [i, p[0]])), ys = spline(path.map((p, i) => [i, p[1]]));
+    const length = path.slice(1).reduce((l, p, i) => l + Math.hypot(p[0] - path[i][0], p[1] - path[i][1]), 0), steps = Math.round(length / 0.5);
+    for (let pass = 0; pass < 13; pass++) {
+      const spread = 5.2 * (hash2(pass, n, 983) + hash2(pass, n, 984) - 1);
+      for (let k = 0; k <= steps; k++) {
+        const t = (k / steps) * (path.length - 1), x = xs(t), y = ys(t), dx = xs(t + 0.01) - xs(t - 0.01), dy = ys(t + 0.01) - ys(t - 0.01), l = Math.hypot(dx, dy) || 1;
+        const off = spread + 1.5 * noise2(k / 55 + 9 * pass, n, 985), fade = Math.min(1, smooth(0, 14, 0.5 * k) * smooth(0, 14, 0.5 * (steps - k)));
+        for (const side of [-1.1, 1.1]) splat(x - (dy / l) * (off + side), y + (dx / l) * (off + side), 0.5, 0.17 * fade * (0.55 + 0.9 * hash2(Math.floor(k / 9), pass, 986)));
+      }
+    }
+  });
   const d = new Uint8Array(4 * nx * ny);
   for (let j = 1; j < ny - 1; j++) for (let i = 1; i < nx - 1; i++) {
     const x = FLOOR_BOX.x0 + (i + 0.5) * cell, y = FLOOR_BOX.y0 + (j + 0.5) * cell;
-    let worn = smooth(3.6, 1.2, Math.abs(Math.hypot(x - CIRCLE.x, y - CIRCLE.y) - 15));
-    const px = x + 7 * noise2(x / 60, y / 60, 985), py = y + 7 * noise2(x / 60 + 9, y / 60, 986);
-    for (const [ax, ay, bx, by] of PATHS) {
-      const ex = bx - ax, ey = by - ay, t = clamp(((px - ax) * ex + (py - ay) * ey) / (ex * ex + ey * ey), 0, 1);
-      const off = (Math.hypot(px - ax - ex * t, py - ay - ey * t) - 1.15) / 0.55;
-      if (Math.abs(off) < 3) worn = Math.max(worn, Math.exp(-off * off) * smooth(0, 0.08, t) * smooth(1, 0.92, t));
-    }
+    const ring = Math.hypot(x - CIRCLE.x, y - CIRCLE.y), w = Math.max(worn[j * nx + i], 0.8 * smooth(4.2, 1, Math.abs(ring - 15)) * (0.55 + 0.45 * noise2(x / 3, y / 3, 987)));
+    const inside = smooth(FLOOR.south, FLOOR.south + 14, y), f = outward(x, y);
+    let pile = 0;
+    for (const p of PILES) pile = Math.max(pile, smooth(p.r + 7, p.r, Math.hypot(x - p.x, y - p.y)));
+    const grain = smooth(0.05, 0.28, fbm(x / 26 + 4, y / 26, 3, 988)) * 0.9 + 0.8 * pile + 0.7 * smooth(-13, -5, f) * smooth(-0.2, 0.3, noise2(x / 9, y / 9, 989));
+    const tone = 0.52 + 0.62 * fbm(x / 70, y / 70, 3, 990) + 0.3 * fbm(x / 19, y / 19, 3, 997) - 0.2 * smooth(0.15, 0.4, noise2(x / 31 + 7, y / 31, 998));
     const o = 4 * (j * nx + i);
-    d[o] = Math.round(255 * worn * smooth(FLOOR.south, FLOOR.south + 14, y));
-    d[o + 1] = Math.round(255 * smooth(2.2, -2.2, areaDistance(MUD, x, y)));
-    d[o + 3] = 255;
+    d[o] = Math.round(255 * clamp(w, 0, 1) * inside);
+    d[o + 1] = Math.round(255 * smooth(1.6, -1.6, areaDistance(MUD, x, y) + 1.5 * noise2(x / 5.5, y / 5.5, 994) + 0.8 * noise2(x / 1.9, y / 1.9, 995)));
+    d[o + 2] = Math.round(255 * clamp(grain, 0, 1));
+    d[o + 3] = Math.round(255 * clamp(tone, 0, 1));
   }
   const t = new THREE.DataTexture(d, nx, ny, THREE.RGBAFormat);
   t.minFilter = THREE.LinearMipmapLinearFilter;
   t.magFilter = THREE.LinearFilter;
   t.generateMipmaps = true;
-  t.anisotropy = 4;
+  t.anisotropy = 6;
   t.needsUpdate = true;
   return t;
 }
@@ -86,6 +117,14 @@ function terrainShade(t: THREE.DataTexture, box: typeof PIT, cell: number, heigh
     data[o] = Math.round(data[o] * clamp(lit, 0, 1));
   }
   t.needsUpdate = true;
+}
+
+/** À quelle distance passe la piste (m, à quelques mètres près). */
+function roadDistance(map: CarriereMap, x: number, y: number): number {
+  const al = map.road.align;
+  let d = Infinity;
+  for (let k = 0; k < al.n; k += 8) d = Math.min(d, (al.x[k] - x) ** 2 + (al.y[k] - y) ** 2);
+  return Math.sqrt(d);
 }
 
 /** La tôle ondulée, maillée fin : par tronçons, posés sur le vrai sol de la piste. */
@@ -163,10 +202,10 @@ export async function carriereScene(map: CarriereMap, options: MapSceneOptions):
   d.world();
   // Des pierres aux pieds des tas, sur le fond, au bord de la piste.
   d.fine = true;
-  for (let k = 0; k < 900; k++) {
+  for (let k = 0; k < 2600; k++) {
     const x = FLOOR.x0 + hash2(k, 1, 981) * (FLOOR.x1 - FLOOR.x0), y = FLOOR.south + hash2(k, 2, 981) * (FLOOR.y1 - FLOOR.south);
     if (clearance(flat, x, y) < 0.4 || outward(x, y) > -4 || hash2(k, 3, 981) > 0.35 + 0.65 * smooth(0.05, 0.4, noise2(x / 23, y / 23, 982))) continue;
-    stone(d, at(x, y), 0.08 + 0.24 * hash2(k, 4, 981) ** 3, 6.3 * hash2(k, 5, 981), k);
+    stone(d, at(x, y), 0.06 + 0.3 * hash2(k, 4, 981) ** 4, 6.3 * hash2(k, 5, 981), k);
   }
   d.fine = false;
   d.world();
@@ -230,14 +269,14 @@ export async function carriereScene(map: CarriereMap, options: MapSceneOptions):
     out[S] = bare * Math.min(1, coarse);
     out[D] = bare - out[S];
   };
-  const plants = map.plants;
-  const shade = bakeShade(PIT, 2.5, plants, sky.direction, map.machines);
+  const shade = bakeShade(PIT, 2.5, [], sky.direction, map.machines);
   terrainShade(shade, PIT, 2.5, (x, y) => flat.terrain.height(x, y), sky.direction);
+  const sun = sky.direction;
   const cracks = crackTexture(256), floor = floorTexture();
   const material = withUniforms(groundMaterial({
     ambient: sky.ambient,
     palette: {
-      asphalt: [0x998d76, 0xb0a48d, 0.93], concrete: [0xb3a58a, 0xcfc3aa, 0.9], gravel: [0xa89d88, 0xcabfa8, 0.95], dirt: [0xa79a80, 0xd9cfb9, 0.97],
+      asphalt: [0x8d7f66, 0xa7997e, 0.93], concrete: [0xb3a58a, 0xcfc3aa, 0.9], gravel: [0x98917f, 0xc3bba8, 0.95], dirt: [0xa6987c, 0xdcd2bc, 0.97],
       grass: [0x7c7850, 0x9b9266, 0.97], meadow: [0xa59670, 0xc6b88e, 0.97], rock: [0xbab1a0, 0xe9e2d4, 0.93], kerb: [0x8a8a86, 0x8a8a86, 0.7],
     },
     shade, shadeBox: PIT,
@@ -257,19 +296,23 @@ if (vRoad.z < 1.0) {
   wMat[0] += hard;
   wMat[3] += wMat[2] - g - hard;
   wMat[2] = g;
-} else if (wMat[3] + wMat[2] > 0.5) {
-  // Le fond : des passages d'engins entre les tas, la trémie et le front, et le cercle.
-  float worn = floorMask.r * 0.75 * smoothstep(0.1, 0.5, n2.g * 0.6 + n1.r * 0.4);
-  wMat[0] += worn * (wMat[3] + wMat[2]);
-  wMat[3] *= 1.0 - worn;
-  wMat[2] *= 1.0 - worn;
+}
+if (floorMask.a > 0.0 && wMat[6] < 0.5) {
+  // Le fond : les bandes de roulage, le gravier, la poussière. (wet : une terre plus sombre.)
+  float bare = wMat[3] + wMat[2], off = smoothstep(-0.4, 1.6, vRoad.z);
+  float hard = floorMask.r * (0.75 + 0.5 * (n1.r - 0.5)) * off;
+  float grain = clamp(floorMask.b * (0.55 + 0.9 * smoothstep(0.4, 0.62, n1.g)), 0.0, 1.0) * (1.0 - hard) * off;
+  wMat[0] += bare * hard;
+  wMat[2] = mix(wMat[2], bare * grain, off);
+  wMat[3] = max(bare - bare * hard * 1.0 - wMat[2], 0.0);
+  wet = max(wet, (0.52 * smoothstep(0.66, 0.24, floorMask.a + 0.26 * (n2.r - 0.5)) + 0.22 * hard) * smoothstep(0.5, 1.0, bare) * off);
 }
 {
   // Le calcaire : des bancs, des coulures, plutôt que la pierre de toutes les cartes.
   gRock = wMat[6];
   if (gRock > 0.05) {
-    wMat[6] = 0.34 * gRock;
-    wMat[1] += 0.66 * gRock;
+    wMat[6] = 0.0;
+    wMat[1] += gRock;
     e = 0.0;
   }
 }
@@ -294,25 +337,38 @@ vec3 paintTone(float s, float d, float e) {
     c = mix(vec3(0.36, 0.30, 0.22), vec3(0.54, 0.47, 0.36), a.a);
     return c * (1.0 - 0.72 * smoothstep(0.25, 0.8, gap)) * (1.0 + 0.16 * smoothstep(0.02, 0.2, gap));
   }
+  // La paroi, dans son plan : le long, et en hauteur (les bancs penchent un peu).
   vec3 an = abs(vUp);
-  float h = an.x > an.y ? vGround.y : vGround.x, z = vGround.z - 0.014 * vGround.x + 0.006 * vGround.y;
-  float bed = texture2D(uNoise, vec2(h / 140.0, z / 6.1)).g, fine = texture2D(uNoise, vec2(h / 31.0, z / 1.15 + 0.2)).r;
-  float run = texture2D(uNoise, vec2(h / 4.1, z / 47.0)).g${q === 'low' ? ', patches = 0.5' : ', patches = texture2D(uNoise, vec2(h, z) / 9.0).b'};
-  c = mix(vec3(0.60, 0.555, 0.48), vec3(0.86, 0.82, 0.745), clamp(0.5 + 1.0 * (bed - 0.5) + 0.8 * (fine - 0.5), 0.0, 1.0));
-  // Les coulures de rouille, et le gris des faces anciennes.
-  c = mix(c, vec3(0.56, 0.40, 0.235), 0.5 * smoothstep(0.55, 0.82, run) * smoothstep(0.2, 0.7, an.z < 0.7 ? 1.0 : 0.0));
-  c = mix(c, vec3(0.47, 0.45, 0.42), 0.4 * smoothstep(0.52, 0.8, patches + 0.25 * (run - 0.5)));
-  // Les joints : des fentes presque droites, d'un banc à l'autre.
-  float joint = ${q === 'low' ? '0.1' : 'texture2D(uCracks, vec2(h / 15.0, z / 41.0)).r'};
-  return c * (1.0 - 0.3 * joint);
+  bool along = an.x > an.y;
+  float h = along ? vGround.y : vGround.x, z = vGround.z - 0.014 * vGround.x + 0.006 * vGround.y;
+  vec2 q = vec2(h, z);
+  // Les bancs : des laminations fines, une teinte par banc, de grands pans plus ou moins patinés.
+  float bed = texture2D(uNoise, vec2(h / 160.0, z / 7.3)).g, fine = texture2D(uNoise, vec2(h / 23.0, z / 0.9 + 0.2)).r;
+  float old = texture2D(uNoise, q / 61.0 + 0.3).r;
+  c = mix(vec3(0.545, 0.49, 0.405), vec3(0.775, 0.725, 0.64), clamp(0.5 + 1.0 * (bed - 0.5) + 1.2 * (fine - 0.5), 0.0, 1.0));
+  c *= mix(vec3(0.86, 0.85, 0.845), vec3(1.03), smoothstep(0.35, 0.62, old));
+  // Le grain et les éclats, éclairés par le vrai soleil : la normale du détail, dans le plan de la paroi. Deux relevés du bruit, décalés, font la pente
+  // d'une cassure plus large ; les éclats y sont en crêtes.
+  vec4 chip = texture(uDetail, vec3(q / 2.7, 3.0)), grit = texture(uDetail, vec3(mat2(0.8, 0.6, -0.6, 0.8) * q / 0.74, 3.0));
+  vec2 toward = along ? vec2(${sun[1].toFixed(4)}, ${sun[2].toFixed(4)}) : vec2(${sun[0].toFixed(4)}, ${sun[2].toFixed(4)});
+  vec2 b0 = q / vec2(9.0, 6.4) + 0.013 * chip.ba, b1 = b0 + normalize(toward) * vec2(0.011, 0.0155);
+  float r0 = texture2D(uNoise, b0).g, r1 = texture2D(uNoise, b1).g;
+  float hackle = abs(r0 - 0.5) - abs(r1 - 0.5);
+  vec2 sl = (chip.ba - 0.5) * 1.5 + (grit.ba - 0.5) * 1.3;
+  float shade = 1.0 + 1.15 * dot(sl, toward) + 0.55 * (chip.r - 0.5) + 0.75 * (grit.r - 0.5) + 1.8 * hackle + 0.22 * smoothstep(0.56, 0.5, abs(r0 - 0.5) + 0.5) * (grit.g - 0.75);
+  // À l'ombre aussi, une facette se distingue de sa voisine : le ciel est plus clair du côté du couchant.
+  shade *= 1.0 + 0.34 * dot(vUp.xy, vec2(${(sun[0] / Math.hypot(sun[0], sun[1])).toFixed(4)}, ${(sun[1] / Math.hypot(sun[0], sun[1])).toFixed(4)})) + 0.5 * (vUp.z - 0.12);
+  return c * clamp(shade, 0.42, 1.5);
 }`,
   }), { uCracks: { value: cracks }, uFloor: { value: floor }, uFloorBox: { value: new THREE.Vector4(FLOOR_BOX.x0, FLOOR_BOX.y0, 1 / (FLOOR_BOX.x1 - FLOOR_BOX.x0), 1 / (FLOOR_BOX.y1 - FLOOR_BOX.y0)) } });
   const extent = ribbonExtent(flat, 0, 4);
   await breathe();
   const ribbons = ribbonTiles(flat, 0, extent, { ground: cover, tile: 63, step: 1 }, material.material);
+  const terrain = terrainTiles(flat, [extent], PIT, { ground: cover, cell: 2, tile: 64 }, material.terrain);
+  fitLod(terrain, (x, y) => flat.terrain.height(x, y), 0.7);
   scene.addGround(
     material,
-    terrainTiles(flat, [extent], PIT, { ground: cover, cell: 2, tile: 64 }, material.terrain),
+    terrain,
     [...ribbons, ...rippleTiles(map, material.fine)],
     farLand(flat, PIT, {
       height: (x, y) => {
@@ -336,14 +392,14 @@ vec3 paintTone(float s, float d, float e) {
     }, material.terrain),
   );
   await breathe();
-  const cliffs = new CliffLayer(flat, map.faces, map.merlons, material.material, sky.direction);
+  const cliffs = new CliffLayer(flat, map.faces, map.merlons, material.material, sky.direction, (x, y) => roadDistance(map, x, y));
   scene.add(cliffs);
   await breathe();
-  const leaf = new PlantLayer(plants, { near: q === 'low' ? 18 : q === 'high' ? 50 : 30, middle: q === 'low' ? 44 : q === 'high' ? 120 : 78, far: 1100, sun: sky.direction, sunColor: 0xffd29a, ambient: sky.ambient, tints: { bush: 0xe2d49a, pine: 0xe9e0b0 } });
+  const leaf = new ScrubLayer(map.scrubs, { sun: sky.direction, sunColor: 0xffd29a, ambient: sky.ambient, tints: [0xb9ad7c, 0xd8c48c, 0xa29c6c], reach: q === 'low' ? 200 : 300 });
   scene.add(leaf);
   if (q !== 'low') {
     scene.add(new GrassLayer(map.groundModel, {
-      radius: q === 'high' ? 56 : 42, chunk: 8, perChunk: q === 'high' ? 150 : 100, tint: 0xf2dca6, uniforms: leaf.uniforms,
+      radius: q === 'high' ? 56 : 42, chunk: 8, perChunk: q === 'high' ? 130 : 72, tint: 0xf2dca6, uniforms: leaf.uniforms,
       kinds: [{ cell: CELL.dead, width: 0.5, height: 0.4 }, { cell: CELL.tall, width: 0.5, height: 0.55 }, { cell: CELL.heather, width: 0.6, height: 0.34 }],
       pick: (x, y, _s, r, slope) => {
         if (slope > 0.7) return null;

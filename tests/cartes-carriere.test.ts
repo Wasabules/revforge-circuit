@@ -1,11 +1,14 @@
 import { beforeAll, describe, expect, test } from 'vitest';
 import * as THREE from 'three';
-import { FACES, MOUND, PILES, RIPPLES, WHOOPS, buildCarriere, outward, type CarriereMap } from '../src/maps/carriere/map.ts';
-import { ribbonExtent, ribbonTiles } from '../src/maps/scene/groundMesh.ts';
+import { FACES, MOUND, PILES, PIT, RIPPLES, WHOOPS, buildCarriere, outward, type CarriereMap } from '../src/maps/carriere/map.ts';
+import { ribbonExtent, ribbonTiles, terrainTiles } from '../src/maps/scene/groundMesh.ts';
+import { fitLod } from '../src/maps/scene/lod.ts';
+import { SUNK, buildScrub } from '../src/maps/scene/scrub.ts';
 import { Statics } from '../src/game/physics/statics.ts';
 import { alongRoad, callTime, continuity, drawnError, everywhere, holes, newSample, profile, rescueError, wallClearance, type GroundFn } from './cartes-outils.ts';
 import { Host, drive, library } from './cartes-pilote.ts';
 import { rolling } from './cartes-adversaires.ts';
+import { drawnGround, silhouette } from './cartes-pieds.ts';
 import { STEP } from '../src/game/physics/world.ts';
 import { DEFAULT_SETTINGS, Simulation } from '../src/game/sim/simulation.ts';
 
@@ -128,6 +131,44 @@ describe('la Carrière, son sol', () => {
     console.log(`carrière : ${us.toFixed(2)} µs par appel, piste dessinée à ${(road.worst * 1000).toFixed(1)} mm près`);
     expect(us).toBeLessThan(4);
     expect(road.worst, `en ${road.at}`).toBeLessThan(0.01);
+  });
+  test('chaque buisson touche le sol dessiné, de près comme de loin, finesse du terrain comprise', () => {
+    const style = { ground: (_x: number, _y: number, _z: number, _s: number, out: Float32Array) => void out.fill(1), cell: 2, tile: 64 };
+    const extent = ribbonExtent(map.flat, 0, 4);
+    const tiles = [...terrainTiles(map.flat, [extent], PIT, style, new THREE.MeshBasicMaterial()), ...ribbonTiles(map.flat, 0, extent, { ground: style.ground, tile: 60, step: 1 }, new THREE.MeshBasicMaterial())];
+    fitLod(tiles.slice(0, -1).filter((t) => t.radius > 80), (x, y) => map.flat.terrain.height(x, y), 0.7);
+    expect(map.scrubs.length).toBeGreaterThan(900);
+    const steps = [150, 330, 700];
+    // Le pied est enfoui de 8 % de la hauteur : de près, il reste sous le sol ; de loin, il n'en sort pas d'un pixel (un millième de la distance).
+    for (const [distance, allowed] of [[0, 0.005], [106, 0.1], [331, 0.33], [701, 0.7]] as const) {
+      const at = drawnGround(tiles, steps, distance);
+      let high = -9, deep = 0, missing = 0, where = '';
+      for (const b of map.scrubs) {
+        const z = at(b.x, b.y);
+        if (Number.isNaN(z)) {
+          missing++;
+          continue;
+        }
+        const gap = b.z - SUNK * b.size - z;
+        if (gap > high) {
+          high = gap;
+          where = `${b.x.toFixed(0)}, ${b.y.toFixed(0)}`;
+        }
+        deep = Math.max(deep, (z - b.z) / b.size);
+      }
+      console.log(`carrière, ${map.scrubs.length} buissons vus à ${distance} m : pied au plus ${(100 * high).toFixed(1)} cm au-dessus du sol dessiné (en ${where}), au pire enfoui de ${(100 * deep).toFixed(0)} % de sa hauteur`);
+      expect(missing).toBe(0);
+      expect(high, `en ${where}`).toBeLessThan(allowed);
+      if (distance === 0) expect(deep).toBeLessThan(0.4);
+    }
+  }, 60000);
+  test('la silhouette d’un buisson descend jusqu’au pied : des feuilles au ras du sol, et dessous', () => {
+    for (const kind of [0, 1, 2] as const) {
+      const r = silhouette(buildScrub(kind));
+      console.log(`buisson ${kind} : opaque jusqu’à ${r.low.toFixed(2)}, ${(100 * r.foot).toFixed(0)} % au ras du sol`);
+      expect(r.low).toBeLessThan(-SUNK);
+      expect(r.foot).toBeGreaterThan(0.05);
+    }
   });
   test('les banquettes montent par fronts', () => {
     const h = (x: number, y: number): number => ground(x, y, newSample()).height;

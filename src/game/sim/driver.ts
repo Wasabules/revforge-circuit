@@ -97,7 +97,7 @@ export class RouteDriver {
     // Sur la neige ou la glace, le pied se dose, et se lève quand la voiture part en travers.
     if (l.grip[near] < SLIPPERY) {
       const slide = Math.abs(b.velocity[0] * a[3] + b.velocity[1] * a[4]) / Math.max(Math.abs(v), 4);
-      c.throttle = Math.min(c.throttle, 0.12 + 0.75 * l.grip[near]) * clamp(1.4 - 5 * slide, 0.1, 1);
+      c.throttle = Math.min(c.throttle, 0.2 + 0.65 * l.grip[near]) * clamp(1.4 - 5 * slide, 0.1, 1);
     }
     c.handbrake = 0;
     this.stuck = Math.abs(v) < 1 ? this.stuck + dt : 0;

@@ -7,10 +7,10 @@ import { blockWall, finishMap, poseOn, propAt, rescueOn, routeOf, wallThrough, t
 import { Ground, type GroundSpec } from '../kit/ground.ts';
 import { Rng, fbm, hash2, noise2, plateau, smooth, softMax, spline } from '../kit/num.ts';
 import { Road, blurTable } from '../kit/road.ts';
-import { clearance, scatter, trunks } from '../kit/scatter.ts';
+import { clearance } from '../kit/scatter.ts';
 import { Terrain, bakeHeights } from '../kit/terrain.ts';
-import type { Plant } from '../scene/plants.ts';
-import type { GroundSample, Prop, Wall } from '../types.ts';
+import type { Scrub } from '../scene/scrub.ts';
+import type { GroundSample, Post, Prop, Wall } from '../types.ts';
 
 export const PIT = { x0: -416, x1: 416, y0: -304, y1: 336 };
 /** Le fond : ses bords est, nord et ouest (au sud, il s'ouvre). */
@@ -41,12 +41,16 @@ const CORNERS: readonly Corner[] = [
 /** La cuvette où l'eau a séché : l'argile craquelée. */
 export const MUD: AreaSpec = {
   surface: 'gravel', look: 'concrete', grip: 0.93, fillet: 7,
-  shapes: [{ kind: 'disc', x: -122, y: -112, r: 13 }, { kind: 'disc', x: -103, y: -108, r: 15 }, { kind: 'disc', x: -86, y: -104, r: 10 }, { kind: 'disc', x: -20, y: -24, r: 11 }, { kind: 'disc', x: -8, y: -31, r: 9 }],
+  shapes: [{ kind: 'disc', x: -122, y: -112, r: 13 }, { kind: 'disc', x: -103, y: -108, r: 15 }, { kind: 'disc', x: -86, y: -104, r: 10 }, { kind: 'disc', x: -20, y: -24, r: 11 }, { kind: 'disc', x: -8, y: -31, r: 9 },
+    { kind: 'disc', x: 128, y: -136, r: 7 }, { kind: 'disc', x: 136, y: -131, r: 5 }, { kind: 'disc', x: 24, y: -154, r: 8 }, { kind: 'disc', x: 34, y: -150, r: 5 }, { kind: 'disc', x: -150, y: -8, r: 6 }, { kind: 'disc', x: 96, y: 36, r: 6 }, { kind: 'disc', x: -62, y: -84, r: 5 }, { kind: 'disc', x: 140, y: -40, r: 6 }, { kind: 'disc', x: -96, y: -138, r: 6 }, { kind: 'disc', x: -88, y: -142, r: 4 },
+  ],
 };
 /** Les tas de granulats : cônes au talus naturel (centre, rayon, hauteur). */
 export const PILES: readonly { x: number; y: number; r: number; h: number }[] = [
-  { x: -128, y: 12, r: 13, h: 7.4 }, { x: -104, y: 26, r: 10, h: 5.6 }, { x: -78, y: 14, r: 8, h: 4.2 }, { x: 8, y: 30, r: 9, h: 5 }, { x: -140, y: -44, r: 7, h: 3.6 }, { x: 148, y: -160, r: 10, h: 5.6 }, { x: 122, y: -172, r: 8, h: 4.4 },
+  { x: -128, y: 12, r: 13, h: 7.4 }, { x: -104, y: 26, r: 10, h: 5.6 }, { x: -78, y: 14, r: 8, h: 4.2 }, { x: 8, y: 30, r: 9, h: 5 }, { x: -140, y: -44, r: 7, h: 3.6 }, { x: 148, y: -160, r: 10, h: 5.6 }, { x: 122, y: -172, r: 8, h: 4.4 }, { x: -24, y: -142, r: 6, h: 2.4 }, { x: 146, y: -56, r: 6, h: 2.6 }, { x: -46, y: -66, r: 5.4, h: 2 }, { x: -158, y: -108, r: 6, h: 2.6 },
 ];
+/** Les cordons de terre que la lame a poussés, le long des passages d'engins (d'un bout à l'autre). */
+export const WINDROWS: readonly (readonly [number, number, number, number])[] = [[-84, -158, 92, -150], [112, -96, 106, -22], [-134, -112, -126, -34], [-92, -4, -30, 32], [-112, -56, -92, -20], [6, -8, 34, 14], [70, -100, 24, -84]];
 /** La butte à gravir, le cercle, les bosses. */
 export const MOUND = { x: 62, y: -8, r: 27, h: 5.4 } as const;
 export const CIRCLE = { x: -70, y: -46, r: 22 } as const;
@@ -77,6 +81,12 @@ function heaps(x: number, y: number): number {
     const d = Math.hypot(x - p.x, y - p.y) + 0.7 * noise2(x / 3.1, y / 3.1, 911);
     // Un cône arrondi à sa pointe, évasé à son pied.
     if (d < p.r + 3) z = softMax(z, p.h * (1 - Math.sqrt((d / p.r) ** 2 + 0.03)) + 0.17 * p.h, 1.1);
+  }
+  for (const [ax, ay, bx, by] of WINDROWS) {
+    const ex = bx - ax, ey = by - ay, t = ((x - ax) * ex + (y - ay) * ey) / (ex * ex + ey * ey);
+    if (t < 0 || t > 1) continue;
+    const off = Math.hypot(x - ax - ex * t, y - ay - ey * t) + 1.6 * noise2(x / 19, y / 19, 912);
+    if (Math.abs(off) < 6) z += 0.62 * Math.exp(-((off / 2.1) ** 2)) * smooth(0, 0.08, t) * smooth(1, 0.92, t) * (0.7 + 0.6 * noise2(x / 7, y / 7, 913));
   }
   const m = Math.hypot(x - MOUND.x, y - MOUND.y) / MOUND.r;
   if (m < 1) z = Math.max(z, MOUND.h * smooth(1, 0.12, m));
@@ -142,12 +152,16 @@ export interface Face {
   points: [number, number][];
   /** La place de l'éboulis devant lui (m). */
   scree: number;
+  /** La taille de ses blocs : 1, ou plus s'il est loin de la piste. */
+  coarse: number;
+  /** Ce qui finit : son début, sa fin. */
+  ends: readonly [boolean, boolean];
 }
 
 export interface CarriereMap extends BuiltMap {
   groundModel: QuarryGround;
   road: Road;
-  plants: Plant[];
+  scrubs: Scrub[];
   rocks: { x: number; y: number; z: number; size: number; yaw: number; kind: number }[];
   /** Les merlons : des murs, dessinés en blocs. */
   merlons: Wall[];
@@ -241,7 +255,7 @@ export function buildCarriere(): CarriereMap {
       const f = outward(x, y);
       const floor = smooth(-2, -8, f) * smooth(FLOOR.south - 2, FLOOR.south + 8, y);
       const [dip, level] = islet(x, y);
-      return benches(x, y) * (1 - dip) + level * dip + trend * smooth(9, 2, near) * (1 - dip) + (heaps(x, y) + 0.16 * fbm(x / 17, y / 17, 3, 931)) * floor * smooth(1, 7, near) + 0.5 * fbm(x / 13, y / 13, 2, 932) * (1 - floor) * smooth(2, 9, near);
+      return benches(x, y) * (1 - dip) + level * dip + trend * smooth(9, 2, near) * (1 - dip) + (heaps(x, y) + 0.34 * fbm(x / 44, y / 44, 2, 933) + 0.15 * fbm(x / 15, y / 15, 3, 931)) * floor * smooth(1, 7, near) + 0.5 * fbm(x / 13, y / 13, 2, 932) * (1 - floor) * smooth(2, 9, near);
     },
   }));
   const heapAt = (x: number, y: number): boolean => {
@@ -316,7 +330,7 @@ export function buildCarriere(): CarriereMap {
           const p = road.point(s, side * (w.platform + 0.1));
           line.push([p[0], p[1]]);
         }
-        faces.push({ points: side > 0 ? line : line.reverse(), scree: 0.9 });
+        faces.push({ points: side > 0 ? line : line.reverse(), scree: 0.9, coarse: 1, ends: [true, true] });
       }
     };
     for (let i = 0; i <= raw.length; i++) {
@@ -378,7 +392,15 @@ export function buildCarriere(): CarriereMap {
   for (const [level] of FACES) {
     // Parcourue dans le sens direct autour du fond, la roche est à droite : on renverse.
     runs(contour(level - 3).reverse(), (x, y) => stands(x, y, 0.8), (run) => {
-      faces.push({ points: run, scree: 2.3 });
+      // Par morceaux : ceux que la piste ne voit que de loin ont de plus gros blocs.
+      for (let i = 0; i + 6 < run.length; i += 40) {
+        const points = run.slice(i, run.length - i < 54 ? run.length : i + 41);
+        const m = points[points.length >> 1];
+        let near = 1e9;
+        for (let k = 0; k < al.n; k += 8) near = Math.min(near, Math.hypot(al.x[k] - m[0], al.y[k] - m[1]));
+        faces.push({ points, scree: 2.3, coarse: near > 75 || m[1] < -120 ? 2 : 1, ends: [i === 0, run.length - i < 54] });
+        if (run.length - i < 54) break;
+      }
     });
     // La paroi est devant l'éboulis.
     runs(contour(level - 4.6).reverse(), (x, y) => stands(x, y, 0.5), (run) => walls.push(wallThrough(flat, thin(run, 2), { kind: 'rock', height: 3, thickness: 0.8, step: 6 })));
@@ -445,23 +467,35 @@ export function buildCarriere(): CarriereMap {
       rocks.push({ x, y, z: flat.height(x, y) - 0.05, size: 0.14 + 0.75 * big ** 4 * (0.4 + heap), yaw: 6.283 * hash2(seed, 4, 942), kind: seed % 3 });
     }
   }
-  // ── La garrigue : des buissons rares, quelques pins ──
-  const plants: Plant[] = scatter(flat, {
-    box, spacing: 5.5, seed: 951, clear: 2.5,
-    pick: (x, y, r) => {
-      const u = r.next();
-      if (wild(x, y)) {
-        const n = fbm(x / 46, y / 46, 2, 952);
-        if (u < 0.05 + 0.2 * smooth(0, 0.35, n)) return { species: 'bush', scale: r.range(0.3, 0.85) };
-        return u > 0.988 - 0.05 * smooth(0.1, 0.4, n) ? { species: 'pine', scale: r.range(0.3, 0.52) } : null;
-      }
+  // ── La garrigue : des buissons, des arbrisseaux ; presque rien dans la carrière ──
+  const scrubs: Scrub[] = [];
+  const step = 5.2;
+  for (let j = 0; j < (box.y1 - box.y0) / step; j++) for (let i = 0; i < (box.x1 - box.x0) / step; i++) {
+    const x = box.x0 + (i + 0.5 + 0.86 * (hash2(i, j, 951) - 0.5)) * step, y = box.y0 + (j + 0.5 + 0.86 * (hash2(i, j, 952) - 0.5)) * step;
+    if (!inBox(x, y, 8) || clearance(flat, x, y) < 2.6) continue;
+    const u = hash2(i, j, 953), t = hash2(i, j, 954), q = hash2(i, j, 955);
+    let kind: Scrub['kind'], size: number;
+    if (wild(x, y)) {
+      const n = fbm(x / 46, y / 46, 2, 952);
+      if (u > 0.07 + 0.3 * smooth(-0.05, 0.35, n)) continue;
+      kind = t < 0.5 ? 0 : t < 0.82 ? 1 : 2;
+      size = kind === 0 ? 0.5 + 0.8 * q : kind === 1 ? 0.35 + 0.4 * q : 1.3 + 1.5 * q;
+    } else {
       const f = outward(x, y);
-      // Sur les banquettes et au pied des fronts, presque rien.
-      if (f < -2 && f > -12 && u < 0.03) return { species: 'bush', scale: r.range(0.2, 0.45) };
-      return f > 4 && u < 0.022 ? { species: 'bush', scale: r.range(0.2, 0.5) } : null;
-    },
-  });
-  const posts = trunks(flat, plants, 12);
+      if (u > (f < -2 && f > -12 ? 0.05 : f > 4 ? 0.03 : 0)) continue;
+      kind = t < 0.6 ? 0 : 1;
+      size = 0.28 + 0.4 * q;
+    }
+    // Pas sur une arête : le terrain dessiné au loin l'arrondit, et le buisson flotterait.
+    const z = flat.height(x, y);
+    const gx = (flat.height(x + 3, y) - flat.height(x - 3, y)) / 6, gy = (flat.height(x, y + 3) - flat.height(x, y - 3)) / 6;
+    const bend = Math.max(Math.abs(flat.height(x + 4, y) + flat.height(x - 4, y) - 2 * z), Math.abs(flat.height(x, y + 4) + flat.height(x, y - 4) - 2 * z));
+    const slope = Math.hypot(gx, gy);
+    if (bend > 0.5 || slope > 0.6 || heapAt(x, y)) continue;
+    scrubs.push({ x, y, z: z - 0.3 * slope * size - 0.12 * bend, size, yaw: 6.283 * hash2(i, j, 956), tint: hash2(i, j, 957), kind });
+  }
+  // Le pied d'un gros arbrisseau arrête une voiture ; le reste plie.
+  const posts: Post[] = scrubs.filter((b) => b.kind === 2 && b.size > 1.9 && clearance(flat, b.x, b.y) < 14).map((b) => ({ at: [b.x, b.y, b.z], radius: 0.1 * b.size, height: 0.7 * b.size }));
 
   // ── Ce qu'on renverse ──
   const props: Prop[] = [];
@@ -491,7 +525,7 @@ export function buildCarriere(): CarriereMap {
   return {
     ...finishMap('carriere', model, { bounds: { x0: box.x0 + 30, x1: box.x1 - 30, y0: box.y0 + 30, y1: box.y1 - 30 }, walls, posts, props, spawns, routes: [route], rescue: rescueOn(route) }),
     ground, groundModel: model, flat,
-    road, plants, rocks, merlons, faces, blocks, machines, belt, turn, jumps, ripples,
+    road, scrubs, rocks, merlons, faces, blocks, machines, belt, turn, jumps, ripples,
   };
 }
 
