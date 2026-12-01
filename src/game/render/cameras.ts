@@ -240,6 +240,8 @@ export class CameraRig {
       if (jumped) this.droneYaw.set(heading);
       const h = this.droneYaw.to(heading, 1.6, dt) + wantYaw;
       const want = this.target.set(p.x - Math.cos(h) * 15, p.y + 8.5 + wantPitch * 10, p.z + Math.sin(h) * 15);
+      // Sous une voûte (la voiture, ou bientôt), il vole bas.
+      if (this.map.ceiling) want.y = Math.min(want.y, this.roof(p, want), this.map.ceiling(p.x + vx * 0.7, -p.z + vy * 0.7) - 0.6);
       if (jumped) this.dronePosition.copy(want);
       // Un vol souple : il rattrape, sans jamais être collé.
       this.dronePosition.lerp(want, 1 - Math.exp(-dt / 0.4));
@@ -247,6 +249,7 @@ export class CameraRig {
       this.dronePosition.z -= vy * dt * 0.86;
       cam.position.copy(this.dronePosition);
       cam.position.y = Math.max(cam.position.y, this.groundAt(cam.position.x, cam.position.z) + 2.5);
+      if (this.map.ceiling) cam.position.y = Math.min(cam.position.y, this.roof(cam.position, cam.position));
       this.target.set(p.x + f.x * 3 + vx * 0.12, p.y, p.z + f.z * 3 - vy * 0.12);
       cam.up.copy(UP);
       cam.lookAt(this.target);
@@ -318,6 +321,13 @@ export class CameraRig {
     cam.rotateX(pitch);
   }
 
+  /** La hauteur que laisse ce qui couvre le chemin de la voiture à la caméra. */
+  private roof(p: THREE.Vector3, cam: THREE.Vector3): number {
+    let top = Infinity;
+    for (let i = 0; i <= 4; i++) top = Math.min(top, this.map.ceiling!(p.x + ((cam.x - p.x) * i) / 4, -(p.z + ((cam.z - p.z) * i) / 4)));
+    return top - 0.45;
+  }
+
   /** La poursuite ne rentre ni dans le sol ni dans un mur. */
   private clear(p: THREE.Vector3, up: number): void {
     const cam = this.camera.position;
@@ -336,5 +346,6 @@ export class CameraRig {
       if (g > y) lift = Math.max(lift, (g - y) / s);
     }
     cam.y += lift;
+    if (this.map.ceiling) cam.y = Math.min(cam.y, this.roof(p, cam));
   }
 }

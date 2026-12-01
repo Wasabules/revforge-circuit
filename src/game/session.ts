@@ -199,6 +199,7 @@ export class Session {
     const under: GroundSample = { height: 0, normal: [0, 0, 1], surface: 'asphalt', grip: 1 };
     this.effects.marks.ground = (x, z) => this.map.ground(x, -z, under).height;
     scene.add(this.effects.root);
+    this.mapScene.adopt?.(scene);
     this.dark = this.measureLight() < 0.35;
     this.setLights(this.dark);
     step('loadingPhysics', 0.85);

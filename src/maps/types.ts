@@ -70,6 +70,8 @@ export interface GameMap {
   routes: Route[];
   /** Où reposer une voiture perdue : sur le tracé, dans son sens. */
   rescue(x: number, y: number): Pose;
+  /** Ce qui couvre un point (une voûte, un hangar) : la hauteur sous laquelle une caméra reste ; l'infini à ciel ouvert. Absent : rien ne couvre rien. */
+  ceiling?(x: number, y: number): number;
 }
 
 export interface MapScene {
@@ -81,6 +83,8 @@ export interface MapScene {
   /** Pose le ciel, le brouillard, le soleil et l'exposition de la carte. `focus` : où l'ombre portée doit être fine. */
   light(scene: Scene, renderer: WebGLRenderer, focus: V3): void;
   dispose(): void;
+  /** Les voitures viennent d'entrer dans la scène : la carte peut donner sa lumière à leurs matières (une nuit de réverbères), avant qu'elles ne se compilent. */
+  adopt?(scene: Scene): void;
   /** Change les ombres portées sans reconstruire le décor. */
   setShadows?(level: ShadowLevel): void;
   /** La carte est sombre (nuit, sous-bois) : le jeu allume les phares. Absent, il en juge à la lumière posée. */
