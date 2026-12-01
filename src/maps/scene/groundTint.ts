@@ -33,9 +33,6 @@ export class TintWindow {
     const o = 2 * this.slot(i, j);
     return this.kept[o] === i && this.kept[o + 1] === j;
   }
-  forget(): void {
-    this.kept.fill(0x7fffffff);
-  }
   /** Les rectangles à peindre, marqués peints. */
   missing(x: number, y: number, out: Patch[]): Patch[] {
     out.length = 0;
