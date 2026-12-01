@@ -4,7 +4,7 @@ import type { GroundMaterial } from './groundMaterial.ts';
 
 /** Donne ces uniformes aux programmes du sol ; le GLSL de la carte les déclare. */
 export function withUniforms(ground: GroundMaterial, uniforms: Record<string, THREE.IUniform>): GroundMaterial {
-  for (const m of [ground.material, ground.terrain, ground.fine]) {
+  for (const m of [ground.material, ground.terrain, ground.fine, ground.tint]) {
     const before = m.onBeforeCompile;
     m.onBeforeCompile = (s, r) => {
       before.call(m, s, r);

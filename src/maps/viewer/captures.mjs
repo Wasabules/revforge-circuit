@@ -6,7 +6,7 @@ import { chromium } from 'playwright';
 const out = process.argv[2] ?? 'captures';
 const only = process.argv.slice(3);
 const url = process.env.REVFORGE_CARTES_URL ?? 'http://127.0.0.1:4231/';
-/** Par carte : la voiture posée là, et trois vues de joueur (abscisse du tracé, réglages de l'œil), ou une place. */
+/** Par carte : la voiture posée là, et des vues de joueur (abscisse du tracé, réglages de l'œil), ou une place. */
 const VIEWS = {
   circuit: ['supercar', ['depart', 3420, {}], ['peupliers', 840, { side: 2 }], ['epingle', 1592, { back: 6.5, up: 1.7 }]],
   col: ['coupe', ['lacet-foret', 960, {}], ['balcon', 2610, { back: 7.5, up: 2.8, side: 1 }], ['alpage', 5200, {}]],
@@ -14,6 +14,7 @@ const VIEWS = {
   essais: ['coupe', ['anneau', 420, { up: 2.4 }], ['paves', null, { at: [-204, 100, 0], back: 7, up: 2.2 }], ['rampes', null, { at: [-34, -62, 0], back: 9, up: 3.2, side: 2 }]],
   carriere: ['compact', ['banquette', 540, {}], ['descente', 1570, {}], ['fond', null, { at: [-20, -84, 1.9], back: 9, up: 2.4 }]],
   lac: ['coupe', ['depart', 2, { back: 7.5 }], ['miroir', 1835, {}], ['sapins', 900, {}], ['cercle', null, { at: [150, -23, 0], back: 9, up: 2.6 }]],
+  corniche: ['coupe', ['pinede', 250, {}], ['balcon', 2240, { side: -1.6 }], ['galerie', 2910, { back: 7, up: 1.8, side: -1.2 }], ['viaduc', 4330, { up: 2.6 }], ['village', 5255, {}], ['fourche', 5790, { up: 2.4 }]],
   foret: ['compact', ['depart', 12, {}], ['gue', 1915, {}], ['sous-bois', 1180, {}]],
 };
 mkdirSync(out, { recursive: true });
@@ -47,7 +48,7 @@ for (const [map, [car, ...views]] of Object.entries(VIEWS)) {
     await shot(`${k++}-${name}`);
   }
   await page.evaluate(() => globalThis.cartes.setMode('surfaces'));
-  await page.locator('#plan').screenshot({ path: `${out}/${map}-5-revetements.png` });
+  await page.locator('#plan').screenshot({ path: `${out}/${map}-${k}-revetements.png` });
   console.log(map);
   await page.close();
 }

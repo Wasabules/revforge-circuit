@@ -269,25 +269,23 @@ vec3 paintTone(float s, float d, float e) {
   await breathe();
   const leaf = new PlantLayer(map.plants, { near: q === 'low' ? 20 : q === 'high' ? 60 : 36, middle: q === 'low' ? 60 : q === 'high' ? 160 : 100, far: 2000, sun: sky.direction, sunColor: 0xffffff, translucency: 0.5, ambient: sky.ambient, tints: { bush: 0xe9e0a8 } });
   scene.add(leaf);
-  if (q !== 'low') {
-    scene.add(new GrassLayer(ground, {
-      radius: q === 'high' ? 60 : 44, chunk: 8, perChunk: q === 'high' ? 220 : 140, tint: 0xdedbb8, uniforms: leaf.uniforms,
-      kinds: [
-        { cell: CELL.grass, width: 0.5, height: 0.28 },
-        { cell: CELL.tall, width: 0.6, height: 0.62 },
-        { cell: CELL.heather, width: 0.75, height: 0.42 },
-        { cell: CELL.dead, width: 0.5, height: 0.4 },
-      ],
-      pick: (x, y, _s, r) => {
-        const c = paved(x, y);
-        if (c < 1) return null;
-        if (c < 14) return r < 0.5 ? { kind: 0, scale: 0.4 + 0.5 * r } : null;
-        const n = fbm(x / 90, y / 90, 3, 311) + 0.4 * fbm(x / 210 + 2, y / 210, 3, 302);
-        if (n > 0.12) return r < 0.75 ? { kind: 2, scale: 0.6 + 0.5 * hash2(Math.floor(x * 5), Math.floor(y * 5), 1) } : { kind: 3, scale: 0.8 };
-        return r < 0.4 ? { kind: 1, scale: 0.5 + 0.6 * r } : r < 0.75 ? { kind: 0, scale: 0.6 + 0.4 * r } : { kind: 3, scale: 0.8 };
-      },
-    }));
-  }
+  scene.add(new GrassLayer(ground, {
+    radius: q === 'high' ? 60 : q === 'low' ? 34 : 44, chunk: 8, perChunk: q === 'high' ? 180 : q === 'low' ? 70 : 140, tint: 0xdedbb8, uniforms: leaf.uniforms, sparse: q === 'low',
+    kinds: [
+      { cell: CELL.grass, width: 0.5, height: 0.28 },
+      { cell: CELL.tall, width: 0.6, height: 0.62 },
+      { cell: CELL.heather, width: 0.75, height: 0.42 },
+      { cell: CELL.dead, width: 0.5, height: 0.4 },
+    ],
+    pick: (x, y, _s, r) => {
+      const c = paved(x, y);
+      if (c < 1) return null;
+      if (c < 14) return r < 0.5 ? { kind: 0, scale: 0.4 + 0.5 * r } : null;
+      const n = fbm(x / 90, y / 90, 3, 311) + 0.4 * fbm(x / 210 + 2, y / 210, 3, 302);
+      if (n > 0.12) return r < 0.75 ? { kind: 2, scale: 0.6 + 0.5 * hash2(Math.floor(x * 5), Math.floor(y * 5), 1) } : { kind: 3, scale: 0.8 };
+      return r < 0.4 ? { kind: 1, scale: 0.5 + 0.6 * r } : r < 0.75 ? { kind: 0, scale: 0.6 + 0.4 * r } : { kind: 3, scale: 0.8 };
+    },
+  }));
   const props = propLayer(map.props);
   scene.add(props);
   scene.setProps(props.set);

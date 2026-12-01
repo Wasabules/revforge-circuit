@@ -91,6 +91,17 @@ const PARS = /* glsl */ `
 #endif
 `;
 
+/**
+ * La même règle dans un nuanceur de sommets : `gSunCoord`, la place du point dans la carte de la première cascade, puis `sunShadow()`. Les uniformes de
+ * three y sont, sauf ceux que `shadowmap_pars_vertex` déclare déjà.
+ */
+export const SUN_VERTEX_PARS = `
+#if defined( USE_SHADOWMAP ) && NUM_DIR_LIGHT_SHADOWS > 1 && defined( SHADOWMAP_TYPE_PCF )
+	uniform sampler2DShadow directionalShadowMap[ NUM_DIR_LIGHT_SHADOWS ];
+	vec3 gSunCoord;
+#endif
+${PARS.replace('vDirectionalShadowCoord[ 0 ].xyz', 'gSunCoord').replace('uSunMaps[ 8 ].y > 4.0 ? sunPcf5( directionalShadowMap[ 0 ], uSunMaps[ 7 ].x * r, p ) : sunLow(', 'sunLow(')}`;
+
 const LOOP = `#if defined( USE_SHADOWMAP ) && ( UNROLLED_LOOP_INDEX < NUM_DIR_LIGHT_SHADOWS )
 		directionalLightShadow`;
 const LIT = `		#if defined( SUN_CASCADES ) && UNROLLED_LOOP_INDEX < NUM_DIR_LIGHT_SHADOWS

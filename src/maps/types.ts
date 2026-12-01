@@ -70,6 +70,10 @@ export interface GameMap {
   routes: Route[];
   /** Où reposer une voiture perdue : sur le tracé, dans son sens. */
   rescue(x: number, y: number): Pose;
+  /** Sous cette hauteur (m), une voiture est dans l'eau : le jeu la repose. Absent : pas d'eau. */
+  water?: number;
+  /** La hauteur de la voûte au-dessus d'un point (m, celle de la carte) ; Infinity à ciel ouvert. Les caméras restent dessous. Absent : rien de couvert. */
+  ceiling?(x: number, y: number): number;
 }
 
 /** Ce que soulèvent les pneus à un endroit, et la trace qu'ils y laissent (couleurs linéaires, 0 à 1). */

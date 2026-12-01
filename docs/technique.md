@@ -145,4 +145,23 @@ fixe y est dessiné par tranches, dans une carte de rechange, quand la boîte do
 copie. `MapScene.setShadows` change de niveau (`off`, `low`, `medium`, `high`) sans recompiler ni reconstruire. Les passages de finesse se fondent
 (`fade.ts`) : les panneaux d'un arbre se rétractent un à un, le bâti se trame, les rochers rentrent en terre, l'herbe lève.
 
+Deux champs facultatifs d'une carte : `water`, la hauteur sous laquelle une voiture est à l'eau (le jeu la repose), et `ceiling`, la voûte au-dessus d'un
+point (les caméras restent dessous). Le sol est une seule hauteur : sous un pont c'est le tablier, dans un tunnel la chaussée ; le décor dessine le reste
+(`src/maps/corniche`). La mer (`src/maps/scene/sea.ts`) est un plan jusqu'à l'horizon ; ce qui va plus loin que le plan du jeu passe par
+`src/maps/scene/deep.ts`, qui resserre sa profondeur devant celle du ciel.
+
+L'herbe (`src/maps/scene/grass.ts`, `grassAtlas.ts`, `groundTint.ts`) n'a pas de front. Le sol est déjà de l'herbe, de loin comme de près : ses
+touffes (taches claires, creux sombres, flanc au soleil) et sa lumière à contre-jour sont dans sa matière (`groundMaterial.ts`), qui se peint aussi
+vue de haut, sans lumière, dans une image qui se déroule sous l'œil. Ce qui pousse y lit la couleur du point d'où il sort, sa part d'herbe et sa
+hauteur ; l'atlas des touffes ne dit que ce qui varie autour de cette couleur, de moyenne nulle ; la lumière, l'ombre portée (lue par sommet) et
+l'ombre cuite sont celles du sol dessous. Une touffe qui naît ne s'en distingue donc pas, et ne prend ses propres tons (fougère, bruyère, épis,
+pétales) qu'en approchant.
+Les touffes d'une carte (`pick`) viennent en trois semis emboîtés, de portée doublée et de plus en plus rares ; chacune a sa distance de naissance,
+stable, et lève sur la moitié de cette distance, qui ne dépend que de l'œil, pas du regard. Une case est une ligne de texture : un seul appel de
+dessin pour toutes celles en vue. Elles se sèment en avance, étalées d'une image à l'autre ; ce qui est en vue et à portée se sème dans l'image même
+(un saut de caméra ne montre rien en train de pousser). Par-dessus, un tapis ras (`lawn`), calculé par la carte graphique seule là où la matière du
+sol est de l'herbe. Une carte n'a rien à faire : `BaseScene` donne à la couche les tuiles du sol et leur matière. Le bas niveau a les mêmes, plus
+rares. `scripts/herbe-banc.mjs` mesure ce qui apparaît : par couronne de distance, l'écart entre le sol nu et couvert et ce que change l'avance de
+l'œil ; un point du bas-côté qui s'approche ; l'écart d'une image à la suivante, déplacement compensé ; et un film.
+
 Les murs ne se déforment pas et les voitures non plus. Le tactile est sommaire.

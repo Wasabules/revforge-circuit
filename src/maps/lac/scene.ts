@@ -339,7 +339,7 @@ export async function lacScene(map: LacMap, options: MapSceneOptions): Promise<B
   if (q !== 'low') {
     // Les roseaux gelés de la rive, des herbes mortes qui percent.
     scene.add(new GrassLayer(ground, {
-      radius: q === 'high' ? 60 : 44, chunk: 8, perChunk: q === 'high' ? 110 : 70, tint: 0xffc092, uniforms: leaf.uniforms,
+      radius: q === 'high' ? 60 : 44, chunk: 8, perChunk: q === 'high' ? 110 : 70, tint: 0xffc092, uniforms: leaf.uniforms, lawn: 0,
       kinds: [{ cell: CELL.reed, width: 0.8, height: 1.2 }, { cell: CELL.dead, width: 0.5, height: 0.42 }],
       pick: (x, y, _s, r) => {
         const l = lakeAt(x, y);
