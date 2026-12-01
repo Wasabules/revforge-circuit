@@ -280,6 +280,13 @@ vec4 layerAt(int l, vec2 uv, vec2 uv2, float blend) {
     } else {
       mixTone = clamp(0.5 + 0.9 * (n2.r - 0.5) + 0.7 * (n1.g - 0.5), 0.0, 1.0);
       c = mix(uTone[2 * i], uTone[2 * i + 1], mixTone) * (0.5 + t.r);
+      if (i == 2 && vRoad.z < 1.0) {
+        // Une piste : deux traces tassées, plus sombres et plus lisses, le gravier rejeté au milieu et aux bords.
+        float tr = exp(-pow((abs(d) - 0.78) / 0.34, 2.0));
+        float loose = texture2D(uNoise, vec2(s / 37.0, d / 2.6)).a;
+        c *= mix(1.06 + 0.16 * (loose - 0.5), 0.72, tr * (0.7 + 0.5 * (loose - 0.3)));
+        bump = mix(1.0, 0.45, tr);
+      }
     }
     // À la lisière de deux matières, la plus haute passe devant.
     float k = w * (0.25 + t.g);

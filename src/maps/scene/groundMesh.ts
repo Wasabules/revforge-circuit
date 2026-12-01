@@ -99,6 +99,8 @@ export interface RibbonStyle {
   /** Jusqu'où le ruban déborde son raccord (m). */
   margin?: number;
   tile?: number;
+  /** Le plus grand pas le long de la route (m) : plus serré si elle est rugueuse. */
+  step?: number;
 }
 
 /** Les bords d'un ruban, pour que le terrain sache où s'effacer : par nœud, l'écart à l'axe où il s'arrête de chaque côté. */
@@ -171,7 +173,7 @@ export function ribbonTiles(ground: Ground, index: number, extent: RibbonExtent,
     let kmax = 0;
     for (let s = s0; s <= s1; s += road.ds) kmax = Math.max(kmax, Math.abs(road.align.curvature[road.node(s)]));
     // Au bout d'une route ouverte, elle rejoint le terrain : des pas serrés.
-    const step = !road.closed && (k === 0 || k === count - 1) ? 0.6 : clamp(Math.sqrt((8 * 0.007) / Math.max(kmax, 1e-4)), 1, 2);
+    const step = !road.closed && (k === 0 || k === count - 1) ? 0.6 : clamp(Math.sqrt((8 * 0.007) / Math.max(kmax, 1e-4)), Math.min(1, style.step ?? 2), style.step ?? 2);
     const n = Math.max(8, Math.ceil((s1 - s0) / step / 8) * 8);
     const st = Float64Array.from({ length: n + 1 }, (_, i) => s0 + ((s1 - s0) * i) / n);
     const left = columns(road, 1, st, extent), right = columns(road, -1, st, extent);
@@ -255,9 +257,16 @@ function columns(road: Road, side: 1 | -1, st: Float64Array, extent: RibbonExten
   const roadLook = lookIndex(spec.look ?? 'asphalt');
   const vergeLook = spec.vergeLook ? lookIndex(spec.vergeLook) : -1;
   add(() => 0, () => roadLook);
-  for (const f of [0.35, 0.7]) add((i) => w[i] * f, () => roadLook);
-  add((i) => w[i], () => roadLook, true);
-  let edge = Float64Array.from(w);
+  const natural = NATURAL[spec.look ?? 'asphalt'] ?? false;
+  if (spec.ruts) {
+    // Les ornières : de quoi en dessiner le creux.
+    for (const a of [0.3, 0.46, 0.58, 0.68, 0.76, 0.84, 0.94, 1.06, 1.25]) add(() => a, () => roadLook);
+    add((i) => Math.max(1.5, w[i] * 0.75), () => roadLook);
+  } else for (const f of [0.35, 0.7]) add((i) => w[i] * f, () => roadLook);
+  // Un bord d'enrobé est franc ; celui d'une piste se fond dans l'accotement.
+  if (natural) add((i) => w[i] - 0.3, () => roadLook);
+  else add((i) => w[i], () => roadLook, true);
+  let edge = natural ? Float64Array.from(w, (v) => v + 0.3) : Float64Array.from(w);
   const kerbIdx = lookIndex('kerb');
   const shoulderLook = spec.shoulder ? lookIndex(spec.shoulder.look) : vergeLook;
   if (anyKerb) {

@@ -54,14 +54,18 @@ export interface RoadSpec {
   rumble?: readonly (readonly [number, number])[];
   /** Un fossé au pied de la plateforme : profondeur (m) à gauche, à droite. */
   ditch?: { left: Fn; right: Fn };
+  /** Des ornières : leur profondeur (m), à ±`RUT_AT` de l'axe. */
+  ruts?: Fn;
   grip?: Fn;
   /** Une route ouverte rejoint le terrain à ses bouts sur cette longueur (m). */
   endFade?: number;
 }
 
 // Les canaux de la table.
-export const CH = { x: 0, y: 1, z: 2, bank: 3, crown: 4, wl: 5, wr: 6, pl: 7, pr: 8, bl: 9, br: 10, kl: 11, kr: 12, dl: 13, dr: 14 } as const;
-const K = 15;
+export const CH = { x: 0, y: 1, z: 2, bank: 3, crown: 4, wl: 5, wr: 6, pl: 7, pr: 8, bl: 9, br: 10, kl: 11, kr: 12, dl: 13, dr: 14, rut: 15 } as const;
+const K = 16;
+/** L'écart des ornières à l'axe, et leur demi-largeur (m). */
+export const RUT_AT = 0.76, RUT_HALF = 0.17;
 
 export interface Band {
   side: 1 | -1;
@@ -234,7 +238,7 @@ export class Road {
     const bl = band(1), br = band(-1);
     const channels: [Float64Array, boolean][] = [
       [Float64Array.from(a.x), true], [Float64Array.from(a.y), true], [table(spec.z), true], [table(spec.bank ?? zero), false], [table(spec.crown ?? zero), false],
-      [wl, false], [wr, false], [pl, false], [pr, false], [bl, false], [br, false], [kl, false], [kr, false], [dl, false], [dr, false],
+      [wl, false], [wr, false], [pl, false], [pr, false], [bl, false], [br, false], [kl, false], [kr, false], [dl, false], [dr, false], [table(spec.ruts ?? zero), false],
     ];
     this.data = new Float64Array((n + 3) * K);
     channels.forEach(([v, exact], ch) => {
@@ -413,6 +417,13 @@ export class Road {
         zu -= (left ? cu[13] : cu[14]) * q - dep * qd * pu;
         zd -= side * dep * qd;
       }
+    }
+    if (c[15] > 1e-6 && a < 1.6) {
+      const t = (a - RUT_AT) / RUT_HALF;
+      const g = Math.exp(-t * t);
+      z -= c[15] * g;
+      zu -= cu[15] * g;
+      zd += (side * c[15] * 2 * t * g) / RUT_HALF;
     }
     f[0] = z;
     f[1] = zu * ux + zd * nx;

@@ -14,6 +14,7 @@ export const MAPS: readonly MapEntry[] = [
   entry('col', async () => (await import('./col/map.ts')).buildCol(), async (m, o) => (await import('./col/scene.ts')).colScene(m, o)),
   entry('aerodrome', async () => (await import('./aerodrome/map.ts')).buildAerodrome(), async (m, o) => (await import('./aerodrome/scene.ts')).aerodromeScene(m, o)),
   entry('essais', async () => (await import('./essais/map.ts')).buildEssais(), async (m, o) => (await import('./essais/scene.ts')).essaisScene(m, o)),
+  entry('foret', async () => (await import('./foret/map.ts')).buildForet(), async (m, o) => (await import('./foret/scene.ts')).foretScene(m, o)),
 ];
 
 /** Les noms, dans les deux langues. */
