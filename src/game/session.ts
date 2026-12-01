@@ -188,7 +188,7 @@ export class Session {
     this.sound.attach(this.physics);
     this.sound.onpop = (car, ratio) => {
       // Une flamme pour chaque coup vraiment rendu ; sa force est celle qu'on entend.
-      this.effects.pop(car, clamp((ratio - 1.2) / 2.2, 0.25, 1));
+      this.effects.pop(car, clamp((ratio - 1.1) / 1.3, 0.35, 1));
     };
     this.client.sample();
     this.frameCars(0);
