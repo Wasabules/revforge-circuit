@@ -3,7 +3,7 @@ import { polygon, smax, type Field } from '../kit/field.ts';
 import { GLOW, LOOK, type Look } from '../kit/soup.ts';
 import type { CarPhysics } from '../physics.ts';
 import { BodyKit, type Lod } from '../body/kit.ts';
-import { blade, columnsOf, contour, doorMirror, grille, handle, lamp, LENS, lightPanel, plate, projector, rowsOf, wiper } from '../body/details.ts';
+import { blade, columnsOf, contour, doorMirror, grille, handle, lamp, LENS, lightPanel, plate, projector, rowsOf, wipers } from '../body/details.ts';
 import { cylinder } from '../kit/geo.ts';
 import { wheelCenterOf } from '../cabin/cabin.ts';
 import { BLACK, box2, doorCut, screen, sideWindows } from './common.ts';
@@ -108,7 +108,7 @@ function build(p: CarPhysics, lod: Lod): BuiltDesign {
   const [skirt, s2] = kit.split(s1, (_x, _y, z) => z - 0.232, 0.0008);
   kit.trim(skirt, rubber, 0.002);
   side = s2;
-  const door = doorCut(kit, (z) => 0.66 + 0.0 * z, (z) => -0.415 - 0.02 * (z - 0.6), 0.255, { r: 0.035, top: (x) => kit.edgeZ(x) - 0.014 });
+  const door = doorCut(kit, () => 0.575, (z) => -0.415 - 0.02 * (z - 0.6), 0.255, { r: 0.035, top: (x) => kit.edgeZ(x) - 0.014 });
   const [d1, r1] = kit.split(side, door, 0.0026);
   const [d1a, d1b] = [d1, null];
   void d1b;
@@ -206,8 +206,7 @@ function build(p: CarPhysics, lod: Lod): BuiltDesign {
     void sgn;
     kit.bead(Array.from({ length: 12 }, (_, k) => { const y = (0.5 * k) / 11; return kit.onTop(fn(y), y); }), 0.005, LOOK.chrome, 0.001);
   }
-  wiper(kit, [cowl(0.5) + 0.01, 0.46], [cowl(0) - 0.26, 0.28], [[cowl(0) - 0.03, 0.06], [cowl(0.5) - 0.3, 0.46]]);
-  wiper(kit, [cowl(0.1) + 0.02, -0.06], [cowl(0) - 0.24, -0.22], [[cowl(0.3) - 0.02, -0.46], [cowl(0.2) - 0.26, -0.04]]);
+  wipers(kit, cowl, 0.56);
   // L'antenne, sur l'aile.
   if (lod <= 1) {
     const a = kit.onTop(fa - 0.45, 0.7);

@@ -8,7 +8,7 @@ import { BodyKit, type Lod } from '../body/kit.ts';
 import { wheelCenterOf } from '../cabin/cabin.ts';
 import { dense, fin } from './common.ts';
 import { discRadius, type BuiltDesign, type Design } from './design.ts';
-import { blade, contour, doorMirror, fixWinding, grille, handle, honeycomb, lamp, LENS, lightGuide, lightPanel, plate, projector, sharkFin, wiper } from '../body/details.ts';
+import { blade, contour, doorMirror, fixWinding, grille, handle, honeycomb, lamp, LENS, lightGuide, lightPanel, plate, projector, sharkFin, wipers } from '../body/details.ts';
 
 /**
  * La compacte sportive : deux volumes tendus, épaules marquées, ailes larges, phares en lame, grande bouche à nid d'abeilles, becquet de
@@ -84,7 +84,7 @@ function build(p: CarPhysics, lod: Lod): BuiltDesign {
           const y = Math.abs(yy);
           const w = y + 0.55 * (xf - x);
           const cheek = Math.exp(-(((w - 0.66) / 0.1) ** 2)) * ramp(0.2, 0.32, z) * ramp(0.6, 0.5, z);
-          return f + 0.018 * cheek;
+          return f + 0.018 * ramp(fa + 0.5, fa + 0.72, x) * cheek;
         }
         return f;
       },
@@ -127,12 +127,12 @@ function build(p: CarPhysics, lod: Lod): BuiltDesign {
   kit.trim(skirt, black, 0.006, 0.003);
   side = above;
   const top = (x: number): number => kit.edgeZ(x) - 0.022;
-  const door1: Field = (x, _y, z) => smax(smax(x - (0.64 + 0.1 * (z - 0.6)), -0.318 - x, 0.03), smax(0.25 - z, z - top(x), 0.03), 0.06);
+  const door1: Field = (x, _y, z) => smax(smax(x - (0.585 + 0.1 * (z - 0.6)), -0.318 - x, 0.03), smax(0.25 - z, z - top(x), 0.03), 0.06);
   const door2: Field = (x, _y, z) => smax(smax(x + 0.324, -(x + 1.27) + 0.12 * (z - 0.8), 0.03), smax(smax(0.25 - z, z - top(x), 0.03), 0.045 - kit.archDist[1](x, z), 0.06), 0.06);
   const [d1, r1] = kit.split(side, door1, 0.002);
   const [d2, r2] = kit.split(r1, door2, 0.002);
   const flap: Field = (x, _y, z) => Math.hypot(x - (ra - 0.24), z - 0.8) - 0.07;
-  const [cap, r3] = kit.split(r2, flap, 0.0012);
+  const [cap, r3] = kit.split(r2, flap, 0.002);
   const bumperR: Field = (x, _y, z) => smax(x - (ra - 0.2), z - 0.64, 0.02);
   const [bumpR, r4] = kit.split(r3, bumperR, 0.0015);
   for (const g of [d1, d2, cap, bumpR, r4]) kit.paint(g);
@@ -210,8 +210,7 @@ function build(p: CarPhysics, lod: Lod): BuiltDesign {
   kit.trim(kit.keep(ws, (x, y, z) => -0.032 - frit(x, y, z)), LOOK.piano, -0.001);
   kit.glass(kit.keep(ws, (x, y, z) => frit(x, y, z) + 0.032), 0.001);
   kit.paint(kit.top((y) => header(y) - 0.003, kit.lines.rearEdge, 0.0035));
-  wiper(kit, [cowl(0.62) + 0.0, 0.58], [cowl(0) - 0.32, 0.36], [[cowl(0) - 0.04, 0.12], [cowl(0.5) - 0.42, 0.58]]);
-  wiper(kit, [cowl(0.1) + 0.02, -0.02], [cowl(0) - 0.3, -0.25], [[cowl(0) - 0.04, -0.5], [cowl(0.3) - 0.36, -0.02]]);
+  wipers(kit, cowl, 0.62);
   sharkFin(kit, -1.3);
   doorMirror(kit, { x: 0.6, z: 0.985, out: 0.135, up: 0.045, back: 0.03, cap: 'black' });
   // Le becquet.

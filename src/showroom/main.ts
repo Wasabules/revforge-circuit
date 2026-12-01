@@ -6,7 +6,7 @@ import { BODY_IDS, CarModel, DESIGNS, Garage, LODS, heatDiscs, loadLibrary, phys
 import type { Lod } from '../cars/body/kit.ts';
 import { Bench, BENCH_MODES, type BenchInput, type BenchMode } from './bench.ts';
 import { initialLang, setLang, t, currentLang, type TextKey } from './i18n.ts';
-import { BACKDROP, ContactShadow, studioEnvironment, studioFloor, studioLights } from './studio.ts';
+import { ContactShadow, StudioFloor, studioBackdrop, studioEnvironment, studioLights } from './studio.ts';
 
 const params = new URLSearchParams(location.search);
 setLang(params.get('lang') === 'en' ? 'en' : params.get('lang') === 'fr' ? 'fr' : initialLang());
@@ -19,9 +19,11 @@ renderer.toneMappingExposure = 1.02;
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFShadowMap;
 const scene = new THREE.Scene();
-scene.background = BACKDROP;
 scene.environment = studioEnvironment(renderer);
-scene.add(studioFloor());
+const floor = new StudioFloor();
+floor.mirror = params.get('mirror') !== '0';
+const backdrop = studioBackdrop();
+scene.add(floor.mesh, backdrop);
 studioLights(scene);
 const contact = new ContactShadow();
 scene.add(contact.mesh);
@@ -80,9 +82,9 @@ function viewOf(v: ViewName, p: CarPhysics): { az: number; el: number; d: number
   const size = p.length / 4.4;
   const mid = p.height * 0.42;
   switch (v) {
-    case 'threeQuarter': return { az: 38, el: 11, d: 7.6 * size, at: [0.05, 0, mid], fov: 28 };
-    case 'rear': return { az: 146, el: 13, d: 7.6 * size, at: [-0.05, 0, mid], fov: 28 };
-    case 'side': return { az: 90, el: 3, d: 10.5 * size, at: [0, 0, mid], fov: 20 };
+    case 'threeQuarter': return { az: 37, el: 10, d: 6.5 * size, at: [0.05, 0, mid], fov: 28 };
+    case 'rear': return { az: 146, el: 12, d: 6.5 * size, at: [-0.05, 0, mid], fov: 28 };
+    case 'side': return { az: 90, el: 3, d: 9 * size, at: [0, 0, mid], fov: 20 };
     case 'top': return { az: 90, el: 78, d: 9.6 * size, at: [0, 0, mid], fov: 24 };
     case 'wheel': return { az: 66, el: 7, d: 2.1, at: [p.axleX[0], p.halfTrack[0] + 0.05, p.wheelZ[0] + 0.02], fov: 26 };
     case 'frontAxle': return { az: 26, el: 14, d: 2.9, at: [p.axleX[0], 0.35, p.wheelZ[0] + 0.1], fov: 28 };
@@ -127,7 +129,7 @@ function setCar(id: BodyId, paint = 0): void {
     bench?.dispose();
     const onRig = bench !== null;
     bench = null;
-    car = new CarModel(physics[id], garage, { paint: DESIGNS[id].paints[paintIndex] });
+    car = new CarModel(physics[id], garage, { paint: DESIGNS[id].paints[paintIndex], shadowLod: 0 });
     scene.add(car.root);
     if (onRig) bench = new Bench(library, id, physics[id]);
     Object.assign(hand, { heave: 0, roll: 0, pitch: 0, steer: 0, brake: 0, spin: 0 });
@@ -286,6 +288,20 @@ resize();
 
 let last = performance.now();
 let spinAngle = [0, 0, 0, 0];
+const hiddenInFloor: THREE.Object3D[] = [floor.mesh, backdrop, contact.mesh];
+/** Une machine lente perd d'abord le reflet du sol, puis de la finesse. */
+const pace = { slow: 0, count: 0 };
+function adapt(dt: number): void {
+  if (params.has('shot') || !ready) return;
+  pace.count++;
+  pace.slow += dt > 0.026 ? 1 : 0;
+  if (pace.count < 90) return;
+  if (pace.slow > 60) {
+    if (floor.mirror) floor.mirror = false;
+    else if (renderer.getPixelRatio() > 1) renderer.setPixelRatio(Math.max(1, renderer.getPixelRatio() * 0.75));
+  }
+  pace.count = pace.slow = 0;
+}
 function frame(now: number, fixed?: number): void {
   const dt = fixed ?? Math.min((now - last) / 1000, 0.1);
   last = now;
@@ -307,6 +323,8 @@ function frame(now: number, fixed?: number): void {
   orbit.autoRotate = turntable && !flight;
   orbit.autoRotateSpeed = -0.9;
   orbit.update(dt);
+  adapt(dt);
+  floor.render(renderer, scene, camera, hiddenInFloor);
   renderer.render(scene, camera);
 }
 

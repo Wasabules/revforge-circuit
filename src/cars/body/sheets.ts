@@ -83,16 +83,23 @@ const fanRay = (k: Fan, a: number): Ray => ({ o: k.o, d: [k.h[0] * Math.cos(a), 
 
 /** Les angles d'un éventail, à pas égal le long de la peau (elle peut être loin d'un côté et près de l'autre). */
 function fanLengths(f: Field, k: Fan): { angle: number[]; len: number[] } {
-  const M = 36;
+  // La longueur compte aussi les virages de la peau : les rangées se serrent sur les arêtes et les raccords.
+  const M = 80, TURN = 0.05;
   const angle: number[] = [], len: number[] = [0];
-  let px = 0, py = 0, pz = 0, s = -1;
+  let px = 0, py = 0, pz = 0, s = -1, dx = 0, dy = 0, dz = 0;
   for (let i = 0; i <= M; i++) {
     const a = (k.end * i) / M;
     const r = fanRay(k, a);
     s = hit(f, r, s);
     const x = r.o[0] + r.d[0] * s, y = r.o[1] + r.d[1] * s, z = r.o[2] + r.d[2] * s;
     angle.push(a);
-    if (i) len.push(len[i - 1] + Math.hypot(x - px, y - py, z - pz));
+    if (i) {
+      const l = Math.hypot(x - px, y - py, z - pz) || 1e-9;
+      const ux = (x - px) / l, uy = (y - py) / l, uz = (z - pz) / l;
+      const turn = i > 1 ? Math.acos(Math.max(-1, Math.min(1, ux * dx + uy * dy + uz * dz))) : 0;
+      len.push(len[i - 1] + l + TURN * Math.min(turn, 0.6));
+      dx = ux; dy = uy; dz = uz;
+    }
     px = x; py = y; pz = z;
   }
   return { angle, len };
@@ -113,11 +120,12 @@ function fanAngles(t: { angle: number[]; len: number[] }, n: number): number[] {
 /** Le nombre de rangées d'éventail : d'après la colonne la plus longue, sans excès. */
 function fanRows(t: { len: number[] }[], step: number): number {
   const l = t.map((q) => q.len[q.len.length - 1]).sort((a, b) => a - b);
-  return Math.max(4, Math.min(40, Math.round(l[Math.floor(l.length * 0.8)] / step)));
+  return Math.max(step > 0.2 ? 2 : 3, Math.min(40, Math.round(l[Math.floor(l.length * 0.8)] / step)));
 }
 
 export function sideSheet(f: Field, l: SheetLines): Panel {
-  const x0 = l.rearCorner, x1 = l.frontCorner;
+  // Un léger recouvrement avec l'avant et l'arrière (la même surface) : pas de fente entre les nappes.
+  const x0 = l.rearCorner - 0.006, x1 = l.frontCorner + 0.006;
   const nu = Math.max(8, Math.round((x1 - x0) / l.step)) + 1;
   const fan = l.fan ?? 0.15;
   const cols: { x: number; marks: number[]; fan: Fan }[] = [];
@@ -153,7 +161,14 @@ export function sideSheet(f: Field, l: SheetLines): Panel {
 export function endSheet(f: Field, l: SheetLines, sign: 1 | -1): Panel {
   const xc = sign > 0 ? l.frontCorner : l.rearCorner;
   const cross = sign > 0 ? l.frontEdge : l.rearEdge;
-  const rows = sign > 0 ? l.frontRows : l.rearRows;
+  // Les lignes du flanc continuent sur le bouclier : les arêtes y gardent leurs rangées.
+  const own = sign > 0 ? l.frontRows : l.rearRows;
+  const rows: Fn[] = [...own];
+  for (const r of l.rows) {
+    const z = r(xc);
+    if (own.every((q) => Math.abs(q(0.3) - z) > 0.012)) rows.push(() => z);
+  }
+  rows.sort((a, b) => a(0.3) - b(0.3));
   const yc = l.edge(xc);
   // Les colonnes, à pas égal sur le pourtour à mi-hauteur du bouclier.
   const N = 160;

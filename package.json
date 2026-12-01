@@ -12,8 +12,9 @@
     "check": "tsc --noEmit",
     "test": "vitest run",
     "test:e2e": "playwright test",
-    "budget": "vite-node scripts/budget.ts",
-    "paquet": "scripts/paquet.sh"
+    "budget": "vitest run --config vitest.budget.config.ts --disable-console-intercept",
+    "paquet": "scripts/paquet.sh",
+    "captures": "node scripts/captures.mjs"
   },
   "dependencies": {
     "three": "0.187.0"

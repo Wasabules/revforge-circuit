@@ -108,7 +108,9 @@ export function grille(kit: BodyKit, g: Panel, knife: Field, o: GrilleSpec): Pan
   kit.pocket(inside, knife, o.depth, o.wall ?? { color: 0x0a0b0c, rough: 0.6, metal: 0, ao: 0.6 });
   kit.out.trim.addBoth(toGeo(offset(inside, -o.depth)), LOOK.cavity);
   const [w, t] = o.bar;
-  for (const line of o.lines) {
+  for (const [index, line] of o.lines.entries()) {
+    // À distance moyenne, un barreau sur deux.
+    if (kit.lod === 1 && index % 2 === 1) continue;
     // Les morceaux de la ligne qui sont dans l'ouverture.
     let run: Spot[] = [];
     const flush = (): void => {
@@ -313,6 +315,13 @@ export function wiper(kit: BodyKit, pivot: [number, number], tip: [number, numbe
   kit.out.trim.add(ribbon(kit.trace(pts, 0.006), pts.map((s) => s.n), 0.012, 0.009), LOOK.rubber);
   const base = kit.onTop(pivot[0], pivot[1]);
   kit.out.trim.add(transformed(ellipsoid(0.016, 0.016, 0.012, 12, 6), translation(add(base.p, scale(base.n, 0.01)))), LOOK.blackPlastic);
+}
+
+/** Les deux essuie-glaces garés au bas du pare-brise ; `cowl` : le pied de la vitre, x selon |y| ; `half` : où finit le balai du conducteur. */
+export function wipers(kit: BodyKit, cowl: (y: number) => number, half: number): void {
+  const at = (y: number, up: number): [number, number] => [cowl(Math.abs(y)) - up, y];
+  wiper(kit, at(half * 0.98, 0.012), at(half * 0.42, 0.075), [at(half * 0.86, 0.1), at(-half * 0.02, 0.06)]);
+  wiper(kit, at(half * 0.08, 0.012), at(-half * 0.46, 0.075), [at(-half * 0.06, 0.1), at(-half * 0.86, 0.07)]);
 }
 
 /** Une plaque d'immatriculation vierge. */

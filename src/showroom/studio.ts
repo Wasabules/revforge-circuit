@@ -50,25 +50,99 @@ void main(){
   return t;
 }
 
-export const BACKDROP = new THREE.Color(0x1b1d20);
+/** La couleur de l'horizon (sRVB, telle qu'affichée) : le sol s'y fond, le fond en part. */
+const HORIZON = new THREE.Vector3(0.152, 0.162, 0.178);
+export const BACKDROP = new THREE.Color().setRGB(0.152, 0.162, 0.178, THREE.SRGBColorSpace);
 
-/** Le sol : clair sous la voiture, il se fond dans le fond. */
-export function studioFloor(): THREE.Mesh {
-  const m = new THREE.MeshStandardMaterial({ color: 0x2b2e32, roughness: 0.55, metalness: 0, envMapIntensity: 0.6 });
-  m.onBeforeCompile = (s) => {
-    s.uniforms.uBack = { value: BACKDROP.clone().convertLinearToSRGB() };
-    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec2 vFloor;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvFloor = position.xy;');
-    s.fragmentShader = s.fragmentShader
-      .replace('#include <common>', '#include <common>\nvarying vec2 vFloor;\nuniform vec3 uBack;')
-      // Après la conversion de couleur : le fond de la scène, lui, n'est pas passé par la courbe de tons.
-      .replace('#include <dithering_fragment>', `#include <dithering_fragment>
-float far = smoothstep(1.8, 8.5, length(vFloor * vec2(0.8, 1.0)));
-gl_FragColor.rgb = mix(gl_FragColor.rgb, uBack, far);`);
-  };
-  const floor = new THREE.Mesh(new THREE.CircleGeometry(16, 96), m);
-  floor.rotation.x = -Math.PI / 2;
-  floor.receiveShadow = true;
-  return floor;
+/** Le fond : clair à l'horizon, il s'assombrit vers le haut. */
+export function studioBackdrop(): THREE.Mesh {
+  const m = new THREE.Mesh(
+    new THREE.SphereGeometry(34, 32, 24),
+    new THREE.ShaderMaterial({
+      side: THREE.BackSide,
+      depthWrite: false,
+      uniforms: { h: { value: HORIZON } },
+      vertexShader: 'varying vec3 d; void main(){ d = position; gl_Position = projectionMatrix*modelViewMatrix*vec4(position,1.); }',
+      // Un grain d'un pas de quantification : pas de bandes dans le dégradé.
+      fragmentShader: 'varying vec3 d; uniform vec3 h; void main(){ float y = normalize(d).y; vec3 c = mix(h, vec3(.038,.041,.047), smoothstep(-.02,.42,y)); float n = fract(sin(dot(gl_FragCoord.xy, vec2(12.9898,78.233)))*43758.5453); gl_FragColor = vec4(c + (n-.5)/255., 1.); }',
+    }),
+  );
+  m.renderOrder = -10;
+  return m;
+}
+
+/** Le sol : mat, clair sous la voiture, il se fond dans l'horizon ; la voiture s'y reflète un peu, en flou. */
+export class StudioFloor {
+  readonly mesh: THREE.Mesh;
+  mirror = true;
+  private readonly target = new THREE.WebGLRenderTarget(1024, 1024, { type: THREE.HalfFloatType, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter });
+  private readonly camera = new THREE.PerspectiveCamera();
+  private readonly matrix = new THREE.Matrix4();
+  private readonly uniforms: Record<string, THREE.IUniform>;
+
+  constructor() {
+    this.uniforms = { uHorizon: { value: HORIZON }, uMirror: { value: this.target.texture }, uMirrorMatrix: { value: this.matrix }, uMirrorPower: { value: 1 } };
+    const m = new THREE.MeshStandardMaterial({ color: 0x2a2d31, roughness: 0.5, metalness: 0, envMapIntensity: 0.55 });
+    m.onBeforeCompile = (s) => {
+      Object.assign(s.uniforms, this.uniforms);
+      s.vertexShader = s.vertexShader
+        .replace('#include <common>', '#include <common>\nvarying vec2 vFloor;\nvarying vec4 vMirror;\nuniform mat4 uMirrorMatrix;')
+        .replace('#include <begin_vertex>', '#include <begin_vertex>\nvFloor = position.xy;\nvMirror = uMirrorMatrix * modelMatrix * vec4(position, 1.0);');
+      s.fragmentShader = s.fragmentShader
+        .replace('#include <common>', '#include <common>\nvarying vec2 vFloor;\nvarying vec4 vMirror;\nuniform vec3 uHorizon;\nuniform sampler2D uMirror;\nuniform float uMirrorPower;')
+        .replace('#include <opaque_fragment>', `
+if (uMirrorPower > 0.0) {
+  vec2 at = vMirror.xy / vMirror.w;
+  vec4 sum = vec4(0.0);
+  for (int i = -1; i <= 1; i++) for (int j = -1; j <= 1; j++) sum += textureLod(uMirror, at + vec2(float(i), float(j)) * 0.0035, 2.0);
+  sum /= 9.0;
+  float facing = clamp(dot(normalize(vViewPosition), normal), 0.0, 1.0);
+  float k = uMirrorPower * (0.05 + 0.5 * pow(1.0 - facing, 3.0));
+  outgoingLight = mix(outgoingLight, sum.rgb, k * clamp(sum.a, 0.0, 1.0));
+}
+#include <opaque_fragment>`)
+        // Après la conversion de couleur : le fond, lui, n'est pas passé par la courbe de tons.
+        .replace('#include <dithering_fragment>', `#include <dithering_fragment>
+float far = smoothstep(1.6, 9.0, length(vFloor * vec2(0.8, 1.0)));
+gl_FragColor.rgb = mix(gl_FragColor.rgb, uHorizon, far);`);
+    };
+    this.mesh = new THREE.Mesh(new THREE.CircleGeometry(30, 96), m);
+    this.mesh.rotation.x = -Math.PI / 2;
+    this.mesh.receiveShadow = true;
+  }
+
+  /** Le reflet : la scène vue de l'autre côté du sol. `hidden` : ce qui ne s'y voit pas. */
+  render(renderer: THREE.WebGLRenderer, scene: THREE.Scene, camera: THREE.PerspectiveCamera, hidden: THREE.Object3D[]): void {
+    this.uniforms.uMirrorPower.value = this.mirror && camera.position.y > 0.02 ? 1 : 0;
+    if (!this.uniforms.uMirrorPower.value) return;
+    const c = this.camera;
+    camera.updateMatrixWorld();
+    const p = new THREE.Vector3().setFromMatrixPosition(camera.matrixWorld);
+    const forward = new THREE.Vector3(0, 0, -1).transformDirection(camera.matrixWorld), up = new THREE.Vector3(0, 1, 0).transformDirection(camera.matrixWorld);
+    c.position.set(p.x, -p.y, p.z);
+    c.up.set(up.x, -up.y, up.z);
+    c.lookAt(p.x + forward.x, -(p.y + forward.y), p.z + forward.z);
+    c.projectionMatrix.copy(camera.projectionMatrix);
+    c.projectionMatrixInverse.copy(camera.projectionMatrixInverse);
+    c.updateMatrixWorld();
+    this.matrix.set(0.5, 0, 0, 0.5, 0, 0.5, 0, 0.5, 0, 0, 0.5, 0.5, 0, 0, 0, 1).multiply(c.projectionMatrix).multiply(c.matrixWorldInverse);
+    const was = hidden.map((o) => o.visible);
+    for (const o of hidden) o.visible = false;
+    const background = scene.background;
+    scene.background = null;
+    const auto = renderer.shadowMap.autoUpdate;
+    renderer.shadowMap.autoUpdate = false;
+    const alpha = renderer.getClearAlpha();
+    renderer.setClearAlpha(0);
+    renderer.setRenderTarget(this.target);
+    renderer.clear();
+    renderer.render(scene, c);
+    renderer.setRenderTarget(null);
+    renderer.setClearAlpha(alpha);
+    renderer.shadowMap.autoUpdate = auto;
+    scene.background = background;
+    hidden.forEach((o, i) => { o.visible = was[i]; });
+  }
 }
 
 /** La lumière principale et un contre-jour ; l'ombre couvre une voiture. */

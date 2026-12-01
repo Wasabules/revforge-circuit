@@ -40,8 +40,8 @@ const polar = (r: number, a: number, y: number): V3 => [r * Math.sin(a), y, r * 
 
 /** Le pneu : flancs lisses, rainures circulaires et pavés d'épaule. */
 export function tyreGeo(w: WheelSpec, lod: Lod): Geo {
-  const base = tyreProfile(w.radius, w.width, w.rim, lod <= 1 ? 9 : 5);
-  if (lod >= 2) return revolve(base.map(([r, a]) => [r, a]), lod === 2 ? 28 : 16, { crease: 0.9 });
+  const base = tyreProfile(w.radius, w.width, w.rim, lod === 0 ? 9 : 5);
+  if (lod >= 1) return revolve(base.map(([r, a]) => [r, a]), lod === 1 ? 44 : lod === 2 ? 24 : 12, { crease: 0.9 });
   // Les rainures : des pas dans le profil de la bande.
   const prof: { r: number; a: number; block: number }[] = [];
   const grooves = w.tread === 'van' ? [-0.28, 0, 0.28] : w.tread === 'sport' ? [-0.42, -0.14, 0.14, 0.42] : [-0.36, 0, 0.36];
@@ -132,7 +132,7 @@ function holed(y: (r: number) => number, r0: number, r1: number, hole: (r: numbe
 export function buildWheel(soup: Soup, w: WheelSpec, lod: Lod, spin: SoupOptions): void {
   soup.add(tyreGeo(w, lod), LOOK.rubber, spin);
   const hw = w.width * 0.46, rim = w.rim;
-  const seg = lod === 0 ? 72 : lod === 1 ? 36 : 20;
+  const seg = lod === 0 ? 72 : lod === 1 ? 32 : 16;
   if (lod === 3) {
     soup.add(revolve([[0.001, hw * 0.55], [rim * 0.9, hw * 0.65], [rim + 0.004, hw * 0.9]], 14, { crease: 1, flip: false }), w.face, spin);
     soup.add(flip(revolve([[0.001, -hw * 0.3], [rim, -hw * 0.6]], 12, { crease: 1 })), LOOK.darkSteel, spin);
@@ -228,7 +228,7 @@ export function buildWheel(soup: Soup, w: WheelSpec, lod: Lod, spin: SoupOptions
     return;
   }
   const h = d.thickness / 2, ri = d.radius * 0.6;
-  const bs = lod === 0 ? 64 : lod === 1 ? 32 : 18;
+  const bs = lod === 0 ? 64 : lod === 1 ? 28 : 14;
   soup.add(revolve([[ri, discY - h], [d.radius, discY - h]], bs, { crease: 1 }), { ...LOOK.iron, glow: 8 }, spin);
   soup.add(revolve([[d.radius, discY + h], [ri, discY + h]], bs, { crease: 1 }), { ...LOOK.iron, glow: 8 }, spin);
   if (d.vented && lod === 0) {

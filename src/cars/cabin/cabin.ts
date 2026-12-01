@@ -1,7 +1,7 @@
 // L'habitacle : sièges, planche de bord, volant, panneaux de portes, pavillon, plancher, conducteur. Placé par la tête du conducteur
 // (mount.seat) et par la peau de la voiture.
 import { constant, mix, type Fn } from '../kit/curve.ts';
-import { type Field } from '../kit/field.ts';
+import { smin, type Field } from '../kit/field.ts';
 import { appendGeo, cylinder, ellipsoid, emptyGeo, loft, prism, revolve, roundBox, transformed, tube, type Geo } from '../kit/geo.ts';
 import { GLOW, LOOK, Soup, type Look } from '../kit/soup.ts';
 import { add, chain, lerp3, point, rotX, rotY, rotZ, scale, translation, type M4, type V3 } from '../kit/vec.ts';
@@ -117,7 +117,7 @@ export function buildCabin(kit: BodyKit, c: CabinSpec, rigSoup: Soup, wheelBone:
   const soup = kit.out.cabin;
   const fine = lod === 0;
   const seat = p.seat;
-  const coarse = { ...kit.lines, step: lod === 0 ? 0.07 : lod === 1 ? 0.11 : 0.18 };
+  const coarse = { ...kit.lines, step: lod === 0 ? 0.07 : lod === 1 ? 0.14 : 0.24 };
   // ── La coque intérieure : panneaux de portes et montants ──
   if (lod <= 2) {
     const side = sideSheet(kit.F, coarse);
@@ -130,11 +130,11 @@ export function buildCabin(kit: BodyKit, c: CabinSpec, rigSoup: Soup, wheelBone:
     // Les épaules (la tôle presque à plat, hors de l'habitacle) n'ont pas de garniture.
     const upright = (g: typeof low): typeof low => {
       const t: number[] = [];
-      for (let k = 0; k < g.t.length; k += 3) if ((g.n[3 * g.t[k] + 2] + g.n[3 * g.t[k + 1] + 2] + g.n[3 * g.t[k + 2] + 2]) / 3 < 0.5) t.push(g.t[k], g.t[k + 1], g.t[k + 2]);
+      for (let k = 0; k < g.t.length; k += 3) if ((g.n[3 * g.t[k] + 2] + g.n[3 * g.t[k + 1] + 2] + g.n[3 * g.t[k + 2] + 2]) / 3 < 0.36) t.push(g.t[k], g.t[k + 1], g.t[k + 2]);
       return { ...g, t };
     };
-    soup.addBoth(toGeo(offset(upright(low), -0.06, true)), c.main);
-    soup.addBoth(toGeo(offset(upright(high), -0.032, true)), c.headliner);
+    soup.addBoth(toGeo(offset(upright(low), -0.07, true)), c.main);
+    soup.addBoth(toGeo(offset(upright(high), -0.036, true)), c.headliner);
     if (c.roof && lod <= 1) {
       const roof = topSheet(kit.F, (x) => kit.lines.edge(x) + 0.01, c.roof[0], c.roof[1], 0.12);
       soup.addBoth(toGeo(offset(roof, -0.03, true)), c.headliner);
@@ -151,7 +151,9 @@ export function buildCabin(kit: BodyKit, c: CabinSpec, rigSoup: Soup, wheelBone:
     const n = 8;
     const rings: V3[][] = [];
     for (let k = 0; k <= n; k++) {
-      const x = mix(x0, x1, k / n), z = mix(z0, z1, k / n), h = Math.min(half(x), p.width / 2 - 0.12);
+      const x = mix(x0, x1, k / n), z = mix(z0, z1, k / n);
+      // La moins large des sections, en bas comme à sa hauteur.
+      const h = Math.max(0.2, Math.min(half(x), kit.onSide(x, z).p[1] - 0.1, p.width / 2 - 0.12));
       rings.push([[x, h, z], [x, -h, z]]);
     }
     soup.add(upward(loft(rings, { closed: false, crease: 1 })), look);
@@ -302,18 +304,17 @@ function driver(kit: BodyKit, c: CabinSpec, soup: Soup, rigSoup: Soup, wheelBone
   const suit: Look = { color: c.driver.suit, rough: 0.85, metal: 0, ao: 0.9 };
   const dark: Look = { color: 0x17181b, rough: 0.8, metal: 0, ao: 0.9 };
   const head: V3 = [seat[0], seat[1], seat[2] - 0.01];
-  const seg = fine ? 22 : 10;
   // Le casque : coque, visière, spoiler de menton.
-  const ball: Field = (x, y, z) => (Math.hypot(x / 0.138, y / 0.12, z / 0.134) - 1) * 0.13;
+  // Une coque et sa mentonnière, d'une seule pièce.
+  const ball: Field = (x, y, z) => smin((Math.hypot(x / 0.136, y / 0.12, z / 0.132) - 1) * 0.13, (Math.hypot((x - 0.052) / 0.098, y / 0.094, (z + 0.082) / 0.07) - 1) * 0.085, 0.05);
   const nu = fine ? 37 : 13, nv = fine ? 21 : 9;
   const skin = drape(ball, nu, nv, (i, j) => {
     const a = -Math.PI + (2 * Math.PI * i) / (nu - 1), b = -1.5 + (3 * j) / (nv - 1);
     return { o: [0, 0, 0], d: [Math.cos(a) * Math.cos(b), Math.sin(a) * Math.cos(b), Math.sin(b)], s1: 0.3 };
   });
-  const [visor, shell] = splitPanel(skin, ball, (x, y, z) => Math.max(Math.abs(z - 0.004) - 0.046 + 0.6 * y * y, 0.012 - x), 0.0008);
+  const [visor, shell] = splitPanel(skin, ball, (x, y, z) => Math.max(Math.abs(z - 0.012) - 0.043 + 0.8 * y * y, 0.02 - x), 0.0008);
   soup.add(toGeo(shell), { color: c.driver.helmet, rough: 0.18, metal: 0 }, { m: translation(head) });
   soup.add(toGeo(visor), { color: 0x030405, rough: 0.06, metal: 0.3 }, { m: translation(head) });
-  soup.add(ellipsoid(0.095, 0.098, 0.07, seg, 8), { color: c.driver.helmet, rough: 0.18, metal: 0 }, { m: translation(add(head, [0.05, 0, -0.09])) });
   const hip: V3 = [seat[0] + 0.21, seat[1], Math.max(seat[2] - 0.6, c.floorZ + 0.19) + 0.02];
   const neck: V3 = add(head, [-0.03, 0, -0.14]);
   // Le buste.

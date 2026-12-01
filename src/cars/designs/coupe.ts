@@ -5,7 +5,7 @@ import { GLOW, LOOK } from '../kit/soup.ts';
 import type { V3 } from '../kit/vec.ts';
 import type { CarPhysics } from '../physics.ts';
 import { BodyKit, type Lod } from '../body/kit.ts';
-import { blade, columnsOf, contour, doorMirror, fixWinding, grille, handle, lamp, LENS, lightGuide, lightPanel, plate, projector, rowsOf, sharkFin, wiper } from '../body/details.ts';
+import { blade, columnsOf, contour, doorMirror, fixWinding, grille, handle, lamp, LENS, lightGuide, lightPanel, plate, projector, rowsOf, sharkFin, wipers } from '../body/details.ts';
 import { wheelCenterOf } from '../cabin/cabin.ts';
 import { BLACK, box2, dense, doorCut, fin, screen, sideWindows } from './common.ts';
 import { discRadius, type BuiltDesign, type Design } from './design.ts';
@@ -83,11 +83,11 @@ function build(p: CarPhysics, lod: Lod): BuiltDesign {
         // L'ouïe derrière la roue avant, et le creux sous les phares.
         if (x > fa + 0.5) {
           const w = y + 0.55 * (xf - x);
-          return f + 0.014 * Math.exp(-(((w - 0.72) / 0.09) ** 2)) * ramp(0.16, 0.28, z) * ramp(0.52, 0.42, z);
+          return f + 0.014 * ramp(fa + 0.5, fa + 0.72, x) * Math.exp(-(((w - 0.72) / 0.09) ** 2)) * ramp(0.16, 0.28, z) * ramp(0.52, 0.42, z);
         }
         if (x < 1.0 && x > 0.4 && y > 0.6) {
           const u = (x - 0.78) / 0.17, v = (z - 0.5 - 0.15 * (x - 0.78)) / 0.14;
-          return f + 0.02 * Math.exp(-(u * u + v * v) * 1.6) * ramp(0.5, 0.62, x);
+          return f + 0.02 * Math.exp(-(u * u + v * v) * 1.6) * ramp(0.42, 0.62, x) * ramp(1.0, 0.94, x) * ramp(0.6, 0.68, y);
         }
         return f;
       },
@@ -115,7 +115,7 @@ function build(p: CarPhysics, lod: Lod): BuiltDesign {
   const [skirt, above] = kit.split(side, (_x, _y, z) => z - 0.205, 0.001);
   kit.trim(skirt, BLACK, 0.008, 0.004);
   side = above;
-  const door = doorCut(kit, (z) => 0.6 + 0.12 * (z - 0.6), (z) => -0.67 + 0.12 * (z - 0.6), 0.235, { r: 0.06 });
+  const door = doorCut(kit, (z) => 0.55 + 0.12 * (z - 0.6), (z) => -0.67 + 0.12 * (z - 0.6), 0.235, { r: 0.06 });
   const [d1, r1] = kit.split(side, door, 0.002);
   const bumpR: Field = (x, _y, z) => smax(x - (ra - 0.22), z - 0.6, 0.02);
   const [b1, r2] = kit.split(r1, bumpR, 0.0015);
@@ -191,8 +191,7 @@ function build(p: CarPhysics, lod: Lod): BuiltDesign {
   kit.paint(kit.top((y) => header(y) - 0.003, (y) => roofEnd(y) + 0.003, 0.0035));
   screen(kit, roofEnd, (y) => glassEnd(y) + 0.003, 0.035, 0.008);
   kit.paint(kit.top((y) => glassEnd(y) - 0.002, kit.lines.rearEdge, 0.002));
-  wiper(kit, [cowl(0.6) + 0.01, 0.56], [cowl(0) - 0.3, 0.34], [[cowl(0) - 0.04, 0.1], [cowl(0.5) - 0.36, 0.54]]);
-  wiper(kit, [cowl(0.1) + 0.02, -0.04], [cowl(0) - 0.28, -0.26], [[cowl(0.3) - 0.02, -0.5], [cowl(0.2) - 0.3, -0.04]]);
+  wipers(kit, cowl, 0.6);
   sharkFin(kit, -0.72, 'paint');
   doorMirror(kit, { x: 0.5, z: 0.9, out: 0.13, up: 0.045, back: 0.02, cap: 'paint', size: [0.07, 0.1, 0.06] });
   // Le bec de poupe.

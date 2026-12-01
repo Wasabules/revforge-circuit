@@ -4,7 +4,7 @@ import { GLOW, LOOK, type Look } from '../kit/soup.ts';
 import type { V3 } from '../kit/vec.ts';
 import type { CarPhysics } from '../physics.ts';
 import { BodyKit, type Lod } from '../body/kit.ts';
-import { blade, contour, disc, doorMirror, frame, grille, handle, lamp, LENS, lightPanel, plate, projector, rowsOf, sharkFin, wiper } from '../body/details.ts';
+import { blade, contour, disc, doorMirror, frame, grille, handle, lamp, LENS, lightPanel, plate, projector, rowsOf, sharkFin, wipers } from '../body/details.ts';
 import { revolve } from '../kit/geo.ts';
 import { chain, rotX } from '../kit/vec.ts';
 import { wheelCenterOf } from '../cabin/cabin.ts';
@@ -98,8 +98,8 @@ function build(p: CarPhysics, lod: Lod): BuiltDesign {
   const door = doorCut(kit, (z) => 0.76 + 0.1 * (z - 0.6), (z) => -0.565 - 0.04 * (z - 0.6), 0.325, { r: 0.07, arch: 0, gap: 0.07 });
   const [d1, r1] = kit.split(side, door, 0.002);
   const flap: Field = (x, _y, z) => Math.hypot(x - (ra + 0.02), z - 0.84) - 0.066;
-  const [cap, r2] = kit.split(r1, flap, 0.0012);
-  const roofCut: Field = (x, _y, z) => kit.edgeZ(x) - 0.034 - z;
+  const [cap, r2] = kit.split(r1, flap, 0.002);
+  const roofCut: Field = (x, _y, z) => kit.edgeZ(x) - 0.051 - z;
   // Le bord du toit prend la teinte du toit, les montants sont noirs : il flotte.
   const [rail, r3] = kit.split(r2, (x, y, z) => smax(roofCut(x, y, z), x - 0.35, 0.02), 0);
   const [pillar, r4] = kit.split(r3, (x, _y, z) => smax(smax(belt(x) + 0.02 - z, x + 1.2, 0.04), -(x + 3), 0), 0);
@@ -140,7 +140,7 @@ function build(p: CarPhysics, lod: Lod): BuiltDesign {
   kit.out.trim.addBoth(blade(chin, [[-0.05, -0.008], [0.012, -0.008], [0.016, 0], [0.012, 0.01], [-0.05, 0.012]]), CLADDING);
 
   // ── L'arrière ──
-  const roofZ = kit.edgeZ(kit.lines.rearCorner) - 0.034, beltZ = belt(kit.lines.rearCorner) + 0.02;
+  const roofZ = kit.edgeZ(kit.lines.rearCorner) - 0.051, beltZ = belt(kit.lines.rearCorner) + 0.02;
   const T = (y: number, z: number) => kit.onEnd(y, z, -1);
   let tail = kit.tail();
   const glassPoly = polygon([[0, 1.075], [0.55, 1.09], [0.47, 1.385], [0, 1.4], [-0.47, 1.385], [-0.55, 1.09]], 0.07);
@@ -182,8 +182,7 @@ function build(p: CarPhysics, lod: Lod): BuiltDesign {
   kit.trim(kit.top((y) => cowl(y) + 0.04, (y) => cowl(y) - 0.008, 0.002), LOOK.blackPlastic, -0.005);
   screen(kit, (y) => cowl(y) - 0.008, header, 0.03);
   kit.paint(kit.top((y) => header(y) - 0.003, kit.lines.rearEdge, 0.0035), { accent: true });
-  wiper(kit, [cowl(0.5) + 0.01, 0.5], [cowl(0) - 0.28, 0.3], [[cowl(0) - 0.03, 0.06], [cowl(0.5) - 0.36, 0.5]]);
-  wiper(kit, [cowl(0.1) + 0.01, -0.06], [cowl(0) - 0.26, -0.24], [[cowl(0.3) - 0.02, -0.48], [cowl(0.2) - 0.3, -0.02]]);
+  wipers(kit, cowl, 0.58);
   sharkFin(kit, -1.1);
   doorMirror(kit, { x: 0.72, z: 1.0, out: 0.12, up: 0.05, back: 0.03, cap: 'accent', size: [0.07, 0.092, 0.075], square: 0.9 });
   kit.wheelhouses(CLADDING);

@@ -142,6 +142,8 @@ class RigSkeleton extends THREE.Skeleton {
 export interface CarOptions {
   paint?: PaintSpec;
   castShadow?: boolean;
+  /** Le niveau de détail qui porte l'ombre quand la voiture est vue de plus près (2 par défaut) : l'ombre n'a pas besoin des vis. */
+  shadowLod?: Lod;
   /** Le niveau de détail au départ. */
   lod?: Lod;
 }
@@ -160,6 +162,7 @@ interface Level {
   groups: Record<'shell' | 'cabin' | 'floor', THREE.Group>;
   meshes: Partial<Record<MeshName, THREE.Mesh>>;
   skeleton: RigSkeleton;
+  shadow?: { rig: Chassis['rig']; skeleton: RigSkeleton };
 }
 
 export class CarModel {
@@ -176,6 +179,7 @@ export class CarModel {
   private current: Lod;
   private readonly glow = { value: new Float32Array(GLOWS) };
   private readonly blur = { value: new THREE.Vector4() };
+  private readonly shadowOnly = new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false });
   private readonly materials: { paint: THREE.MeshPhysicalMaterial; accent: THREE.MeshPhysicalMaterial; trim: THREE.MeshStandardMaterial; inner: THREE.MeshStandardMaterial; rig: THREE.MeshStandardMaterial; glass: THREE.MeshPhysicalMaterial; lens: THREE.MeshPhysicalMaterial; blur: THREE.Material };
   private explodeAmount = 0;
   private ghostAmount = 0;
@@ -253,6 +257,8 @@ export class CarModel {
     const groups = { shell: new THREE.Group(), cabin: new THREE.Group(), floor: new THREE.Group() };
     const meshes: Level['meshes'] = {};
     const skeleton = new RigSkeleton(set.chassis.rig.bones.length);
+    const caster = this.options.shadowLod ?? 2;
+    const proxy = (this.options.castShadow ?? true) && caster > lod;
     for (const [name, g] of Object.entries(set.geometry) as [MeshName, THREE.BufferGeometry][]) {
       const m = this.materials;
       const material = { paint: m.paint, accent: m.accent, trim: m.trim, glass: m.glass, lens: m.lens, cabin: m.inner, platform: m.rig, rig: m.rig, blur: m.blur }[name];
@@ -266,15 +272,37 @@ export class CarModel {
       } else mesh = new THREE.Mesh(g, material);
       mesh.name = `${this.physics.body}_${name}_lod${lod}`;
       const solid = name !== 'glass' && name !== 'lens' && name !== 'blur';
-      mesh.castShadow = (this.options.castShadow ?? true) && solid && name !== 'cabin';
+      mesh.castShadow = !proxy && (this.options.castShadow ?? true) && solid && name !== 'cabin';
       mesh.receiveShadow = solid && lod <= 1;
       if (name === 'glass') mesh.renderOrder = 2;
       if (name === 'lens') mesh.renderOrder = 1;
       groups[GROUP[name]].add(mesh);
       meshes[name] = mesh;
     }
+    let shadow: Level['shadow'];
+    if (proxy) {
+      // L'ombre vient d'un niveau plus simple, invisible à l'image.
+      const low = this.garage.lodSet(this.physics, caster);
+      const bones = new RigSkeleton(low.chassis.rig.bones.length);
+      for (const name of ['paint', 'accent', 'trim', 'rig'] as const) {
+        const g = low.geometry[name];
+        if (!g) continue;
+        let m: THREE.Mesh;
+        if (name === 'rig') {
+          const s = new THREE.SkinnedMesh(g, this.shadowOnly);
+          s.bindMode = THREE.DetachedBindMode;
+          s.bind(bones, new THREE.Matrix4());
+          s.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 0, 0.5), this.physics.length * 0.75);
+          m = s;
+        } else m = new THREE.Mesh(g, this.shadowOnly);
+        m.name = `${this.physics.body}_${name}_shadow`;
+        m.castShadow = true;
+        groups[GROUP[name]].add(m);
+      }
+      shadow = { rig: low.chassis.rig, skeleton: bones };
+    }
     for (const g of Object.values(groups)) this.frame.add(g);
-    return { set, groups, meshes, skeleton };
+    return { set, groups, meshes, skeleton, shadow };
   }
 
   setPaint(p: PaintSpec): void {
@@ -294,6 +322,10 @@ export class CarModel {
     const { rig } = level.set.chassis;
     rig.update(state);
     rig.write(level.skeleton.boneMatrices as Float32Array, this.explodeAmount);
+    if (level.shadow) {
+      level.shadow.rig.update(state);
+      level.shadow.rig.write(level.shadow.skeleton.boneMatrices as Float32Array, this.explodeAmount);
+    }
     const g = this.glow.value;
     g[GLOW.head] = state.lights ? 5 : 0.02;
     g[GLOW.drl] = state.lights ? 3.2 : 0.03;
@@ -323,9 +355,13 @@ export class CarModel {
       m.depthWrite = a <= 0.01;
       if (was !== m.transparent) m.needsUpdate = true;
     }
-    glass.opacity = 0.42 * (1 - 0.85 * a);
+    glass.opacity = 0.5 * (1 - 0.85 * a);
     lens.opacity = 1 - 0.8 * a;
-    for (const l of this.levels.values()) for (const n of ['paint', 'accent', 'trim', 'cabin'] as const) if (l.meshes[n]) l.meshes[n]!.castShadow = a < 0.5 && n !== 'cabin' && (this.options.castShadow ?? true);
+    for (const l of this.levels.values()) for (const g of [l.groups.shell]) g.traverse((o) => {
+      if (!(o instanceof THREE.Mesh) || o.name.includes('_glass_') || o.name.includes('_lens_')) return;
+      if (o.userData.casts === undefined) o.userData.casts = o.castShadow;
+      o.castShadow = a < 0.5 && (o.userData.casts as boolean);
+    });
   }
   get ghost(): number {
     return this.ghostAmount;
@@ -351,7 +387,11 @@ export class CarModel {
   dispose(): void {
     this.root.removeFromParent();
     for (const m of Object.values(this.materials)) m.dispose();
-    for (const l of this.levels.values()) l.skeleton.dispose();
+    this.shadowOnly.dispose();
+    for (const l of this.levels.values()) {
+      l.skeleton.dispose();
+      l.shadow?.skeleton.dispose();
+    }
   }
 }
 

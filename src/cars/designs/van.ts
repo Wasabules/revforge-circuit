@@ -5,7 +5,7 @@ import { GLOW, LOOK, type Look } from '../kit/soup.ts';
 import { translation } from '../kit/vec.ts';
 import type { CarPhysics } from '../physics.ts';
 import { BodyKit, type Lod } from '../body/kit.ts';
-import { blade, contour, disc, doorMirror, grille, handle, lamp, LENS, lightPanel, plate, projector, rowsOf, wiper } from '../body/details.ts';
+import { blade, contour, disc, doorMirror, grille, handle, lamp, LENS, lightPanel, plate, projector, rowsOf, wipers } from '../body/details.ts';
 import { wheelCenterOf } from '../cabin/cabin.ts';
 import { box2, CLADDING, doorCut, pane, screen, sideWindows } from './common.ts';
 import { discRadius, type BuiltDesign, type Design } from './design.ts';
@@ -194,8 +194,7 @@ function build(p: CarPhysics, lod: Lod): BuiltDesign {
     const pts = Array.from({ length: 16 }, (_, k) => kit.onTop(0.3 - (2.45 * k) / 15, y));
     kit.bead(pts, 0.009, { color: 0xffffff, rough: 0.4, metal: 0 }, -0.002);
   }
-  wiper(kit, [cowl(0.6) - 0.02, 0.6], [cowl(0) - 0.3, 0.32], [[cowl(0.2) - 0.06, 0.02], [cowl(0.6) - 0.36, 0.56]]);
-  wiper(kit, [cowl(0.1) - 0.0, -0.06], [cowl(0) - 0.3, -0.3], [[cowl(0.5) - 0.02, -0.6], [cowl(0.2) - 0.34, -0.06]]);
+  wipers(kit, cowl, 0.72);
   doorMirror(kit, { x: 1.28, z: 1.17, out: 0.16, up: 0.1, back: 0.02, cap: 'black', size: [0.075, 0.1, 0.15], square: 0.55, stalk: 0.024 });
   kit.wheelhouses(CLADDING);
   void back;

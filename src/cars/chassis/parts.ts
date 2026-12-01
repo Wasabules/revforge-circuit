@@ -3,7 +3,7 @@ import { appendGeo, bar, cylinder, ellipsoid, emptyGeo, loft, prism, rectSection
 import type { Lod } from '../body/kit.ts';
 import { add, aim, basis, cross, norm, point, scale, sub, translation, type V3 } from '../kit/vec.ts';
 
-export const sides = (lod: Lod, n: number): number => Math.max(5, Math.round(n * (lod === 0 ? 1 : lod === 1 ? 0.6 : 0.4)));
+export const sides = (lod: Lod, n: number): number => Math.max(4, Math.round(n * (lod === 0 ? 1 : lod === 1 ? 0.45 : 0.35)));
 
 /** Une biellette : corps, deux œils. */
 export function linkGeo(a: V3, b: V3, r: number, lod: Lod, o: { eye?: number; flat?: boolean } = {}): Geo {
@@ -61,7 +61,7 @@ export function wishbone(p1: V3, p2: V3, b: V3, r: number, lod: Lod): Geo {
 export function coilGeo(a: V3, b: V3, radius: number, wire: number, turns: number, lod: Lod, taper = 1): Geo {
   const m = aim(a, b, [1, 0, 0]);
   const L = Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]);
-  const n = Math.round(turns * (lod === 0 ? 20 : lod === 1 ? 10 : 6));
+  const n = Math.round(turns * (lod === 0 ? 20 : lod === 1 ? 9 : 6));
   const path: V3[] = [];
   for (let k = 0; k <= n; k++) {
     const t = k / n;

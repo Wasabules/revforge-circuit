@@ -94,7 +94,7 @@ function build(p: CarPhysics, lod: Lod): BuiltDesign {
         // Le creux du bouclier avant.
         if (x > fa + 0.45) {
           const w = y + 0.55 * (xf - x);
-          f += 0.03 * Math.exp(-(((w - 0.62) / 0.17) ** 2)) * ramp(0.1, 0.2, z) * ramp(0.4, 0.28, z);
+          f += 0.03 * ramp(fa + 0.45, fa + 0.7, x) * Math.exp(-(((w - 0.62) / 0.17) ** 2)) * ramp(0.1, 0.2, z) * ramp(0.4, 0.28, z);
         }
         return f;
       },
@@ -115,8 +115,13 @@ function build(p: CarPhysics, lod: Lod): BuiltDesign {
   );
   const carbon: Look = { color: 0x101114, rough: 0.34, metal: 0.15 };
 
+  // Les optiques, sur le dessus du nez, vues de dessus : (x, y). Elles passent de l'avant au flanc.
+  const headPoly = polygon([[xf - 0.43, 0.5], [xf - 0.3, 0.55], [xf - 0.28, 0.63], [xf - 0.5, 0.78], [xf - 0.76, 0.8], [xf - 0.62, 0.68]], 0.02);
+  const head: Field = (x, y, z) => smax(headPoly(x, y), 0.36 - z, 0.01);
+  const optics = { depth: 0.05, rim: 0.004, bezel: { color: 0x0a0b0d, rough: 0.2, metal: 0.4 } };
+
   // ── Le flanc ──
-  let side = kit.side();
+  let side = lamp(kit, kit.side(), head, optics);
   const dloPoly = polygon([[1.1, -0.2], [-0.52, -0.02], [-0.56, 0.03], [-0.36, 0.3], [0.2, 0.6], [1.1, 0.6]], 0.03);
   const dlo: Field = (x, _y, z) => smax(smax(belt(x) + 0.02 - z, z - (kit.edgeZ(x) - 0.034), 0.04), dloPoly(x, z - 0.83), 0.05);
   side = sideWindows(kit, side, dlo, { frame: 0.014, posts: [(x, z) => Math.abs(x + 0.28 - 0.3 * (z - 0.9)) - 0.018] });
@@ -133,14 +138,11 @@ function build(p: CarPhysics, lod: Lod): BuiltDesign {
   for (const g of [d1, b1, r2]) kit.paint(g);
   handle(kit, -0.2, line(-0.2) + 0.06, { flush: true, length: 0.15, height: 0.022 });
 
-  // ── L'avant ──
   const E = (y: number, z: number) => kit.onEnd(y, z, 1);
   const wrap = (x: number, y: number): number => y + 0.45 * (xf - x);
   let nose = kit.nose();
-  // Les optiques : posées sur le dessus du nez, vues de dessus : (x, y).
-  const headPoly = polygon([[xf - 0.43, 0.5], [xf - 0.3, 0.55], [xf - 0.28, 0.63], [xf - 0.5, 0.78], [xf - 0.78, 0.8], [xf - 0.62, 0.68]], 0.02);
-  const head: Field = (x, y, z) => smax(headPoly(x, y), 0.36 - z, 0.01);
-  nose = lamp(kit, nose, head, { depth: 0.05, rim: 0.004, bezel: { color: 0x0a0b0d, rough: 0.2, metal: 0.4 } });
+  // ── L'avant ──
+  nose = lamp(kit, nose, head, optics);
   for (const [x, y, r] of [[xf - 0.38, 0.6, 0.026], [xf - 0.46, 0.665, 0.024]] as const) projector(kit, kit.onTop(x, y), 0.02, r, { dir: [0.85, 0.15, 0.45], ring: LOOK.darkAlloy });
   lightGuide(kit, dense([[xf - 0.43, 0.515], [xf - 0.31, 0.565], [xf - 0.3, 0.62]], 6).map(([x, y]) => kit.onTop(x, y)), 0.008, 0.0045, 0xf7faff, GLOW.drl);
   lightGuide(kit, dense([[xf - 0.33, 0.64], [xf - 0.52, 0.76], [xf - 0.72, 0.785]], 6).map(([x, y]) => kit.onTop(x, y)), 0.008, 0.004, 0xf7faff, GLOW.drl);

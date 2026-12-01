@@ -13,7 +13,7 @@ import { corner, endSheet, sideSheet, topAt, topSheet, type SheetLines } from '.
 
 /** Le niveau de détail : 0 de près, 3 au loin. */
 export type Lod = 0 | 1 | 2 | 3;
-export const STEPS: readonly number[] = [0.034, 0.06, 0.11, 0.2];
+export const STEPS: readonly number[] = [0.034, 0.075, 0.15, 0.3];
 
 /** Les soupes d'une carrosserie, une par matériau et par groupe qui bouge ensemble. */
 export interface BodySoups {
@@ -64,12 +64,14 @@ export class BodyKit {
     for (const f of shape.lower.flares ?? []) f.target = physics.width / 2 - 0.0015;
     this.F = buildField(shape);
     const step = STEPS[lod];
-    this.lines = { ...lines, step, frontCorner: corner(lines.edge, lines.frontEdge, physics.axleX[0] + 0.5), rearCorner: corner(lines.edge, lines.rearEdge, physics.axleX[1] - 0.2) };
+    // De loin, les rangées n'ont plus à suivre les arêtes : les normales suffisent.
+    const thin = (r: Fn[]): Fn[] => (lod <= 0 ? r : lod === 1 ? r.filter((_, k) => k % 2 === 0) : lod === 2 ? r.filter((_, k) => k % 4 === 0) : []);
+    this.lines = { ...lines, rows: thin(lines.rows), frontRows: thin(lines.frontRows), rearRows: thin(lines.rearRows), step, frontCorner: corner(lines.edge, lines.frontEdge, physics.axleX[0] + 0.5), rearCorner: corner(lines.edge, lines.rearEdge, physics.axleX[1] - 0.2) };
     this.arches = [archOf(physics, 0), archOf(physics, 1)];
     this.archDist = [archDistance(this.arches[0]), archDistance(this.arches[1])];
     this.fine = lod <= 1;
     // Le bord, tabulé une fois.
-    const N = 160, x0 = physics.rear, x1 = physics.front;
+    const N = lod <= 1 ? 560 : 200, x0 = physics.rear, x1 = physics.front;
     const table: number[] = [];
     for (let k = 0; k <= N; k++) {
       const x = x0 + ((x1 - x0) * k) / N;
@@ -105,7 +107,7 @@ export class BodyKit {
   }
   split(g: Panel, knife: Field, gap = 0): [Panel, Panel] {
     // Les découpes fines n'ont plus de sens de loin : le jour se ferme.
-    return split(g, this.F, knife, this.lod >= 2 ? 0 : gap);
+    return split(g, this.F, knife, this.lod >= 2 ? 0 : gap > 0.0018 ? gap + 0.0012 : gap);
   }
   keep(g: Panel, knife: Field): Panel {
     return keep(g, this.F, knife);
@@ -117,7 +119,7 @@ export class BodyKit {
     const base: Look = { color: 0xffffff, rough: 0.4, metal: 0 };
     into.add(toGeo(g), base).add(toGeo(mirrorPanel(g)), base);
     if (this.lod <= 1) {
-      const { lip, wall } = flange(g, { depth: o.depth ?? 0.009, round: this.lod === 0 ? (o.round ?? 0.0022) : 0, where: (x, y, z) => y > 0.004 && !this.nearArch(x, z) });
+      const { lip, wall } = flange(g, { depth: o.depth ?? 0.009, round: this.lod === 0 ? (o.round ?? 0.0014) : 0, where: (x, y, z) => y > 0.004 && !this.nearArch(x, z) });
       into.addBoth(lip, base);
       this.out.trim.addBoth(wall, LOOK.cavity);
     }
@@ -128,7 +130,7 @@ export class BodyKit {
 
   /** Une pièce de plastique, de caoutchouc ou de chrome posée sur la peau, épaisse de h. */
   trim(g: Panel, look: Look, h = 0, round = 0.002, side: 0 | 1 | -1 = 0): void {
-    const geo = h > 0 && this.lod <= 1 ? slab(g, h, round) : toGeo(h !== 0 ? offset(g, h) : g);
+    const geo = h > 0 && this.lod === 0 ? slab(g, h, round) : toGeo(h !== 0 ? offset(g, h) : g);
     if (side === 0) this.out.trim.addBoth(geo, look);
     else this.out.trim.add(side > 0 ? geo : mirrored(geo), look);
   }
@@ -200,7 +202,7 @@ export class BodyKit {
   /** Les passages de roue : le retour de l'aile, et la doublure noire. */
   wheelhouses(lipLook?: Look): void {
     for (const a of this.arches) {
-      const N = this.lod === 0 ? 40 : this.lod === 1 ? 24 : 14;
+      const N = this.lod === 0 ? 40 : this.lod === 1 ? 20 : this.lod === 2 ? 10 : 7;
       const zc = a.wheelZ + a.raise;
       const bottom = this.lines.bottom(a.x) + 0.01;
       // Le tour de l'ouverture, du bas avant au bas arrière.

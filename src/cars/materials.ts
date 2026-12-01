@@ -66,7 +66,7 @@ if (uFlake > 0.0) {
 }
 
 export function glassMaterial(): THREE.MeshPhysicalMaterial {
-  return new THREE.MeshPhysicalMaterial({ color: 0x0a1210, metalness: 0, roughness: 0.02, transparent: true, opacity: 0.42, envMapIntensity: 1.15, specularIntensity: 1, ior: 1.52, side: THREE.DoubleSide, depthWrite: false });
+  return new THREE.MeshPhysicalMaterial({ color: 0x05090a, metalness: 0, roughness: 0.02, transparent: true, opacity: 0.5, envMapIntensity: 1, specularIntensity: 1, ior: 1.52, side: THREE.DoubleSide, depthWrite: false });
 }
 /** La glace d'une optique : teinte et opacité à chaque sommet (`surf.y`). */
 export function lensMaterial(): THREE.MeshPhysicalMaterial {
