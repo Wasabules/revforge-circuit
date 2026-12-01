@@ -147,4 +147,18 @@ Two optional fields of a map: `water`, the height below which a car is in the wa
 (`src/maps/corniche`). The sea (`src/maps/scene/sea.ts`) is a plane out to the horizon; whatever goes beyond the game's far plane uses
 `src/maps/scene/deep.ts`, which squeezes its depth in front of the sky's.
 
+Grass (`src/maps/scene/grass.ts`, `grassAtlas.ts`, `groundTint.ts`) has no front. The ground is already grass, far away as well as near: its
+tufts (light patches, dark hollows, a sunlit side) and its back-lighting are in its material (`groundMaterial.ts`), which is also painted from above,
+unlit, into an image that scrolls under the eye. Whatever grows reads there the colour of the point it comes out of, its share of grass and its
+height; the tuft atlas only holds what varies around that colour, with zero mean; light, cast shadow (read per vertex) and baked shadow are those of
+the ground below. A tuft being born is therefore indistinguishable from it, and only takes its own tones (fern, heather, ears, petals) as it comes
+closer.
+A map's tufts (`pick`) come in three nested sowings, each with twice the reach and sparser; every tuft has its own stable birth distance and rises over
+half of it, depending only on the eye's position, not on where it looks. A cell is one texture row: a single draw call for all those in view. They
+are sown ahead, spread over frames; what is in view and in reach is sown in that very frame (a camera jump shows nothing growing). On top, a short
+carpet (`lawn`) computed by the graphics chip alone wherever the ground material is grass. A map has nothing to do: `BaseScene` gives the layer the
+ground tiles and their material. The low level has the same grass, sparser. `scripts/herbe-banc.mjs` measures what appears: per distance ring, the gap
+between bare and covered ground and what moving the eye changes; a verge point coming closer; the difference between frames, motion compensated;
+and a film.
+
 Walls do not deform, and neither do cars. Touch controls are basic.

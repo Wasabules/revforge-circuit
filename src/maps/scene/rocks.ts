@@ -55,7 +55,7 @@ function shape(seed: number, color: number): THREE.BufferGeometry {
 /** Les listes se refont quand l'œil a avancé de tant (m). */
 const STEP = 8;
 /** La part de la portée d'un rocher où il commence à rapetisser. */
-const FADE_FROM = 0.72;
+const FADE_FROM = 0.45;
 /** La portée d'un rocher : un petit caillou ne se voit pas d'aussi loin qu'un bloc. Le nuanceur a la même règle, la taille étant l'échelle de l'instance. */
 const reachOf = (reach: number, size: number): number => reach * Math.min(1, 0.35 + 0.5 * size);
 

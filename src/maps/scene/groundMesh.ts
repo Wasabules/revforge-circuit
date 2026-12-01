@@ -87,6 +87,10 @@ export class LodTile {
   private readonly levels: THREE.BufferGeometry[] = [];
   readonly triangles: number[];
   private level = 0;
+  /** La maille la plus fine. */
+  get finest(): THREE.BufferGeometry {
+    return this.levels[0];
+  }
   constructor(attributes: Record<string, THREE.BufferAttribute>, indices: number[][], material: THREE.Material) {
     const pos = attributes.position;
     const big = pos.count > 65535;

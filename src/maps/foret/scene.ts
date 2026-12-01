@@ -133,7 +133,8 @@ export async function foretScene(map: ForetMap, options: MapSceneOptions): Promi
     const creek = Math.exp(-(((u + 6 * Math.sin(v / 28)) / 4.5) ** 2)) * smooth(130, 80, Math.abs(v));
     const bed = smooth(0.35, 0.6, creek + 0.2 * n);
     const open = smooth(0.2, 0.4, gap);
-    const needles = (kind > 0 ? 0.85 : 0.5) * (1 - open) * (0.65 + 0.5 * n);
+    // Sous les fougères, la litière ne se voit guère : de loin non plus.
+    const needles = (kind > 0 ? 0.85 : 0.5) * (1 - open) * (0.65 + 0.5 * n) * (1 - 0.6 * smooth(-0.04, 0.16, fbm(x / 22, y / 22, 2, 642)));
     const moss = smooth(0.05, 0.35, n - 0.1 * kind);
     out[R] = 0.35 * bed + 0.9 * smooth(0.9, 1.2, slope);
     out[S] = bed * 0.65;
@@ -164,29 +165,27 @@ export async function foretScene(map: ForetMap, options: MapSceneOptions): Promi
   const leaf = new PlantLayer(map.plants, { near: q === 'low' ? 18 : q === 'high' ? 46 : 28, middle: q === 'low' ? 44 : q === 'high' ? 120 : 72, far: q === 'low' ? 300 : 430, sun: sky.direction, sunColor: 0xffe6bc, translucency: 0.8, ambient: sky.ambient, wind: 0.6 });
   scene.add(leaf);
   scene.add(new RockLayer(map.rocks, { color: 0x8b887f, reach: q === 'low' ? 90 : 170 }));
-  if (q !== 'low') {
-    scene.add(new GrassLayer(ground, {
-      radius: q === 'high' ? 46 : 34, chunk: 6, perChunk: q === 'high' ? 130 : 90, tint: 0xc8d0a6, uniforms: leaf.uniforms,
-      kinds: [
-        { cell: CELL.grass, width: 0.55, height: 0.34 },
-        { cell: CELL.tall, width: 0.6, height: 0.6 },
-        { cell: CELL.fern, width: 1.05, height: 0.7 },
-        { cell: CELL.dead, width: 0.5, height: 0.36 },
-        { cell: CELL.flowers, width: 0.5, height: 0.4 },
-      ],
-      pick: (x, y, _s, r, slope) => {
-        if (slope > 0.9) return null;
-        const c = clearance(ground, x, y);
-        const gap = fbm(x / 60 + 4, y / 60, 2, 633);
-        // L'herbe au bord de la piste, les fougères sous les arbres.
-        if (c < 1.2) return r < 0.6 ? { kind: 0, scale: 0.45 + 0.5 * r } : r < 0.8 ? { kind: 1, scale: 0.5 } : null;
-        if (gap > 0.3) return r < 0.5 ? { kind: 1, scale: 0.6 + 0.5 * r } : r < 0.9 ? { kind: 0, scale: 0.8 } : { kind: 4, scale: 0.8 };
-        const fern = fbm(x / 22, y / 22, 2, 642);
-        if (fern > 0.02 && r < 0.6) return { kind: 2, scale: 0.6 + 0.7 * hash2(Math.floor(x * 5), Math.floor(y * 5), 1) };
-        return r > 0.86 ? { kind: 3, scale: 0.8 } : r > 0.7 ? { kind: 0, scale: 0.7 } : null;
-      },
-    }));
-  }
+  scene.add(new GrassLayer(ground, {
+    radius: q === 'high' ? 46 : q === 'low' ? 27 : 34, chunk: 6, perChunk: q === 'high' ? 115 : q === 'low' ? 45 : 90, tint: 0xc8d0a6, uniforms: leaf.uniforms, sparse: q === 'low',
+    kinds: [
+      { cell: CELL.grass, width: 0.55, height: 0.34 },
+      { cell: CELL.tall, width: 0.6, height: 0.6 },
+      { cell: CELL.fern, width: 1.05, height: 0.7 },
+      { cell: CELL.dead, width: 0.5, height: 0.36 },
+      { cell: CELL.flowers, width: 0.5, height: 0.4 },
+    ],
+    pick: (x, y, _s, r, slope) => {
+      if (slope > 0.9) return null;
+      const c = clearance(ground, x, y);
+      const gap = fbm(x / 60 + 4, y / 60, 2, 633);
+      // L'herbe au bord de la piste, les fougères sous les arbres.
+      if (c < 1.2) return r < 0.6 ? { kind: 0, scale: 0.45 + 0.5 * r } : r < 0.8 ? { kind: 1, scale: 0.5 } : null;
+      if (gap > 0.3) return r < 0.5 ? { kind: 1, scale: 0.6 + 0.5 * r } : r < 0.9 ? { kind: 0, scale: 0.8 } : { kind: 4, scale: 0.8 };
+      const fern = fbm(x / 22, y / 22, 2, 642);
+      if (fern > 0.02 && r < 0.6) return { kind: 2, scale: 0.6 + 0.7 * hash2(Math.floor(x * 5), Math.floor(y * 5), 1) };
+      return r > 0.86 ? { kind: 3, scale: 0.8 } : r > 0.7 ? { kind: 0, scale: 0.7 } : null;
+    },
+  }));
   const props = propLayer(map.props);
   scene.add(props);
   scene.setProps(props.set);
