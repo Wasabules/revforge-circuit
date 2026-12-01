@@ -209,7 +209,7 @@ function build(p: CarPhysics, lod: Lod): BuiltDesign {
   const frit: Field = (x, y) => -Math.min(edge(x) - 0.004 - y, x - header(y), cowl(y) - 0.008 - x);
   kit.trim(kit.keep(ws, (x, y, z) => -0.032 - frit(x, y, z)), LOOK.piano, -0.001);
   kit.glass(kit.keep(ws, (x, y, z) => frit(x, y, z) + 0.032), 0.001);
-  kit.paint(kit.top((y) => header(y) - 0.003, kit.lines.rearEdge, 0.0035));
+  kit.paint(kit.top((y) => header(y) - 0.003, kit.lines.rearEdge, 0.0035), { accent: true });
   wipers(kit, cowl, 0.62);
   sharkFin(kit, -1.3);
   doorMirror(kit, { x: 0.6, z: 0.985, out: 0.135, up: 0.045, back: 0.03, cap: 'black' });
@@ -252,8 +252,8 @@ export const compact: Design = {
   name: 'Compacte',
   build,
   paints: [
-    { name: 'rouge', color: 0xa90d18, metal: 0.15, flake: 0.5 },
-    { name: 'blanc', color: 0xe4e6e8, metal: 0, flake: 0 },
+    { name: 'rouge', color: 0xa90d18, metal: 0.15, flake: 0.5, accent: 0x08090a },
+    { name: 'blanc', color: 0xe4e6e8, metal: 0, flake: 0, accent: 0x08090a },
     { name: 'gris', color: 0x4b5157, metal: 0.75, flake: 1 },
     { name: 'bleu', color: 0x0d3f8f, metal: 0.55, flake: 1 },
     { name: 'jaune', color: 0xe0a800, metal: 0, flake: 0, accent: 0x0a0a0b },

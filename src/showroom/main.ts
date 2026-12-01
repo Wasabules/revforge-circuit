@@ -15,7 +15,7 @@ setLang(params.get('lang') === 'en' ? 'en' : params.get('lang') === 'fr' ? 'fr' 
 const canvas = document.getElementById('stage') as HTMLCanvasElement;
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, preserveDrawingBuffer: params.has('shot'), powerPreference: 'high-performance' });
 renderer.toneMapping = THREE.NeutralToneMapping;
-renderer.toneMappingExposure = 1.02;
+renderer.toneMappingExposure = 1.14;
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFShadowMap;
 const scene = new THREE.Scene();
