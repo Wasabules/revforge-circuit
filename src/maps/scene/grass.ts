@@ -512,6 +512,8 @@ export class GrassLayer implements Layer {
   private readonly texture: THREE.DataTexture;
   private readonly rowAttribute: THREE.InstancedBufferAttribute;
   private readonly blocks: THREE.InstancedBufferAttribute;
+  private readonly rowRange = { start: 0, count: 0 };
+  private readonly blockRange = { start: 0, count: 0 };
   private readonly blanks = [[92, 111, 62, 255], [255, 255, 255, 255]].map((c) => new THREE.DataTexture(new Uint8Array(c), 1, 1));
   private readonly span = { z0: 0, z1: 0 };
   private readonly frustum = new THREE.Frustum();
@@ -556,6 +558,7 @@ export class GrassLayer implements Layer {
     g.setAttribute('aTop', new THREE.BufferAttribute(top, 1));
     g.setIndex(panels(2 * n));
     this.rowAttribute = new THREE.InstancedBufferAttribute(this.plan.visible, 1);
+    this.rowAttribute.setUsage(THREE.DynamicDrawUsage);
     g.setAttribute('aRow', this.rowAttribute);
     this.tufts = this.mesh(g, VERTEX, atlas.own.length);
     // Un pavé du tapis : de même, une touffe par case.
@@ -570,6 +573,7 @@ export class GrassLayer implements Layer {
     l.setIndex(panels(m));
     const most = (Math.ceil((2 * LAWN_REACH) / (LAWN_CELL * LAWN_SIDE)) + 1) ** 2;
     this.blocks = new THREE.InstancedBufferAttribute(new Float32Array(3 * LAWN_LEVELS * most), 3);
+    this.blocks.setUsage(THREE.DynamicDrawUsage);
     l.setAttribute('aBlock', this.blocks);
     this.lawn = this.mesh(l, LAWN_VERTEX, atlas.own.length);
     this.object.add(this.tufts, this.lawn);
@@ -600,7 +604,7 @@ export class GrassLayer implements Layer {
     e[5] *= 0.5;
     this.wide.setFromProjectionMatrix(this.matrix.multiply(camera.matrixWorldInverse));
     this.plan.step(eye.x, eye.y, eye.z, this.inView, this.inWide);
-    show(this.tufts, this.rowAttribute, this.plan.shown);
+    show(this.tufts, this.rowAttribute, this.rowRange, this.plan.shown);
     this.spreadLawn(eye);
   }
 
@@ -623,7 +627,7 @@ export class GrassLayer implements Layer {
         }
       }
     }
-    show(this.lawn, this.blocks, n);
+    show(this.lawn, this.blocks, this.blockRange, n);
   }
   private readonly inView = (x: number, y: number, z: number, r: number): boolean => this.seen(this.frustum, x, y, z, r);
   private readonly inWide = (x: number, y: number, z: number, r: number): boolean => this.seen(this.wide, x, y, z, r);
@@ -680,12 +684,14 @@ function panels(n: number): THREE.BufferAttribute {
   for (let k = 0; k < n; k++) index.set([4 * k, 4 * k + 1, 4 * k + 2, 4 * k, 4 * k + 2, 4 * k + 3], 6 * k);
   return new THREE.BufferAttribute(index, 1);
 }
-function show(m: THREE.Mesh<THREE.InstancedBufferGeometry>, a: THREE.InstancedBufferAttribute, n: number): void {
+/** Dessine les `n` premières cases. Le même intervalle à chaque image : rien ne s'alloue. */
+function show(m: THREE.Mesh<THREE.InstancedBufferGeometry>, a: THREE.InstancedBufferAttribute, range: { start: number; count: number }, n: number): void {
   m.geometry.instanceCount = n;
   m.visible = n > 0;
-  a.setUsage(THREE.DynamicDrawUsage);
-  a.clearUpdateRanges();
-  a.addUpdateRange(0, n * a.itemSize);
+  range.start = 0;
+  range.count = n * a.itemSize;
+  a.updateRanges.length = 0;
+  a.updateRanges.push(range);
   a.needsUpdate = true;
 }
 
