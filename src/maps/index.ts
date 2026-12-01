@@ -16,6 +16,7 @@ export const MAPS: readonly MapEntry[] = [
   entry('essais', async () => (await import('./essais/map.ts')).buildEssais(), async (m, o) => (await import('./essais/scene.ts')).essaisScene(m, o)),
   entry('foret', async () => (await import('./foret/map.ts')).buildForet(), async (m, o) => (await import('./foret/scene.ts')).foretScene(m, o)),
   entry('ville', async () => (await import('./ville/map.ts')).buildVille(), async (m, o) => (await import('./ville/scene.ts')).villeScene(m, o)),
+  entry('port', async () => (await import('./port/map.ts')).buildPort(), async (m, o) => (await import('./port/scene.ts')).portScene(m, o)),
 ];
 
 /** Les noms, dans les deux langues. */
@@ -26,6 +27,7 @@ export const MAP_NAMES: Partial<Record<MapId, { fr: string; en: string }>> = {
   essais: { fr: 'Centre d’essais', en: 'Proving Ground' },
   foret: { fr: 'Spéciale de la Héronnière', en: 'Héronnière Stage' },
   ville: { fr: 'Ville-Basse', en: 'Lower Town' },
+  port: { fr: 'Port Mauve', en: 'Mauve Harbour' },
 };
 
 export const mapEntry = (id: string): MapEntry => MAPS.find((m) => m.id === id) ?? MAPS[0];

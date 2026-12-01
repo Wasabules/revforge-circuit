@@ -20,6 +20,8 @@ export interface NightOptions {
   /** La hauteur de la route, sans ses bordures. */
   plane: (x: number, y: number) => number;
   cars: CarUniforms;
+  /** Les carrosseries reflètent des façades allumées plutôt que le ciel de la carte. */
+  streets?: boolean;
 }
 
 export class NightScene extends BaseScene {
@@ -148,8 +150,7 @@ export class NightScene extends BaseScene {
     super.light(scene, renderer, focus);
     this.gl = renderer;
     for (let i = 0; i < 3; i++) this.near[i] = focus[i];
-    if (!this.env) this.env = this.surroundings(renderer);
-    scene.environment = this.env;
+    if (this.night.streets !== false) scene.environment = this.env ??= this.surroundings(renderer);
     // Un niveau de détail ou un objet arrivé depuis : ses matières aussi.
     if (this.host === scene && ++this.turn % 40 === 0) this.adopt(scene);
   }
