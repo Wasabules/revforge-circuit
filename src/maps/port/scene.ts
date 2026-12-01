@@ -17,6 +17,7 @@ import { Sky } from '../scene/sky.ts';
 import { lampPost, lorry } from '../scene/street.ts';
 import { URBAN, carUniforms, markTiles, urbanMaterial, urbanTiles, type Mark } from '../scene/urban.ts';
 import { waterLayer } from '../scene/water.ts';
+import { CladdingLayer } from './cladding.ts';
 import { ContainerLayer, type Container } from './containers.ts';
 import { SLAB, type PortMap } from './map.ts';
 import { AISLE, BOX, CIRCLE, CRANES, CRANE_HALF, DOCK, HANGAR, JUMPS, LORRIES, PUDDLES, QUAY, RAILS, ROWS, STACKS, footprint } from './plan.ts';
@@ -104,7 +105,8 @@ export async function portScene(map: PortMap, options: MapSceneOptions): Promise
   }
   CRANES.forEach((x, k) => crane(d, x, k, glow));
   cargoShip(d, ship, glow);
-  hangar(d);
+  const sheets = new CladdingLayer();
+  hangar(d, sheets);
   await breathe();
 
   // ── Le bord, les clôtures, l'accastillage ──
@@ -140,7 +142,7 @@ export async function portScene(map: PortMap, options: MapSceneOptions): Promise
   }
   for (const [x, y, h, body, cab] of LORRIES) lorry(d, [x, y, 0], h, body, cab);
   // Les entrepôts autour du port.
-  for (const [x, y, h, l, w, e, c] of [[-170, 248, 0, 92, 30, 9, 0], [-58, 252, 0, 78, 34, 11, 1], [70, 250, 0, 110, 32, 9.5, 2], [188, 254, 0, 70, 36, 12, 0], [280, 150, 1, 120, 34, 10, 1], [282, 20, 1, 90, 30, 9, 2], [-282, 160, 1, 110, 32, 10, 2], [-286, 40, 1, 84, 30, 8.5, 0], [-120, 306, 0, 120, 40, 14, 1], [60, 312, 0, 130, 40, 13, 2], [350, 90, 1, 180, 44, 15, 0], [-356, 100, 1, 190, 44, 14, 1]] as const) shed(d, x, y, h * (Math.PI / 2), l, w, e, c);
+  for (const [x, y, h, l, w, e, c] of [[-170, 248, 0, 92, 30, 9, 0], [-58, 252, 0, 78, 34, 11, 1], [70, 250, 0, 110, 32, 9.5, 2], [188, 254, 0, 70, 36, 12, 0], [280, 150, 1, 120, 34, 10, 1], [282, 20, 1, 90, 30, 9, 2], [-282, 160, 1, 110, 32, 10, 2], [-286, 40, 1, 84, 30, 8.5, 0], [-120, 306, 0, 120, 40, 14, 1], [60, 312, 0, 130, 40, 13, 2], [350, 90, 1, 180, 44, 15, 0], [-356, 100, 1, 190, 44, 14, 1]] as const) shed(d, sheets, x, y, h * (Math.PI / 2), l, w, e, c);
   // Le lointain : l'autre rive, ses grues, ses cheminées.
   const rng = new Rng(17);
   for (let k = 0; k < 9; k++) {
@@ -153,6 +155,7 @@ export async function portScene(map: PortMap, options: MapSceneOptions): Promise
     d.world();
     glow(x, y + 4, h, 0xff3020, 5, 0.8);
   }
+  for (const [x, h] of BANK_LAMPS) glow(x, -502, h, 0xffc48a, 4.5, 0.75, 9);
   for (let k = 0; k < 5; k++) {
     const x = -420 + 210 * k, y = 560 + 60 * hash2(k, 8), h = 40 + 30 * hash2(k, 9);
     d.cylinder(x, y, 0, h, 3.2, 2.2, 10, paint(0x4a4450, 0.9));
@@ -165,28 +168,36 @@ export async function portScene(map: PortMap, options: MapSceneOptions): Promise
   const scene = new NightScene(sky, options, { lamps, glows, mirrored, fog: 0.0007, plane: () => 0, cars, streets: false });
   const mirror = scene.mirror!.uniforms;
   const far: FacadeLot[] = [];
-  const row = (x: number, y: number, ux: number, uy: number, length: number, district: string, floors: readonly [number, number], lift: number, gap: number): void => {
+  const ink = new THREE.Color(0x2b2430), tone = new THREE.Color();
+  const row = (x: number, y: number, ux: number, uy: number, length: number, districts: readonly string[], floors: readonly [number, number], lift: number, gap: number): void => {
     for (let t = 0; t < length; ) {
-      const w = rng.range(16, 34), depth = 16;
-      const a: [number, number] = [x + ux * t, y + uy * t], b: [number, number] = [a[0] + ux * w, a[1] + uy * w];
-      const lot: Lot = { front: [a, b], back: [[a[0] - uy * depth, a[1] + ux * depth], [b[0] - uy * depth, b[1] + ux * depth]], length: w, district, floors: floors[0] + rng.int(floors[1] - floors[0] + 1), seed: Math.floor(rng.next() * 1e9), corner: false, prev: 0, next: 0 };
+      const w = rng.range(9, 24), depth = 12, back = rng.range(-7, 7);
+      const a: [number, number] = [x + ux * t - uy * back, y + uy * t + ux * back], b: [number, number] = [a[0] + ux * w, a[1] + uy * w];
+      const lot: Lot = { front: [a, b], back: [[a[0] - uy * depth, a[1] + ux * depth], [b[0] - uy * depth, b[1] + ux * depth]], length: w, district: rng.pick(districts), floors: floors[0] + rng.int(floors[1] - floors[0] + 1), seed: Math.floor(rng.next() * 1e9), corner: false, prev: 0, next: 0 };
       const style = lotStyle(lot);
-      far.push({ lot, style: { ...style, shop: 0, roof: 'flat', lit: style.lit * 0.7 }, z: lift, low: lift - 4, far: true });
+      // À contre-jour : des murs éteints, des toits qui se découpent, quelques fenêtres.
+      const wall = tone.setHex(style.wall).lerp(ink, rng.range(0.62, 0.8)).getHex(), roofColor = tone.setHex(style.roofColor).lerp(ink, 0.6).getHex();
+      far.push({ lot, style: { ...style, wall, roofColor, shop: 0, shutters: 0, lit: style.lit * 0.8 }, z: lift, low: lift - 6, far: true });
       t += w + (rng.next() < 0.3 ? gap * rng.next() : 0);
     }
   };
   // L'autre rive du bassin, et la ville derrière les entrepôts, dans la brume.
-  row(760, -560, -1, 0, 1600, 'boulevard', [3, 7], 0, 60);
-  row(860, -640, -1, 0, 1800, 'centre', [5, 10], 4, 90);
-  row(-520, 470, 1, 0, 1100, 'centre', [3, 7], 0, 60);
-  row(-620, 560, 1, 0, 1300, 'boulevard', [5, 10], 4, 90);
-  row(620, 480, 0, -1, 800, 'centre', [3, 7], 0, 60);
-  row(-600, -100, 0, 1, 700, 'centre', [3, 7], 0, 60);
+  row(760, -565, -1, 0, 1600, ['quay', 'old', 'works'], [1, 4], 0, 50);
+  row(860, -640, -1, 0, 1800, ['old', 'centre', 'quay'], [3, 6], 5, 50);
+  row(900, -740, -1, 0, 1900, ['centre', 'boulevard'], [4, 9], 12, 120);
+  row(-520, 470, 1, 0, 1100, ['centre', 'old'], [2, 5], 0, 60);
+  row(-620, 560, 1, 0, 1300, ['boulevard', 'centre'], [4, 8], 4, 90);
+  row(620, 480, 0, -1, 800, ['centre', 'old', 'works'], [2, 6], 0, 60);
+  row(-600, -100, 0, 1, 700, ['centre', 'old', 'works'], [2, 6], 0, 60);
+  const shore = new CladdingLayer(4000);
+  farBank(d, shore);
+  scene.addLit(shore.finish());
   const facades = new FacadeLayer(far, { ambient: sky.ambient, lamps, fog: 0.00115, cell: 420, coarse: q === 'low' });
   if (q !== 'low') scene.mirror!.group.add(facades.mirror);
   scene.add(facades);
   const crates = new ContainerLayer(boxes, sky.ambient);
   scene.addLit(crates);
+  scene.addLit(sheets.finish());
   if (q !== 'low') scene.mirror!.group.add(crates.twin, reflections(map, ship));
   const dome = sky.root.getObjectByName('ciel') as THREE.Mesh;
   const under = new THREE.Mesh(dome.geometry, dome.material);
@@ -287,6 +298,60 @@ function portMarks(map: PortMap): Mark[] {
   check(g, g.gates[g.gates.length - 1], 8);
   check(fast, fast.gates[0], 10);
   return out;
+}
+
+/** Les lampadaires de l'autre rive : où, à quelle hauteur. */
+const BANK_LAMPS: readonly (readonly [number, number])[] = Array.from({ length: 34 }, (_, k) => [-860 + 52 * k, 8 + 2 * hash2(k, 4)] as const);
+
+/** La rive d'en face : son quai et ses lampadaires, des entrepôts à pignons, des silos, un château d'eau, un clocher, des arbres. */
+function farBank(d: Decor, sheets: CladdingLayer): void {
+  const stone = paint(0x3d3740, 0.95), dark = paint(0x2a2630, 0.9), silo = paint(0x57505c, 0.85), tree = [paint(0x24232a, 0.95), paint(0x2b2a2c, 0.95), paint(0x211f28, 0.95)];
+  d.face([[900, -500, -4], [-900, -500, -4], [-900, -500, 1.4], [900, -500, 1.4]], stone);
+  d.face([[900, -500, 1.4], [-900, -500, 1.4], [-900, -540, 1.4], [900, -540, 1.4]], dark);
+  for (const [x, h] of BANK_LAMPS) d.bar([x, -503, 1.4], [x, -503, h], 0.35, dark, 4);
+  // Les entrepôts, en file, chacun son pignon.
+  const rng = new Rng(29);
+  for (let x = -840; x < 840; ) {
+    const l = rng.range(34, 82), w = rng.range(20, 30), h = rng.range(6, 11), gable = rng.next() < 0.4, rise = w * rng.range(0.14, 0.24);
+    const tint = rng.pick([0x40363c, 0x4a3a38, 0x3a3a44, 0x4a464a]), roof = rng.pick([0x332d36, 0x3a3034, 0x2c2c36]), lit = rng.range(0.15, 0.6);
+    const y = -530 - w / 2 - rng.range(0, 6);
+    sheets.frame(x + l / 2, y, 0);
+    if (gable) {
+      // Le faîte vers l'eau : une suite de pignons.
+      const n = Math.max(1, Math.round(l / 17)), b = l / n;
+      for (let k = 0; k < n; k++) {
+        const x0 = l / 2 - b * k, x1 = x0 - b, m = (x0 + x1) / 2, r = b * 0.32;
+        sheets.face([[x0, w / 2, -4], [x1, w / 2, -4], [x1, w / 2, h], [m, w / 2, h + r], [x0, w / 2, h]], { tint, kind: 'wall', plinth: 2, band: [h - 4, h - 1.8], lit, warm: true, seed: rng.next() });
+        sheets.face([[x0, w / 2 + 0.6, h], [x0, -w / 2, h], [m, -w / 2, h + r], [m, w / 2 + 0.6, h + r]], { tint: roof, kind: 'roof' });
+        sheets.face([[x1, -w / 2, h], [x1, w / 2 + 0.6, h], [m, w / 2 + 0.6, h + r], [m, -w / 2, h + r]], { tint: roof, kind: 'roof' });
+      }
+    } else {
+      sheets.face([[l / 2, w / 2, -4], [-l / 2, w / 2, -4], [-l / 2, w / 2, h], [l / 2, w / 2, h]], { tint, kind: 'wall', plinth: 2, band: [h - 3.4, h - 1.4], lit, warm: true, seed: rng.next() });
+      sheets.face([[l / 2 + 0.6, w / 2 + 0.6, h - 0.2], [-l / 2 - 0.6, w / 2 + 0.6, h - 0.2], [-l / 2 - 0.6, 0, h + rise], [l / 2 + 0.6, 0, h + rise]], { tint: roof, kind: 'roof', band: [0, 1], lit, warm: true });
+      for (const s of [1, -1]) sheets.face([[(s * l) / 2, (-s * w) / 2, -4], [(s * l) / 2, (s * w) / 2, -4], [(s * l) / 2, (s * w) / 2, h], [(s * l) / 2, 0, h + rise], [(s * l) / 2, (-s * w) / 2, h]], { tint, kind: 'wall', plinth: 2, seed: rng.next() });
+    }
+    x += l + rng.range(3, 26);
+  }
+  // Des silos à grain et leur galerie.
+  for (const [x, n] of [[-330, 6], [410, 4]] as const) {
+    for (let k = 0; k < n; k++) d.cylinder(x + 11.5 * k, -572, -2, 34, 5.6, 5.6, 14, silo);
+    d.box(x - 5, -575, 34, x + 11.5 * (n - 1) + 5, -568, 38.5, silo, 'z');
+    d.box(x - 16, -578, -2, x - 6.5, -566, 47, silo, 'z');
+    for (let k = 0; k < 8; k++) d.face([[x - 8, -565.9, 6 + 4.8 * k], [x - 9.4, -565.9, 6 + 4.8 * k], [x - 9.4, -565.9, 7.6 + 4.8 * k], [x - 8, -565.9, 7.6 + 4.8 * k]], paint(0xffd09a, 0.6, 0, k % 3 ? 0.02 : 0.4));
+  }
+  // Le château d'eau, le clocher.
+  d.cylinder(120, -690, 0, 34, 3, 2.6, 14, silo);
+  d.cylinder(120, -690, 34, 40, 4, 10, 16, silo, { top: null });
+  d.cylinder(120, -690, 40, 48, 10, 10, 16, silo);
+  d.box(-96, -684, 0, -86, -674, 38, dark, 'z');
+  d.cylinder(-91, -679, 38, 62, 6.6, 0.1, 8, dark);
+  // Des arbres, en paquets, entre les toits et sur le coteau.
+  for (let k = 0; k < 150; k++) {
+    const x = -860 + 1720 * hash2(k, 71), y = -552 - 250 * hash2(k, 72) ** 1.4, r = 4 + 4.5 * hash2(k, 73), z = y < -600 ? 2 + (-600 - y) * 0.06 : -1, c = tree[k % 3];
+    d.cylinder(x, y, z, z + 0.9 * r, 0.35 * r, r, 7, c, { top: null });
+    d.cylinder(x, y, z + 0.9 * r, z + 1.7 * r, r, 0.72 * r, 7, c, { top: null });
+    d.cylinder(x, y, z + 1.7 * r, z + 2.2 * r, 0.72 * r, 0.1, 7, c);
+  }
 }
 
 /** La terre au-delà du quai, plate et sombre, jusqu'à l'horizon ; l'autre rive. */
@@ -501,76 +566,139 @@ function cargoShip(d: Decor, s: { x0: number; x1: number; y: number; half: numbe
 }
 
 /** Un entrepôt : un long volume bardé, un toit bas, des portes, des bouches éclairées. */
-function shed(d: Decor, x: number, y: number, heading: number, l: number, w: number, h: number, kind: number): void {
-  const skin = paint([0x5f6468, 0x6a5f5c, 0x50585f][kind], 0.75, 0.05), roof = paint([0x484b52, 0x544a4a, 0x42474e][kind], 0.8, 0.05), door = paint([0x2f4a5a, 0x5a3a2f, 0x3a3f44][kind], 0.7);
+function shed(d: Decor, sheets: CladdingLayer, x: number, y: number, heading: number, l: number, w: number, h: number, kind: number): void {
+  const tint = [0x6d7478, 0x7d6459, 0x56646c][kind], roof = [0x50545a, 0x5a4d4a, 0x474d54][kind], door = [0x34566a, 0x6a4032, 0x444a50][kind];
+  const steel = paint(0x3c4144, 0.6, 0.3), rise = w * 0.13, o = 0.7, seed = hash2(Math.round(x), Math.round(y));
+  sheets.frame(x, y, heading);
   d.frame([x, y, 0], heading);
-  d.box(-l / 2, -w / 2, -0.4, l / 2, w / 2, h, skin, 'zZ');
-  d.gable(-l / 2, -w / 2, l / 2, w / 2, h, w * 0.13, roof, skin, 0.7);
+  const band = [h - 2.3, h - 1.0] as const;
   for (const s of [-1, 1]) {
-    const at = s * (w / 2 + 0.03);
-    const put = (x0: number, x1: number, z0: number, z1: number, c: ReturnType<typeof paint>, e = 0): void => {
-      const q = [[x0, at + s * e, z0], [x1, at + s * e, z0], [x1, at + s * e, z1], [x0, at + s * e, z1]];
-      d.face(s < 0 ? q : [...q].reverse(), c);
-    };
-    put(-l / 2 + 0.3, l / 2 - 0.3, h - 1.9, h - 1.1, paint(0x2a2e38, 0.3));
-    for (let k = 0, u = -l / 2 + 6; u < l / 2 - 6; u += 11, k++) {
-      const on = hash2(Math.round(x + k), Math.round(y), s) > 0.62;
-      put(u, u + 4.4, 0, 4.6, door, 0.01);
-      if (on) put(u + 5.2, u + 7.6, h - 1.85, h - 1.15, paint(0xffd9a0, 0.5, 0, 0.2), 0.02);
-      put(u + 1.9, u + 2.5, 4.9, 5.1, paint(0xffe2b0, 0.5, 0, on ? 0.7 : 0.05), 0.05);
+    const Y = (s * w) / 2, at = (u: number, e: number, z: number): number[] => [s < 0 ? u : -u, Y + s * e, z];
+    sheets.face([at(-l / 2, 0, -0.4), at(l / 2, 0, -0.4), at(l / 2, 0, h), at(-l / 2, 0, h)], { tint, kind: 'wall', plinth: 1.3, band: [band[0] + 0.4, band[1] + 0.4], lit: 0.3, warm: true, seed: seed + 0.3 * s });
+    sheets.face([at(-l / 2 - o, o, h - (rise * 2 * o) / w), at(l / 2 + o, o, h - (rise * 2 * o) / w), at(l / 2 + o, -w / 2, h + rise), at(-l / 2 - o, -w / 2, h + rise)], { tint: roof, kind: 'roof', band: [0, 1], lit: 0.35, warm: true, seed });
+    // Le pignon.
+    const E = (v: number, z: number): number[] => [(s * l) / 2, s > 0 ? v : -v, z];
+    sheets.face([E(-w / 2, -0.4), E(w / 2, -0.4), E(w / 2, h), E(0, h + rise), E(-w / 2, h)], { tint, kind: 'wall', plinth: 1.3, seed: seed + 0.5 });
+    sheets.face([[(s * l) / 2 + s * 0.06, s > 0 ? -3 : 3, 0], [(s * l) / 2 + s * 0.06, s > 0 ? 3 : -3, 0], [(s * l) / 2 + s * 0.06, s > 0 ? 3 : -3, 5.2], [(s * l) / 2 + s * 0.06, s > 0 ? -3 : 3, 5.2]], { tint: door, kind: 'sliding', seed });
+    // La gouttière, les descentes.
+    d.bar([-l / 2 - o, Y + s * (o + 0.08), h - 0.22], [l / 2 + o, Y + s * (o + 0.08), h - 0.22], 0.18, steel, 5);
+    for (let u = -l / 2 + 1; u < l / 2; u += 13) {
+      d.bar([u, Y + s * 0.14, 0], [u, Y + s * 0.14, h - 0.9], 0.13, steel, 5);
+      d.fine = true;
+      d.bar([u, Y + s * 0.14, h - 0.9], [u, Y + s * (o + 0.06), h - 0.3], 0.12, steel, 5);
+      d.fine = false;
     }
-    d.fine = true;
-    for (let u = -l / 2 + 1; u < l / 2; u += 1.6) put(u - 0.05, u + 0.05, 0, h - 2, paint(0x3c4044, 0.8), 0.015);
-    d.fine = false;
+    for (let k = 0, u = -l / 2 + 6; u < l / 2 - 6; u += 11, k++) {
+      // Un quai de chargement : la porte, son cadre, son butoir, sa lampe, son numéro.
+      const on = hash2(Math.round(x + k), Math.round(y), s) > 0.5, f = [at(s < 0 ? u : -u - 4.2, 0.05, 0), at(s < 0 ? u + 4.2 : -u, 0.05, 0), at(s < 0 ? u + 4.2 : -u, 0.05, 4.4), at(s < 0 ? u : -u - 4.2, 0.05, 4.4)];
+      sheets.face(f, { tint: door, kind: 'sectional', lit: on ? 1 : 0, warm: true, seed: seed + 0.07 * k });
+      for (const v of [u - 0.13, u + 4.2]) d.box(v, Y + s * 0.08 - 0.08, 0, v + 0.13, Y + s * 0.08 + 0.08, 4.55, steel, 'z');
+      d.box(u - 0.13, Y + s * 0.08 - 0.08, 4.4, u + 4.33, Y + s * 0.08 + 0.08, 4.55, steel, '');
+      d.fine = true;
+      for (const v of [u - 0.35, u + 4.4]) d.cylinder(v, Y + s * 0.5, 0, 1, 0.1, 0.1, 8, paint(0xb08a22, 0.6));
+      d.box(u + 1.8, Y + s * 0.2 - 0.2, 4.75, u + 2.4, Y + s * 0.2 + 0.2, 4.9, paint(0x2a2d30, 0.5), '');
+      d.fine = false;
+      d.box(u + 1.85, Y + s * 0.2 - 0.16, 4.7, u + 2.35, Y + s * 0.2 + 0.16, 4.75, paint(0xffe2b0, 0.5, 0, on ? 0.9 : 0.03), '');
+      d.frame([x, y, 0], heading + (s < 0 ? 0 : Math.PI));
+      d.fine = true;
+      d.text(String(k + 1), (s < 0 ? u : -u - 4.2) + 2.1, -w / 2 - 0.1, 5.05, 0.5, paint(0xbdb8ab, 0.7), { align: 'center' });
+      d.fine = false;
+      d.frame([x, y, 0], heading);
+    }
+  }
+  // Le faîtage, des aérateurs.
+  d.bar([-l / 2 - o, 0, h + rise + 0.04], [l / 2 + o, 0, h + rise + 0.04], 0.3, steel, 5);
+  for (let u = -l / 2 + 9; u < l / 2; u += 18) {
+    d.cylinder(u, 0, h + rise - 0.1, h + rise + 0.5, 0.35, 0.35, 8, steel);
+    d.cylinder(u, 0, h + rise + 0.5, h + rise + 0.85, 0.55, 0.4, 8, steel);
   }
   d.world();
 }
 
 /** Le hangar : des portiques d'acier, un bardage, un toit à deux pentes, des lampes. */
-function hangar(d: Decor): void {
+function hangar(d: Decor, sheets: CladdingLayer): void {
   const { x0, x1, y, half, height } = HANGAR;
-  const skin = paint(0x5d6a72, 0.7, 0.1), inner = paint(0x7a8288, 0.8), steel = paint(0x8a4a3a, 0.6, 0.2), roof = paint(0x565a60, 0.7, 0.1);
-  const rise = 2.8;
+  const tint = 0x6d7a80, inner = 0x8a9296, steel = paint(0x7d4a3c, 0.55, 0.25), dark = paint(0x33383b, 0.6, 0.3), frameC = paint(0x24282b, 0.55, 0.3);
+  const rise = 2.8, band = [height - 2.5, height - 1.0] as const;
+  sheets.frame(0, 0, 0);
   for (const s of [1, -1]) {
-    const w = y + s * half;
-    const out = [[x0, w + s * 0.2, 0], [x1, w + s * 0.2, 0], [x1, w + s * 0.2, height], [x0, w + s * 0.2, height]], inn = [[x0, w - s * 0.2, 0], [x1, w - s * 0.2, 0], [x1, w - s * 0.2, height], [x0, w - s * 0.2, height]];
-    d.face(s < 0 ? out : [...out].reverse(), skin);
-    d.face(s < 0 ? [...inn].reverse() : inn, inner);
-    d.fine = true;
-    for (let x = x0 + 0.5; x < x1; x += 0.8) {
-      const r = [[x - 0.04, w + s * 0.215, 0], [x + 0.04, w + s * 0.215, 0], [x + 0.04, w + s * 0.215, height], [x - 0.04, w + s * 0.215, height]];
-      d.face(s < 0 ? r : [...r].reverse(), paint(0x4a555c, 0.75));
-    }
-    d.fine = false;
-    // Un bandeau de fenêtres.
-    for (let x = x0 + 2; x < x1 - 4; x += 6.4) {
-      const g = [[x, w + s * 0.23, height - 2.2], [x + 4.6, w + s * 0.23, height - 2.2], [x + 4.6, w + s * 0.23, height - 0.9], [x, w + s * 0.23, height - 0.9]];
-      d.face(s < 0 ? g : [...g].reverse(), paint(0xcfe0ff, 0.5, 0, 0.09));
-      const h = [[x, w - s * 0.23, height - 2.2], [x + 4.6, w - s * 0.23, height - 2.2], [x + 4.6, w - s * 0.23, height - 0.9], [x, w - s * 0.23, height - 0.9]];
-      d.face(s < 0 ? [...h].reverse() : h, paint(0x4a4a5a, 0.2));
-    }
+    const w = y + s * half, o = w + s * 0.2, i = w - s * 0.2;
+    const out = s < 0 ? [[x0, o, 0], [x1, o, 0], [x1, o, height], [x0, o, height]] : [[x1, o, 0], [x0, o, 0], [x0, o, height], [x1, o, height]];
+    const inn = s < 0 ? [[x1, i, 0], [x0, i, 0], [x0, i, height], [x1, i, height]] : [[x0, i, 0], [x1, i, 0], [x1, i, height], [x0, i, height]];
+    sheets.face(out, { tint, kind: 'wall', plinth: 1.1, band, lit: 0.9, seed: 0.2 + 0.1 * s });
+    sheets.face(inn, { tint: inner, kind: 'inner', plinth: 1.1, band, seed: 0.6 + 0.1 * s });
     const e0 = [x0 - 0.6, w + s * 0.7, height - 0.15], e1 = [x1 + 0.6, w + s * 0.7, height - 0.15], r0 = [x0 - 0.6, y, height + rise], r1 = [x1 + 0.6, y, height + rise];
-    d.face(s < 0 ? [e0, e1, r1, r0] : [e1, e0, r0, r1], roof);
-    d.face(s < 0 ? [r0, r1, e1, e0] : [r1, r0, e0, e1], paint(0x6a6e74, 0.9, 0, 0.02));
+    sheets.face(s < 0 ? [e0, e1, r1, r0] : [e1, e0, r0, r1], { tint: 0x5a5f65, kind: 'roof', band: [0, 1], lit: 1, seed: 0.4 });
+    sheets.face(s < 0 ? [e1, e0, r0, r1] : [e0, e1, r1, r0], { tint: 0x70767b, kind: 'ceiling', band: [0, 1], seed: 0.8 });
+    // La gouttière, les descentes, une porte de service sous sa lampe, une échelle à crinoline, un coffret.
+    d.bar([x0 - 0.6, w + s * 0.8, height - 0.28], [x1 + 0.6, w + s * 0.8, height - 0.28], 0.2, dark, 6);
+    for (let x = x0 + 0.7; x < x1 + 0.1; x += 15.6) {
+      d.bar([x, w + s * 0.36, 0], [x, w + s * 0.36, height - 0.9], 0.15, dark, 6);
+      d.bar([x, w + s * 0.36, height - 0.9], [x, w + s * 0.78, height - 0.36], 0.14, dark, 6);
+    }
+    const px = x0 + 26;
+    d.box(px - 0.6, w + s * 0.24 - 0.06, 0, px + 0.6, w + s * 0.24 + 0.06, 2.25, frameC, 'z');
+    d.box(px - 0.5, w + s * 0.3 - 0.04, 0, px + 0.5, w + s * 0.3 + 0.04, 2.15, paint(0x39606a, 0.5, 0.1), 'z');
+    d.box(px - 0.18, w + s * 0.34 - 0.02, 1.35, px + 0.18, w + s * 0.34 + 0.02, 1.85, paint(0xcfe0ff, 0.2, 0, 0.12), '');
+    d.box(px - 0.25, w + s * 0.5 - 0.22, 2.55, px + 0.25, w + s * 0.5 + 0.22, 2.65, dark, '');
+    d.box(px - 0.2, w + s * 0.5 - 0.16, 2.5, px + 0.2, w + s * 0.5 + 0.16, 2.55, paint(0xffe6c0, 0.5, 0, 1), '');
+    d.fine = true;
+    for (const v of [-0.25, 0.25]) d.bar([px + 7 + v, w + s * 0.42, 0.4], [px + 7 + v, w + s * 0.42, height + 0.6], 0.05, paint(0xa8822a, 0.6));
+    for (let z = 0.6; z < height + 0.5; z += 0.3) d.bar([px + 6.75, w + s * 0.42, z], [px + 7.25, w + s * 0.42, z], 0.03, paint(0xa8822a, 0.6), 3);
+    d.box(px - 4, w + s * 0.35 - 0.14, 0.9, px - 3.1, w + s * 0.35 + 0.14, 2.1, paint(0x5d6668, 0.55, 0.2), '');
+    for (const [a, b, z] of [[-3.55, -3.55, 2.1], [-3.2, -3.2, 2.1]] as const) d.bar([px + a, w + s * 0.32, z], [px + b, w + s * 0.32, height - 2.7], 0.06, dark, 5);
+    d.fine = false;
   }
   for (const [x, dir] of [[x0, -1], [x1, 1]] as const) {
-    const F = (p: number[][], c = skin): void => {
-      d.face(dir > 0 ? p : [...p].reverse(), c);
-      d.face((dir > 0 ? [...p].reverse() : p).map((v) => [v[0] - dir * 0.3, v[1], v[2]]), inner);
+    const X = x + dir * 0.2, I = x - dir * 0.1;
+    // Vu de dehors, v va de gauche à droite.
+    const P = (xx: number, v: number, z: number, face: number): number[] => [xx, y + face * dir * v, z];
+    const both = (q: readonly (readonly [number, number])[], plinth: number): void => {
+      sheets.face(q.map(([v, z]) => P(X, v, z, 1)), { tint, kind: 'wall', plinth, seed: 0.3, u0: 20 + q[0][0] });
+      sheets.face(q.map(([v, z]) => P(I, v, z, -1)), { tint: inner, kind: 'inner', plinth, seed: 0.7, u0: 20 + q[0][0] });
     };
-    const X = x + dir * 0.2;
-    F([[X, y - half, 0], [X, y - 7.2, 0], [X, y - 7.2, height], [X, y - half, height]]);
-    F([[X, y + 7.2, 0], [X, y + half, 0], [X, y + half, height], [X, y + 7.2, height]]);
-    F([[X, y - 7.2, 6.3], [X, y + 7.2, 6.3], [X, y + 7.2, height], [X, y - 7.2, height]]);
-    F([[X, y - half, height], [X, y + half, height], [X, y, height + rise]]);
-    // L'encadrement, à bandes.
-    for (let k = 0; k < 10; k++) for (const s of [1, -1]) d.box(x - 0.35, y + s * 7.2 - (s > 0 ? 0 : 0.3), 0.63 * k, x + 0.35, y + s * 7.2 + (s > 0 ? 0.3 : 0), 0.63 * (k + 1), paint(k % 2 ? 0xc79a24 : 0x1c1d1f, 0.6), '');
-    d.frame([X + dir * 0.06, y, 6.75], dir > 0 ? Math.PI / 2 : -Math.PI / 2);
-    d.text('HANGAR 7', 0, -0.02, 0, 0.95, paint(0xe0dccf, 0.7), { align: 'center' });
+    both([[-half, 0], [-7.2, 0], [-7.2, height], [-half, height]], 1.1);
+    both([[7.2, 0], [half, 0], [half, height], [7.2, height]], 1.1);
+    both([[-7.2, 6.3], [7.2, 6.3], [7.2, height], [-7.2, height]], 0);
+    both([[-half, height], [half, height], [0, height + rise]], 0);
+    // Les rives, les cornières, la lisse qui coupe le pignon.
+    for (const s of [1, -1]) {
+      d.bar([X + dir * 0.45, y + s * (half + 0.72), height - 0.2], [X + dir * 0.45, y, height + rise - 0.02], 0.22, dark, 4);
+      d.box(X - 0.06, y + s * (half + 0.1) - 0.14, 0, X + 0.1, y + s * (half + 0.1) + 0.14, height - 0.1, dark, 'z');
+      d.box(X - 0.04, y + s * 7.2 - (s > 0 ? 0.02 : 4.8 - 0.02), height - 0.1, X + 0.08, y + s * 7.2 + (s > 0 ? 4.8 - 0.02 : 0.02), height + 0.08, dark, '');
+    }
+    d.box(X - 0.04, y - 7.2, height - 0.1, X + 0.08, y + 7.2, height + 0.08, dark, '');
+    // Le vantail levé, replié sous le linteau : sa tranche, ses rails, son enrouleur.
+    d.box(x - 0.2, y - 7.2, 6.02, x + 0.25, y + 7.2, 6.3, frameC, '');
+    sheets.face([P(X + dir * 0.03, -7.1, 5.55, 1), P(X + dir * 0.03, 7.1, 5.55, 1), P(X + dir * 0.03, 7.1, 6.1, 1), P(X + dir * 0.03, -7.1, 6.1, 1)], { tint: 0x3c5a66, kind: 'sectional', seed: 0.5 });
+    sheets.face([P(I - dir * 0.03, -7.1, 5.55, -1), P(I - dir * 0.03, 7.1, 5.55, -1), P(I - dir * 0.03, 7.1, 6.1, -1), P(I - dir * 0.03, -7.1, 6.1, -1)], { tint: 0x3c5a66, kind: 'sectional', seed: 0.5 });
+    // L'encadrement, à bandes ; un butoir de béton de chaque côté.
+    for (const s of [1, -1]) {
+      for (let k = 0; k < 10; k++) d.box(x - 0.35, y + s * 7.2 - (s > 0 ? 0 : 0.3), 0.63 * k, x + 0.35, y + s * 7.2 + (s > 0 ? 0.3 : 0), 0.63 * (k + 1), paint(k % 2 ? 0xa8822a : 0x1c1d1f, 0.6), '');
+      // Les projecteurs du pignon, une porte de service, un extincteur sous auvent.
+      const v = y + s * 9.6;
+      d.box(X - 0.02, v - 0.55, 0, X + dir * 0.12, v + 0.55, 2.2, frameC, 'z');
+      d.box(X + dir * 0.1 - 0.03, v - 0.46, 0, X + dir * 0.1 + 0.05, v + 0.46, 2.1, paint(0x39606a, 0.5, 0.1), 'z');
+      d.box(X + dir * 0.5 - 0.22, v - 0.25, 3.0, X + dir * 0.5 + 0.22, v + 0.25, 3.1, dark, '');
+      d.box(X + dir * 0.5 - 0.16, v - 0.2, 2.95, X + dir * 0.5 + 0.16, v + 0.2, 3.0, paint(0xffe6c0, 0.5, 0, 1), '');
+      d.bar([X, v, 3.05], [X + dir * 0.5, v, 3.05], 0.07, dark);
+      const sign = [[X + dir * 0.04, v - 0.75, 3.6], [X + dir * 0.04, v + 0.75, 3.6], [X + dir * 0.04, v + 0.75, 4.35], [X + dir * 0.04, v - 0.75, 4.35]];
+      d.face(dir > 0 ? sign : [...sign].reverse(), paint(s > 0 ? 0xb9942a : 0x2c5a7a, 0.6));
+      d.frame([X + dir * 0.06, v, 3.82], dir > 0 ? Math.PI / 2 : -Math.PI / 2);
+      d.fine = true;
+      d.text(s > 0 ? '6 M' : '10 KM/H', 0, -0.01, 0, 0.3, paint(s > 0 ? 0x16181a : 0xe0dccf, 0.6), { align: 'center' });
+      d.fine = false;
+      d.world();
+    }
+    d.frame([X + dir * 0.06, y, 6.95], dir > 0 ? Math.PI / 2 : -Math.PI / 2);
+    d.text('HANGAR 7', 0, -0.02, 0, 0.8, paint(0xcfc9ba, 0.75), { align: 'center' });
     d.world();
+    // Un évent grillagé au pignon.
+    for (let k = 0; k < 7; k++) d.box(X - 0.02, y - 1.1, 8.95 + 0.14 * k, X + dir * 0.1, y + 1.1, 9.02 + 0.14 * k, dark, '');
   }
   for (let x = x0 + 0.5; x <= x1; x += 10.5) {
     for (const s of [1, -1]) {
+      d.box(x - 0.34, y + s * (half - 0.5) - 0.34, 0, x + 0.34, y + s * (half - 0.5) + 0.34, 0.5, paint(0x8a8880, 0.9), 'z');
       d.box(x - 0.2, y + s * (half - 0.55) - 0.2, 0, x + 0.2, y + s * (half - 0.55) + 0.2, height, steel, 'zZ');
       d.bar([x, y + s * (half - 0.4), height - 0.2], [x, y, height + rise - 0.3], 0.35, steel);
     }

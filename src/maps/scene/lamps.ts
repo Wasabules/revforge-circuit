@@ -236,7 +236,8 @@ export class GlowLayer {
       uniforms: this.uniforms,
       transparent: true,
       depthWrite: false,
-      blending: THREE.AdditiveBlending,
+      // Une lueur s'ajoute sans rien couvrir : dans le miroir, sa part de ciel reste.
+      blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor,
       vertexShader: /* glsl */ `
 attribute vec4 aAt;
 attribute vec4 aTint;
