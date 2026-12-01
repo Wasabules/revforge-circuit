@@ -209,17 +209,15 @@ vec3 paintTone(float s, float d, float e) { return vec3(0.78, 0.78, 0.75); }
   await breathe();
   const leaf = new PlantLayer(map.plants, { near: q === 'low' ? 24 : q === 'high' ? 70 : 42, middle: q === 'low' ? 60 : q === 'high' ? 170 : 105, far: 1700, sun: sky.direction, sunColor: 0xfff4dc, ambient: sky.ambient });
   scene.add(leaf);
-  if (q !== 'low') {
-    scene.add(new GrassLayer(ground, {
-      radius: q === 'high' ? 60 : 42, chunk: 8, perChunk: q === 'high' ? 200 : 130, kinds: GRASS_KINDS, tint: 0xd8e0b4, uniforms: leaf.uniforms,
-      pick: (x, y, _s, r) => {
-        if (paved(x, y) < 1.5 || clearance(ground, x, y) < 1) return null;
-        const wild = smooth(-0.1, 0.4, fbm(x / 46, y / 46, 2, 5));
-        if (inner(x, y) < 20) return r < 0.35 ? { kind: 0, scale: 0.35 + 0.4 * r } : null;
-        return r < 0.2 + 0.4 * wild ? { kind: 1, scale: 0.5 + 0.5 * r } : { kind: 0, scale: 0.5 + 0.5 * r };
-      },
-    }));
-  }
+  scene.add(new GrassLayer(ground, {
+    radius: q === 'high' ? 60 : q === 'low' ? 32 : 42, chunk: 8, perChunk: q === 'high' ? 170 : q === 'low' ? 60 : 130, kinds: GRASS_KINDS, tint: 0xd8e0b4, uniforms: leaf.uniforms, sparse: q === 'low',
+    pick: (x, y, _s, r) => {
+      if (paved(x, y) < 1.5 || clearance(ground, x, y) < 1) return null;
+      const wild = smooth(-0.1, 0.4, fbm(x / 46, y / 46, 2, 5));
+      if (inner(x, y) < 20) return r < 0.35 ? { kind: 0, scale: 0.35 + 0.4 * r } : null;
+      return r < 0.2 + 0.4 * wild ? { kind: 1, scale: 0.5 + 0.5 * r } : { kind: 0, scale: 0.5 + 0.5 * r };
+    },
+  }));
   const props = propLayer(map.props);
   scene.add(props);
   scene.setProps(props.set);

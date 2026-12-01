@@ -196,13 +196,16 @@ export class Simulation {
     const s = this.seats[k];
     const b = s.car.body.position;
     const x = Number.isFinite(b[0]) ? b[0] : this.map.spawns[0].position[0], y = Number.isFinite(b[1]) ? b[1] : this.map.spawns[0].position[1];
-    const p = this.map.rescue(x, y);
+    // Un pilote revient sur son tracé à lui : le retour de la carte peut en viser un autre, trop loin, où il serait aussitôt perdu de nouveau.
+    const driver = k === 0 ? this.auto : s.driver;
+    const back = this.map.rescue(x, y);
+    const p = driver ? driver.home(x, y) : { x: back.position[0], y: back.position[1], heading: back.heading };
     const c = Math.cos(p.heading), n = Math.sin(p.heading);
-    let px = p.position[0], py = p.position[1];
+    let px = p.x, py = p.y;
     const busy = (): boolean => this.seats.some((o) => o !== s && Math.hypot(o.car.body.position[0] - px, o.car.body.position[1] - py) < 5);
     for (const [along, lane] of [[0, 0], [0, 2.6], [0, -2.6], [-8, 0], [-8, 2.6], [8, 0], [-16, 0]]) {
-      px = p.position[0] + c * along - n * lane;
-      py = p.position[1] + n * along + c * lane;
+      px = p.x + c * along - n * lane;
+      py = p.y + n * along + c * lane;
       if (!busy()) break;
     }
     s.car.place(px, py, p.heading);
@@ -340,7 +343,7 @@ export class Simulation {
       s.roof = b.axes[8] < 0.35 && speed < 2 ? s.roof + dt : 0;
       const out = !(p[0] > bounds.x0 - 20 && p[0] < bounds.x1 + 20 && p[1] > bounds.y0 - 20 && p[1] < bounds.y1 + 20) || !Number.isFinite(p[2] + b.orientation[0] + b.velocity[0] + b.angular[0]);
       if (out) this.recover(k);
-      else if (s.roof > ROOF_SECONDS) this.rescue(k);
+      else if (s.roof > ROOF_SECONDS || (this.map.water !== undefined && p[2] < this.map.water)) this.rescue(k);
     }
     const p = this.player.body.position, v = this.player.body.velocity;
     this.chrono?.step(p[0], p[1], v[0], v[1], world.time, dt);

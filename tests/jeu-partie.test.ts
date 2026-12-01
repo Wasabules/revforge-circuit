@@ -76,6 +76,20 @@ test('retournée, elle est reposée sur le tracé ; hors de la carte aussi', asy
   s.destroy();
 });
 
+test('un pilote automatique perdu revient sur son tracé, une fois, même si le retour de la carte en vise un autre', async () => {
+  const map = createTestMap();
+  // Un second tracé, à l'écart : l'anneau, décalé de 300 m ; le retour de la carte ne connaît que le premier.
+  const far = { ...map.routes[0], line: map.routes[0].line.map(([x, y, z]): [number, number, number] => [x + 300, y, z]) };
+  const s = new Simulation(await library(), { ...map, bounds: { ...map.bounds, x1: map.bounds.x1 + 600 }, routes: [map.routes[0], far] }, { cars: [{ body: 'compact' }], settings: { ...DEFAULT_SETTINGS } });
+  s.route = 1;
+  s.command({ name: 'auto', on: true });
+  steps(s, 2);
+  expect(s.seats[0].rescues).toBe(1);
+  const [x, y] = s.player.body.position;
+  expect(Math.min(...far.line.map((p) => Math.hypot(p[0] - x, p[1] - y)))).toBeLessThan(6);
+  s.destroy();
+});
+
 test('le chronomètre : départ, portes dans l’ordre, tour, écart au meilleur', () => {
   const route = createTestMap().routes[0];
   const c = new Chrono(route, null);

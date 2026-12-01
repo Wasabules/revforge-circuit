@@ -265,7 +265,7 @@ ${PUDDLES.map(([x, y, a, b, h]) => `  { vec2 e = p - vec2(${f(x)}, ${f(y)}); if 
     ao: (x, y) => (x > HANGAR.x0 && x < HANGAR.x1 && Math.abs(y - HANGAR.y) < HANGAR.half ? 0.5 : 1),
     box: { x0: DOCK.x0, x1: DOCK.x1, y0: 0, y1: DOCK.y1 },
   }, material.ground);
-  scene.addGround({ material: material.ground, terrain: material.ground, fine: material.ground, dispose: () => material.dispose() }, [], tiles);
+  scene.addGround(material.base, [], tiles);
   for (const m of markTiles(portMarks(map), map.ground, 256, material.paint)) scene.add({ object: m });
   scene.add(farGround(sky.style.fog.density));
   scene.add(waterLayer({ pools: [{ x0: -1400, x1: 1400, y0: -900, y1: 0.2, z: QUAY.water }], ambient: sky.ambient, mirror, deep: 0x2a2640, fog: sky.style.fog, waves: 1.25 }));

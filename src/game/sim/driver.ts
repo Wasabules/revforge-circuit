@@ -4,6 +4,9 @@ import type { CarHost } from '../physics/carHost.ts';
 import { clamp } from '../physics/linear.ts';
 import type { RacingLine } from './line.ts';
 
+/** Sous cette adhérence du tracé, on ne conduit plus comme sur un sol qui tient. */
+const SLIPPERY = 0.5;
+
 export class RouteDriver {
   index = 0;
   private side = 0;
@@ -32,6 +35,23 @@ export class RouteDriver {
     this.stuck = 0;
     this.lost = false;
     this.done = false;
+  }
+
+  /** Où reposer une voiture perdue : sur sa ligne à lui, le point le plus proche. */
+  home(x: number, y: number): { x: number; y: number; heading: number } {
+    const l = this.line;
+    let d2 = Infinity, at = 0;
+    for (let k = 0; k < l.n; k++) {
+      const d = (l.x[k] - x) ** 2 + (l.y[k] - y) ** 2;
+      if (d < d2) {
+        d2 = d;
+        at = k;
+      }
+    }
+    // Pas tout au bout d'une ligne ouverte : il faut de quoi repartir.
+    if (!l.closed) at = Math.min(at, l.n - 12);
+    const a = l.closed ? (at + l.n - 1) % l.n : Math.max(0, at - 1), b = (at + 1) % l.n;
+    return { x: l.x[at], y: l.y[at], heading: Math.atan2(l.y[b] - l.y[a], l.x[b] - l.x[a]) };
   }
 
   drive(car: CarHost, cars: readonly CarHost[], dt: number): void {
@@ -91,6 +111,11 @@ export class RouteDriver {
     c.throttle = clamp(0.35 * e + 0.12, 0, 1);
     c.brake = e < -0.6 ? clamp(-0.16 * e, 0, 1) : 0;
     if (c.brake > 0) c.throttle = 0;
+    // Sur la neige ou la glace, le pied se dose, et se lève quand la voiture part en travers.
+    if (l.grip[near] < SLIPPERY) {
+      const slide = Math.abs(b.velocity[0] * a[3] + b.velocity[1] * a[4]) / Math.max(Math.abs(v), 4);
+      c.throttle = Math.min(c.throttle, 0.12 + 0.75 * l.grip[near] + 0.1 * Math.max(0, 1 - Math.abs(v) / 4)) * clamp(1.4 - 5 * slide, 0.1, 1);
+    }
     c.handbrake = 0;
     this.stuck = Math.abs(v) < 1 ? this.stuck + dt : 0;
     if (this.stuck > 4) this.lost = true;

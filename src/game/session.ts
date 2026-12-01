@@ -197,7 +197,8 @@ export class Session {
       this.boxes.push({ matrix: view.model.frame.matrixWorld, min: new THREE.Vector3(-p.length / 2 - 0.2, -p.width / 2 - 0.25, 0.06), max: new THREE.Vector3(p.length / 2 + 0.2, p.width / 2 + 0.25, p.height + 0.25) });
     });
     const under: GroundSample = { height: 0, normal: [0, 0, 1], surface: 'asphalt', grip: 1 };
-    this.effects.marks.ground = (x, z) => this.map.ground(x, -z, under).height;
+    this.effects.marks.ground = (x, z) => this.map.ground(x, -z, under).height + (this.mapScene.skin?.(x, -z) ?? 0);
+    this.effects.trail = this.mapScene.trail?.bind(this.mapScene) ?? null;
     scene.add(this.effects.root);
     this.mapScene.adopt?.(scene);
     this.dark = this.measureLight() < 0.35;

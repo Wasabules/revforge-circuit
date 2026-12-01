@@ -5,7 +5,7 @@ import type { GroundSample } from '../types.ts';
 import type { Block, Streets } from '../kit/blocks.ts';
 import { CURB_FACE, DROP_FADE } from '../kit/blocks.ts';
 import { clamp } from '../kit/num.ts';
-import { SKY_AMBIENT, type AmbientUniforms } from './groundMaterial.ts';
+import { SKY_AMBIENT, type AmbientUniforms, type GroundMaterial } from './groundMaterial.ts';
 import { LodTile } from './groundMesh.ts';
 import { LAMP_GLSL, type LampUniforms } from './lamps.ts';
 import { PARKED_GLSL, type ParkedShade } from './parked.ts';
@@ -397,7 +397,7 @@ const noMoon = ((): string => {
   return `${c.slice(0, at)}#if 0${c.slice(at + '#if ( NUM_DIR_LIGHTS > 0 ) && defined( RE_Direct )'.length)}`;
 })();
 
-export function urbanMaterial(o: UrbanStyle): { ground: THREE.MeshLambertMaterial; paint: THREE.MeshLambertMaterial; dispose(): void } {
+export function urbanMaterial(o: UrbanStyle): { ground: THREE.MeshLambertMaterial; paint: THREE.MeshLambertMaterial; base: GroundMaterial; dispose(): void } {
   const lin = (hex: number): THREE.Color => new THREE.Color().setHex(hex, THREE.SRGBColorSpace);
   const tones = (Object.keys(URBAN) as (keyof typeof URBAN)[]).flatMap((k) => (o.tones?.[k] ?? TONES[k]).map(lin));
   const uniforms: Record<string, THREE.IUniform> = {
@@ -641,12 +641,12 @@ normal = normalize(normal + normalize(vEx) * gSlope.x + normalize(vEy) * gSlope.
     return m;
   };
   const ground = make(false), paint = make(true);
-  return {
-    ground, paint,
-    dispose: () => {
-      ground.dispose();
-      paint.dispose();
-      o.lamps.uLampMap.value.dispose();
-    },
+  const dispose = (): void => {
+    ground.dispose();
+    paint.dispose();
+    o.lamps.uLampMap.value.dispose();
   };
+  // Pour le squelette du décor : un sol d'une seule matière. Rien n'y pousse (GrassLayer) : ni teinte à peindre, ni ombre cuite à lire.
+  const none = { uShade: { value: null }, uShadeBox: { value: null } };
+  return { ground, paint, dispose, base: { material: ground, terrain: ground, fine: ground, tint: ground, shade: none, dispose } };
 }

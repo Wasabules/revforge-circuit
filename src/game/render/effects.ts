@@ -3,6 +3,7 @@
 import * as THREE from 'three';
 import { GROUNDS } from '#revforge';
 import type { CarPhysics } from '../../cars/physics.ts';
+import type { MapScene } from '../../maps/types.ts';
 import { clamp } from '../physics/linear.ts';
 import { Marks, contactLength, rubbingPower, type Rub } from './marks.ts';
 import { CAR, HEAD, MAX_CARS, SPARKS_AT, SPARK_SIZE, WHEEL, carAt, wheelAt } from '../sim/protocol.ts';
@@ -260,6 +261,8 @@ export class Effects {
   readonly root = new THREE.Group();
   private readonly particles = new Particles();
   readonly marks = new Marks();
+  /** Ce que la carte dit de ses sols, s'ils ne sont pas ce que leur revêtement annonce (de la neige, un calcaire). */
+  trail: MapScene['trail'] | null = null;
   private readonly rub: Rub = { loose: false, amount: 0, lean: 0, width: 0, length: 0, reach: 0 };
   private readonly flames: Flame[][] = [];
   private readonly flash = new THREE.PointLight(0xff8c3a, 0, 7, 2);
@@ -355,16 +358,17 @@ export class Effects {
       const surface = GROUNDS[view[w + WHEEL.surface]] ?? 'asphalt';
       const sx = view[w + WHEEL.slipX], sy = view[w + WHEEL.slipY];
       const slip = Math.hypot(sx, sy);
-      const loose = DUST[surface];
+      const own = this.trail?.(x, -z, surface) ?? null;
+      const loose = own ? own.dust : DUST[surface];
       const loadShare = clamp(load / 3500, 0, 1.6);
       // Les forces du pneu sont dans ses axes : la puissance dissipée au contact (W).
       const power = Math.abs(view[w + WHEEL.fx] * sx) + Math.abs(view[w + WHEEL.fy] * sy);
       if (loose) {
-        const t = TRACK[surface];
+        const t = own ? own.track : TRACK[surface];
         rub.loose = true;
-        rub.amount = clamp(0.16 * loadShare + 0.045 * slip, 0, 0.42);
+        rub.amount = clamp(0.16 * loadShare + 0.045 * slip, 0, 0.42) * (own ? own.mark : 1);
         this.marks.lay(id, x, y, z, ahead.x / level, ahead.z / level, rub, t[0], t[1], t[2]);
-        const effort = clamp(speed * 0.05 + slip * 0.16, 0, 3.2) * clamp(loadShare, 0.2, 1.2) * (surface === 'grass' ? 0.4 : 1);
+        const effort = clamp(speed * 0.05 + slip * 0.16, 0, 3.2) * clamp(loadShare, 0.2, 1.2) * (own ? own.puff : surface === 'grass' ? 0.4 : 1);
         this.debt[id] += effort * 26 * dt;
         while (this.debt[id] > 1) {
           this.debt[id] -= 1;
@@ -373,7 +377,7 @@ export class Effects {
           // Ce que le pneu jette : vers l'arrière du glissement, un peu au hasard.
           const back = this.v.set(1, 0, 0).applyQuaternion(q);
           const throwing = clamp(sx, -8, 14) * 0.22;
-          const c = loose, d = CHIP[surface];
+          const c = loose, d = own ? own.chip : CHIP[surface];
           if (Math.random() < 0.42) {
             const s = 0.01 + Math.random() * 0.016;
             this.particles.spawn(Kind.chip, px, y + 0.06, pz, vx * 0.35 - back.x * throwing * 2 + (Math.random() - 0.5) * 2.4, 1 + Math.random() * (1.4 + 0.08 * speed), -vy * 0.35 - back.z * throwing * 2 + (Math.random() - 0.5) * 2.4, s, 0, 1, 0.7 + Math.random() * 0.4, d[0] * 0.7, d[1] * 0.7, d[2] * 0.7, 0);

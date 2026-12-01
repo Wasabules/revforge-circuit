@@ -21,3 +21,7 @@ export function mapEntry(key: MapKey): MapEntry {
 const named = Object.values(registry).map((m) => m.MAP_NAMES as Partial<Record<string, { fr: string; en: string }>> | undefined).find(Boolean) ?? {};
 /** Le nom que la carte se donne, s'il existe. */
 export const mapName = (key: MapKey, lang: 'fr' | 'en'): string | null => named[key]?.[lang] ?? null;
+
+const grounds = Object.values(registry).map((m) => m.MAP_GROUNDS as Partial<Record<string, Partial<Record<string, { fr: string; en: string }>>>> | undefined).find(Boolean) ?? {};
+/** Le nom que la carte donne à ce revêtement, s'il existe. */
+export const groundName = (key: MapKey, ground: string, lang: 'fr' | 'en'): string | null => grounds[key]?.[ground]?.[lang] ?? null;

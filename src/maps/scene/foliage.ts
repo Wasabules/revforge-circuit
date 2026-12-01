@@ -266,7 +266,7 @@ export class PlantSoup {
   }
 }
 
-export type Species = 'oak' | 'ash' | 'poplar' | 'birch' | 'spruce' | 'larch' | 'pine' | 'bush' | 'young';
+export type Species = 'oak' | 'ash' | 'poplar' | 'birch' | 'spruce' | 'larch' | 'pine' | 'bush' | 'young' | 'parasol' | 'cypress' | 'maritime' | 'holm';
 
 interface Shape {
   height: number;
@@ -282,6 +282,8 @@ interface Shape {
   tint: readonly [number, number, number];
   /** Ce que vaut l'image de loin face à l'arbre moyen, mesuré à l'écran à leur passage : l'arbre moyen s'y ramène en s'éloignant. */
   image: number;
+  /** Un fût nu sous la couronne : son image de loin le garde, même quand il passe sous le pixel. Sans lui, la couronne flotterait. */
+  bare?: boolean;
 }
 
 export const SPECIES: Record<Species, Shape> = {
@@ -293,6 +295,11 @@ export const SPECIES: Record<Species, Shape> = {
   larch: { height: 17, crown: [3.0, 2.0, 0], cell: CELL.larch, cell2: CELL.larch, bark: CELL.bark, trunk: 0.28, cards: [19, 11], card: [1, 1], conifer: true, tint: [1.06, 1, 0.8], image: 0.77 },
   pine: { height: 15, crown: [3.4, 5.0, 4.8], cell: CELL.pine, cell2: CELL.pine, bark: CELL.bark, trunk: 0.3, cards: [130, 40], card: [1.9, 3.2], tint: [0.92, 1, 0.86], image: 0.97 },
   bush: { height: 2.6, crown: [1.6, 0.1, 1.25], cell: CELL.bush, cell2: CELL.broadB, bark: CELL.bark, trunk: 0.05, cards: [34, 10], card: [0.8, 1.35], tint: [0.95, 0.98, 0.9], image: 0.83 },
+  // Le pin parasol : un fût nu, une large ombelle ; le pin maritime, plus haut et clair ; le chêne vert, trapu ; le cyprès, une flamme serrée.
+  parasol: { height: 10, crown: [4.9, 7.0, 1.2], cell: CELL.pine, cell2: CELL.pine, bark: CELL.bark, trunk: 0.3, cards: [130, 44], card: [1.6, 2.7], tint: [0.9, 1, 0.78], image: 0.97, bare: true },
+  maritime: { height: 13.5, crown: [3.0, 6.0, 3.6], cell: CELL.pine, cell2: CELL.pine, bark: CELL.bark, trunk: 0.28, cards: [110, 36], card: [1.8, 3.0], tint: [0.92, 1, 0.84], image: 0.97, bare: true },
+  holm: { height: 6.4, crown: [3.1, 1.3, 2.5], cell: CELL.small, cell2: CELL.broadB, bark: CELL.bark, trunk: 0.24, cards: [120, 38], card: [1.3, 2.2], tint: [0.6, 0.68, 0.56], image: 0.95, bare: true },
+  cypress: { height: 10, crown: [0.85, 0.3, 4.8], cell: CELL.pine, cell2: CELL.small, bark: CELL.bark, trunk: 0.16, cards: [110, 36], card: [1.05, 1.7], tint: [0.66, 0.8, 0.62], image: 0.95 },
   young: { height: 6.5, crown: [1.7, 1.6, 2.3], cell: CELL.small, cell2: CELL.broadB, bark: CELL.bark, trunk: 0.1, cards: [54, 16], card: [0.9, 1.6], tint: [1.05, 1.06, 0.86], image: 0.95 },
 };
 
@@ -347,7 +354,7 @@ export function buildPlant(species: Species, lod: 0 | 1, seed: number): PlantSou
     if (lod === 0) {
       const n = species === 'poplar' ? 5 : 7;
       for (let k = 0; k < n; k++) {
-        const a = (k * 6.283) / n + rng.range(-0.3, 0.3), z0 = cz + ch * rng.range(-0.1, 0.7), r = cr * rng.range(0.55, 0.85), up = ch * rng.range(0.25, 0.7);
+        const a = (k * 6.283) / n + rng.range(-0.3, 0.3), z0 = cz + (species === 'parasol' ? -0.22 * cz * rng.next() : ch * rng.range(-0.1, 0.7)), r = cr * rng.range(0.55, 0.85), up = species === 'parasol' ? cz + 0.7 * ch - z0 : ch * rng.range(0.25, 0.7);
         soup.tube([[lean[0] * 0.4, lean[1] * 0.4, z0], [Math.cos(a) * r * 0.5, Math.sin(a) * r * 0.5, z0 + up * 0.35], [Math.cos(a) * r, Math.sin(a) * r, z0 + up]], [s.trunk * 0.4, s.trunk * 0.24, 0.02], 4, s.bark, 0.8, 1);
       }
     }
@@ -366,14 +373,23 @@ export function buildPlant(species: Species, lod: 0 | 1, seed: number): PlantSou
       lumps.push([c0[0] + Math.cos(phi) * rr * cr * q, c0[1] + Math.sin(phi) * rr * cr * q, c0[2] + zz * ch * q + 0.1 * ch, (cr + ch) * 0.5 * rng.range(0.34, 0.48)]);
     }
   }
-  if (species === 'pine') for (const l of lumps) l[2] = cz + ch + (l[2] - c0[2]) * 0.85 + 0.5;
+  if (species === 'pine' || species === 'maritime') for (const l of lumps) l[2] = cz + ch + (l[2] - c0[2]) * 0.85 + 0.5;
+  // L'ombelle : des bosquets aplatis, en disque un peu bombé.
+  const umbel = species === 'parasol';
+  if (umbel) lumps.forEach((l, k) => {
+    const r = cr * 0.82 * Math.sqrt((k + 0.4) / lumps.length), phi = k * 2.399963;
+    l[0] = c0[0] + Math.cos(phi) * r;
+    l[1] = c0[1] + Math.sin(phi) * r;
+    l[2] = cz + 0.55 * ch + 1.1 * (1 - (r / cr) ** 2) + rng.range(-0.15, 0.15);
+    l[3] = rng.range(1.25, 1.6);
+  });
   const count = s.cards[lod], size = s.card[lod];
   for (let k = 0; k < count; k++) {
     const l = lumps[k % lumps.length];
     const zz = rng.range(-0.75, 1), phi = rng.next() * 6.283, rr = Math.sqrt(1 - zz * zz);
     const d = [Math.cos(phi) * rr, Math.sin(phi) * rr, zz];
     const rad = l[3] * rng.range(0.62, 1);
-    const c = [l[0] + d[0] * rad, l[1] + d[1] * rad, l[2] + d[2] * rad * 0.9];
+    const c = [l[0] + d[0] * rad, l[1] + d[1] * rad, l[2] + d[2] * rad * (umbel ? 0.5 : 0.9)];
     if (c[2] < 0.3) c[2] = 0.3 + 0.3 * rng.next();
     // Le panneau, à peu près tangent au bosquet.
     let ax = [-d[1], d[0], rng.range(-0.5, 0.5)];
@@ -465,6 +481,70 @@ export interface ImpostorAtlas {
   rows: number;
 }
 
+/** Ce qu'un fût garde au moins de large dans une image réduite (en points de cette image) : il reste plein, quoi qu'en fasse le filtre. */
+const TRUNK_TEXELS = 1.6;
+/**
+ * Dans les images réduites, un fût plus mince qu'un point s'efface et sa couronne flotte : on l'y redessine, à sa place et de sa couleur, jamais plus mince
+ * que `TRUNK_TEXELS`. `crown` : où commence la couronne (0 en haut de la case, 1 au pied).
+ */
+function keepTrunk(texture: THREE.DataTexture, stride: number, ox: number, oy: number, crown: number): void {
+  const levels = texture.mipmaps as unknown as { data: Uint8Array; width: number; height: number }[];
+  const base = levels[0].data;
+  const top = Math.round(PAD + crown * (IH - 2 * PAD)), foot = IH - PAD;
+  // Le fût de l'image entière, ligne à ligne : son milieu, sa largeur, sa couleur.
+  const tone = [0, 0, 0];
+  let seen = 0, known = IW / 2, width = 4;
+  const rows: [number, number, number][] = [];
+  for (let y = foot - 1; y >= top + 4; y--) {
+    let a = IW, b = -1;
+    for (let x = 0; x < IW; x++) {
+      const o = 4 * ((oy + y) * stride + ox + x);
+      // Le morceau de fût qui prolonge celui du dessous ; une branche qui pend à côté n'en est pas.
+      if (base[o + 3] < 128 || Math.abs(x + 0.5 - known) > width) continue;
+      a = Math.min(a, x);
+      b = Math.max(b, x);
+      for (let c = 0; c < 3; c++) tone[c] += base[o + c];
+      seen++;
+    }
+    if (b < a) continue;
+    known = (a + b + 1) / 2;
+    width = Math.max(2, Math.min(width * 1.15, b - a + 1));
+    rows.push([y, known, Math.min(width, 9)]);
+  }
+  for (let c = 0; c < 3; c++) tone[c] = seen ? tone[c] / seen : 80;
+  // Un fût est droit et s'amincit peu à peu : deux droites, et non les hasards de chaque ligne, qui le mouchetteraient une fois réduit.
+  const fit = (k: 1 | 2): ((y: number) => number) => {
+    const n = rows.length || 1, my = rows.reduce((t, r) => t + r[0], 0) / n, mv = rows.reduce((t, r) => t + r[k], 0) / n;
+    const slope = rows.reduce((t, r) => t + (r[0] - my) * (r[k] - mv), 0) / (rows.reduce((t, r) => t + (r[0] - my) ** 2, 0) || 1);
+    return rows.length > 4 ? (y) => mv + slope * (y - my) : () => (k === 1 ? IW / 2 : 4);
+  };
+  const mid = fit(1), wide = fit(2);
+  // Il monte jusque dans le feuillage : assez haut pour que la couronne soit pleine autour de lui.
+  let up = top, full = 0;
+  for (; up > PAD + (top >> 1) && full < 10; up--) {
+    const x = clamp(Math.round(mid(up)), 4, IW - 5);
+    let solid = true;
+    for (let q = -4; q <= 4; q++) solid &&= base[4 * ((oy + up) * stride + ox + x + q) + 3] > 128;
+    full = solid ? full + 1 : 0;
+  }
+  for (let l = 1; l < levels.length; l++) {
+    const { data, width: W } = levels[l], s = 1 << l;
+    for (let ty = Math.floor((oy + up) / s); ty < Math.floor((oy + foot) / s); ty++) {
+      const y = clamp(Math.round((ty + 0.5) * s - oy), up, foot - 1), x0 = ox + mid(y), half = 0.5 * Math.max(wide(y), TRUNK_TEXELS * s);
+      for (let tx = Math.floor((x0 - half) / s); tx <= Math.floor((x0 + half) / s); tx++) {
+        if (tx < ox / s || tx >= (ox + IW) / s) continue;
+        const cover = clamp((Math.min(x0 + half, (tx + 1) * s) - Math.max(x0 - half, tx * s)) / s, 0, 1), o = 4 * (ty * W + tx);
+        // Plein, et non à demi : un fût à cheval sur deux points les prend tous les deux.
+        const alpha = Math.round(255 * Math.min(1, 1.6 * cover));
+        if (alpha <= data[o + 3]) continue;
+        // Là où le feuillage commence, le fût garde sa couleur à lui : sans elle, une frange pâle.
+        for (let c = 0; c < 3; c++) data[o + c] = Math.round(mix(tone[c], data[o + c], data[o + 3] / 255));
+        data[o + 3] = alpha;
+      }
+    }
+  }
+}
+
 /** Les images de loin de ces essences, dans une seule texture (une colonne par essence, une ligne par vue). */
 export function impostors(species: readonly Species[]): ImpostorAtlas {
   foliageAtlas();
@@ -510,5 +590,11 @@ export function impostors(species: readonly Species[]): ImpostorAtlas {
     }
     fringe = next;
   }
-  return { texture: cutoutTexture(data, W, H, 0.42, 4), slots, columns, rows };
+  const texture = cutoutTexture(data, W, H, 0.42, 4);
+  species.forEach((sp, k) => {
+    if (!SPECIES[sp].bare && sp !== 'cypress') return;
+    const slot = slots.get(sp)!;
+    for (let v = 0; v < rows; v++) keepTrunk(texture, W, k * IW, v * IH, 1 - SPECIES[sp].crown[1] / slot.height);
+  });
+  return { texture, slots, columns, rows };
 }

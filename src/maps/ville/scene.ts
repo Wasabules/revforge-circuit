@@ -193,7 +193,7 @@ export async function villeScene(map: VilleMap, options: MapSceneOptions): Promi
     box: CITY,
     skip: (x, y) => x < CITY.x0 + 24 || x > CITY.x1 - 8 || y < CITY.y0 + 24 || y > CITY.y1 - 24,
   }, material.ground);
-  scene.addGround({ material: material.ground, terrain: material.ground, fine: material.ground, dispose: () => material.dispose() }, [], tiles);
+  scene.addGround(material.base, [], tiles);
   const p0 = map.routes[0].line[0], p1 = map.routes[0].line[1];
   for (const m of markTiles(villeMarks(map.streets, { x: p0[0], y: p0[1], heading: Math.atan2(p1[1] - p0[1], p1[0] - p0[0]) }), map.ground, 256, material.paint)) scene.add({ object: m });
   scene.add(courtyards(terrain));

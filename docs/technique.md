@@ -145,12 +145,43 @@ fixe y est dessiné par tranches, dans une carte de rechange, quand la boîte do
 copie. `MapScene.setShadows` change de niveau (`off`, `low`, `medium`, `high`) sans recompiler ni reconstruire. Les passages de finesse se fondent
 (`fade.ts`) : les panneaux d'un arbre se rétractent un à un, le bâti se trame, les rochers rentrent en terre, l'herbe lève.
 
+Deux champs facultatifs d'une carte : `water`, la hauteur sous laquelle une voiture est à l'eau (le jeu la repose), et `ceiling`, la voûte au-dessus d'un
+point (les caméras restent dessous). Le sol est une seule hauteur : sous un pont c'est le tablier, dans un tunnel la chaussée ; le décor dessine le reste
+(`src/maps/corniche`). La mer (`src/maps/scene/sea.ts`) est un plan jusqu'à l'horizon ; ce qui va plus loin que le plan du jeu passe par
+`src/maps/scene/deep.ts`, qui resserre sa profondeur devant celle du ciel.
+
+L'herbe (`src/maps/scene/grass.ts`, `grassAtlas.ts`, `groundTint.ts`) n'a pas de front. Le sol est déjà de l'herbe, de loin comme de près : ses
+touffes (taches claires, creux sombres, flanc au soleil) et sa lumière à contre-jour sont dans sa matière (`groundMaterial.ts`), qui se peint aussi
+vue de haut, sans lumière, dans une image qui se déroule sous l'œil. Ce qui pousse y lit la couleur du point d'où il sort, sa part d'herbe et sa
+hauteur ; l'atlas des touffes ne dit que ce qui varie autour de cette couleur, de moyenne nulle ; la lumière, l'ombre portée (lue par sommet) et
+l'ombre cuite sont celles du sol dessous. Une touffe qui naît ne s'en distingue donc pas, et ne prend ses propres tons (fougère, bruyère, épis,
+pétales) qu'en approchant.
+Les touffes d'une carte (`pick`) viennent en trois semis emboîtés, de portée doublée et de plus en plus rares ; chacune a sa distance de naissance,
+stable, et lève sur la moitié de cette distance, qui ne dépend que de l'œil, pas du regard. Une case est une ligne de texture : un seul appel de
+dessin pour toutes celles en vue. Elles se sèment en avance, étalées d'une image à l'autre ; ce qui est en vue et à portée se sème dans l'image même
+(un saut de caméra ne montre rien en train de pousser). Par-dessus, un tapis ras (`lawn`), calculé par la carte graphique seule là où la matière du
+sol est de l'herbe. Une carte n'a rien à faire : `BaseScene` donne à la couche les tuiles du sol et leur matière. Le bas niveau a les mêmes, plus
+rares. `scripts/herbe-banc.mjs` mesure ce qui apparaît : par couronne de distance, l'écart entre le sol nu et couvert et ce que change l'avance de
+l'œil ; un point du bas-côté qui s'approche ; l'écart d'une image à la suivante, déplacement compensé ; et un film.
+
+Le Lac de Givre (`src/maps/lac`) et la Carrière (`src/maps/carriere`) ajoutent deux champs facultatifs au décor : `MapScene.trail`, ce que des roues
+soulèvent et laissent sur un sol (poussière, éclats, trace), et `MapScene.skin`, l'épaisseur dessinée au-dessus du sol de la physique (la poudreuse), où se
+posent les traces. Un revêtement glissant est un sol de gravier ou d'herbe à l'adhérence réduite (`grip`), jamais un enrobé : le pneu y crisserait.
+`MAP_GROUNDS` dit comment l'appeler. Leurs modules communs sont dans `src/maps/scene` : `extra.ts` (les uniformes qu'une carte donne au sol), `drift.ts`
+(poudre et poussière au vent), `cracks.ts` (glace et argile fendues), `snowyTrees.ts` (la neige sur une plantation, et les conifères entiers à
+mi-distance), `scrub.ts` (des buissons dont le pied est sous terre, d'une seule finesse) et `lod.ts` (une tuile de terrain ne prend de grandes mailles que
+si elles suivent son relief, pour que rien ne flotte sur une arête). Les montagnes du lac (`mountains.ts`) sont un maillage en anneaux dont le relief porte
+les arêtes et les couloirs, l'ombre des crêtes étant cuite ; le nuanceur y ajoute les barres et répartit la neige selon la pente et l'exposition. Les
+fronts de la carrière (`faces.ts`) sont des blocs calés sur des bancs communs, chacun avec son écart, son biais et son arête cassée, taillés plus ou moins
+fin selon la distance de la piste. `tests/cartes-pieds.ts` mesure le pied des plantes contre le sol dessiné, finesse par finesse ;
+`tests/cartes-departs.test.ts`, qu'aucun départ ne finit contre un mur.
+
 Les cartes de nuit (`ville`, `port` ; `src/maps/scene/night.ts`) n'ajoutent aucune lumière three : `lamps.ts` cuit une fois, en plan, ce que les réverbères
 (et la lune) versent au sol, murs compris, et toutes les matières la lisent à leur place, voitures comprises (`MapScene.adopt`). `mirror.ts` rend dans une
 petite cible les seules lueurs et façades, vues de sous la route : `urban.ts` les y lit, nettes dans une flaque, étirées sur un enrobé mouillé. Les façades
 (`facades.ts`) sont des prismes dont les fenêtres, et les boutiques derrière leur vitrine, se calculent au point regardé ; le bardage du port aussi
-(`port/cladding.ts`). Une ville est un relief lisse où l'on pose des îlots (`kit/blocks.ts`) : la
-rue est ce qui reste entre eux, les carrefours n'ont rien à raccorder. Les voitures garées (`parked.ts`) sont celles du jeu, fondues dans un worker sans ce que nul ne voit du dehors, en cinq finesses instanciées ; la carte n'en
-connaît que l'encombrement (`kit/parked.ts`), d'où leurs murs et leur pose. `GameMap.ceiling` retient les caméras sous une voûte.
+(`port/cladding.ts`). Une ville est un relief lisse où l'on pose des îlots (`kit/blocks.ts`) : la rue est ce qui reste entre eux, les carrefours n'ont rien
+à raccorder. Les voitures garées (`parked.ts`) sont celles du jeu, fondues dans un worker sans ce que nul ne voit du dehors, en cinq finesses instanciées ;
+la carte n'en connaît que l'encombrement (`kit/parked.ts`), d'où leurs murs et leur pose.
 
 Les murs ne se déforment pas et les voitures non plus. Le tactile est sommaire.
