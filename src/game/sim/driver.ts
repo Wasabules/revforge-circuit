@@ -34,6 +34,23 @@ export class RouteDriver {
     this.done = false;
   }
 
+  /** Où reposer une voiture perdue : sur sa ligne à lui, le point le plus proche. */
+  home(x: number, y: number): { x: number; y: number; heading: number } {
+    const l = this.line;
+    let d2 = Infinity, at = 0;
+    for (let k = 0; k < l.n; k++) {
+      const d = (l.x[k] - x) ** 2 + (l.y[k] - y) ** 2;
+      if (d < d2) {
+        d2 = d;
+        at = k;
+      }
+    }
+    // Pas tout au bout d'une ligne ouverte : il faut de quoi repartir.
+    if (!l.closed) at = Math.min(at, l.n - 12);
+    const a = l.closed ? (at + l.n - 1) % l.n : Math.max(0, at - 1), b = (at + 1) % l.n;
+    return { x: l.x[at], y: l.y[at], heading: Math.atan2(l.y[b] - l.y[a], l.x[b] - l.x[a]) };
+  }
+
   drive(car: CarHost, cars: readonly CarHost[], dt: number): void {
     const l = this.line, b = car.body, a = b.axes;
     const c = car.controls;
