@@ -14,6 +14,8 @@ export default defineConfig({
       name: 'firefox',
       use: {
         browserName: 'firefox',
+        // En CI, sans carte graphique, Firefox n'a de WebGL que dans une fenêtre (sous un écran virtuel).
+        headless: process.env.REVFORGE_FIREFOX_WINDOW !== '1',
         // Aucun son ne sort : le volume général de Firefox est à zéro.
         launchOptions: { firefoxUserPrefs: { 'media.volume_scale': '0', 'media.autoplay.default': 0, 'webgl.force-enabled': true } },
       },

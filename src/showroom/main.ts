@@ -303,8 +303,9 @@ function adapt(dt: number): void {
   pace.count = pace.slow = 0;
 }
 function frame(now: number, fixed?: number): void {
-  const dt = fixed ?? Math.min((now - last) / 1000, 0.1);
-  last = now;
+  // La date d’une image peut précéder la dernière lue, après un long calcul : jamais de pas négatif.
+  const dt = fixed ?? Math.min(Math.max((now - last) / 1000, 0), 0.1);
+  last = Math.max(last, now);
   if (car && ready) tick(dt);
   if (flight) {
     flight.k = Math.min(1, flight.k + dt / 0.9);
@@ -395,7 +396,8 @@ export interface ShowroomHandle {
   hand: typeof hand;
   rig: typeof rig;
   bench: (on: boolean) => void;
-  step: (seconds: number) => void;
+  /** Avance du temps donné, puis dessine, sauf si `draw` est faux. */
+  step: (seconds: number, draw?: boolean) => void;
   model: () => CarModel;
   info: () => { triangles: number; calls: number };
 }
@@ -423,9 +425,9 @@ const handle: ShowroomHandle = {
     lift = on ? 0.34 : 0;
     build();
   },
-  step: (seconds) => {
+  step: (seconds, draw = true) => {
     for (let k = 0; k < Math.round(seconds * 60); k++) tick(1 / 60);
-    frame(performance.now(), 0);
+    if (draw) frame(performance.now(), 0);
   },
   model: () => car,
   info: () => ({ triangles: renderer.info.render.triangles, calls: renderer.info.render.calls }),

@@ -7,7 +7,7 @@ import type { CarPhysics } from '../physics.ts';
 import { BodyKit, type Lod } from '../body/kit.ts';
 import { blade, contour, doorMirror, fixWinding, grille, handle, honeycomb, lamp, LENS, lightGuide, lightPanel, plate, projector, rowsOf, sharkFin, wipers } from '../body/details.ts';
 import { wheelCenterOf } from '../cabin/cabin.ts';
-import { BLACK, box2, dense, doorCut, fin, screen, sideWindows } from './common.ts';
+import { BLACK, box2, dense, doorCut, fin, finFoot, screen, sideWindows } from './common.ts';
 import { discRadius, type BuiltDesign, type Design } from './design.ts';
 
 /**
@@ -172,7 +172,7 @@ function build(p: CarPhysics, lod: Lod): BuiltDesign {
   const diffTop = (y: number): number => 0.385 + 0.04 * ramp(0.35, 0.6, y) - 0.12 * ramp(0.72, 0.84, y);
   const [diff, t2] = kit.split(t1, (_x, y, z) => z - diffTop(y), 0.001);
   kit.pierced(diff, BLACK, 0.003, 0.018, 0.06);
-  for (const y of [0.1, 0.22, 0.34]) kit.out.trim.addBoth(fin([T(y, 0.25).p[0] + 0.14, y, 0.15], 0.2, 0.14), BLACK);
+  for (const y of [0.1, 0.22, 0.34]) kit.out.trim.addBoth(fin([T(y, 0.3).p[0] + 0.14, y, finFoot(kit, T(y, 0.3).p[0] + 0.02)], 0.2, 0.12), BLACK);
   const [bump2, rest] = kit.split(t2, (_x, _y, z) => z - 0.6, 0.0015);
   kit.paint(bump2);
   kit.paint(rest);
