@@ -176,4 +176,12 @@ fronts de la carrière (`faces.ts`) sont des blocs calés sur des bancs communs,
 fin selon la distance de la piste. `tests/cartes-pieds.ts` mesure le pied des plantes contre le sol dessiné, finesse par finesse ;
 `tests/cartes-departs.test.ts`, qu'aucun départ ne finit contre un mur.
 
+Les cartes de nuit (`ville`, `port` ; `src/maps/scene/night.ts`) n'ajoutent aucune lumière three : `lamps.ts` cuit une fois, en plan, ce que les réverbères
+(et la lune) versent au sol, murs compris, et toutes les matières la lisent à leur place, voitures comprises (`MapScene.adopt`). `mirror.ts` rend dans une
+petite cible les seules lueurs et façades, vues de sous la route : `urban.ts` les y lit, nettes dans une flaque, étirées sur un enrobé mouillé. Les façades
+(`facades.ts`) sont des prismes dont les fenêtres, et les boutiques derrière leur vitrine, se calculent au point regardé ; le bardage du port aussi
+(`port/cladding.ts`). Une ville est un relief lisse où l'on pose des îlots (`kit/blocks.ts`) : la rue est ce qui reste entre eux, les carrefours n'ont rien
+à raccorder. Les voitures garées (`parked.ts`) sont celles du jeu, fondues dans un worker sans ce que nul ne voit du dehors, en cinq finesses instanciées ;
+la carte n'en connaît que l'encombrement (`kit/parked.ts`), d'où leurs murs et leur pose.
+
 Les murs ne se déforment pas et les voitures non plus. Le tactile est sommaire.

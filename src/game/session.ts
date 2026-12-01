@@ -200,6 +200,7 @@ export class Session {
     this.effects.marks.ground = (x, z) => this.map.ground(x, -z, under).height + (this.mapScene.skin?.(x, -z) ?? 0);
     this.effects.trail = this.mapScene.trail?.bind(this.mapScene) ?? null;
     scene.add(this.effects.root);
+    this.mapScene.adopt?.(scene);
     this.dark = this.measureLight() < 0.35;
     this.setLights(this.dark);
     step('loadingPhysics', 0.85);

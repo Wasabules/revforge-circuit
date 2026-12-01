@@ -97,6 +97,7 @@ function placeCar(x: number, y: number, heading: number): void {
   const o = new THREE.Vector3(...p.position).applyQuaternion(q);
   car.setPose([x + o.x, y + o.y, g.height + o.z], [q.w, q.x, q.y, q.z]);
   car.update(car.state);
+  decor?.adopt?.(scene);
 }
 
 /** L'œil d'un joueur : à `back` m derrière la voiture, `up` m au-dessus, `side` m à gauche. */

@@ -16,6 +16,8 @@ const VIEWS = {
   lac: ['coupe', ['depart', 2, { back: 7.5 }], ['miroir', 1835, {}], ['sapins', 900, {}], ['cercle', null, { at: [150, -23, 0], back: 9, up: 2.6 }]],
   corniche: ['coupe', ['pinede', 250, {}], ['balcon', 2240, { side: -1.6 }], ['galerie', 2910, { back: 7, up: 1.8, side: -1.2 }], ['viaduc', 4330, { up: 2.6 }], ['village', 5255, {}], ['fourche', 5790, { up: 2.4 }]],
   foret: ['compact', ['depart', 12, {}], ['gue', 1915, {}], ['sous-bois', 1180, {}]],
+  ville: ['coupe', ['boulevard', 60, { back: 7, up: 2.2 }], ['paves', 650, { back: 7, up: 2.2 }], ['verriers', 1560, { back: 7, up: 2 }], ['place', null, { at: [403, 397, -1.55], back: 7, up: 2.8 }], ['tunnel', 1660, { back: 7, up: 2 }], ['quai', 2350, { back: 7, up: 2 }], ['horloge', 1420, { back: 7, up: 2.2 }]],
+  port: ['supercar', ['depart', 20, { back: 8, up: 2.4 }], ['conteneurs', 190, { back: 8, up: 2.4 }], ['tremplin', 555, { back: 9, up: 2.6 }], ['hangar', 1085, { back: 9, up: 2.4 }], ['quai', 1500, { back: 9, up: 2.4 }]],
 };
 mkdirSync(out, { recursive: true });
 const browser = await chromium.launch({ headless: true, args: ['--use-angle=gl', '--ignore-gpu-blocklist', '--mute-audio'] });
@@ -26,6 +28,8 @@ for (const [map, [car, ...views]] of Object.entries(VIEWS)) {
   page.on('console', (m) => m.type() === 'error' && console.error('console :', m.text()));
   await page.goto(`${url}cartes.html?carte=${map}&bare=1&ratio=1&qualite=high&voiture=${car}`);
   await page.waitForFunction(() => globalThis.cartes?.ready, null, { timeout: 180000 });
+  // Les voitures garées prennent leur finesse de près un peu après le reste.
+  await page.waitForFunction(() => { const g = globalThis.cartes.scene.getObjectByName('garees'); globalThis.cartes.step(1, 1); return !g || g.userData.fine; }, null, { timeout: 60000 });
   const shot = async (name) => {
     await page.evaluate(() => globalThis.cartes.step(4, 3));
     await page.screenshot({ path: `${out}/${map}-${name}.jpg`, quality: 90, type: 'jpeg' });

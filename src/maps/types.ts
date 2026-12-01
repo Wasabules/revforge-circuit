@@ -43,7 +43,7 @@ export interface Post {
 /** Un objet qu'on renverse : le jeu lui donne sa physique, le décor dessine `kind` à sa pose. */
 export interface Prop {
   pose: Pose;
-  kind: 'cone' | 'barrel' | 'tyre' | 'board';
+  kind: 'cone' | 'barrel' | 'tyre' | 'board' | 'bin';
 }
 
 /** Le tracé à suivre, pour le chronomètre, le retour sur la piste et la mini-carte. */
@@ -96,6 +96,8 @@ export interface MapScene {
   /** Pose le ciel, le brouillard, le soleil et l'exposition de la carte. `focus` : où l'ombre portée doit être fine. */
   light(scene: Scene, renderer: WebGLRenderer, focus: V3): void;
   dispose(): void;
+  /** Les voitures viennent d'entrer dans la scène : la carte peut donner sa lumière à leurs matières (une nuit de réverbères), avant qu'elles ne se compilent. */
+  adopt?(scene: Scene): void;
   /** Change les ombres portées sans reconstruire le décor. */
   setShadows?(level: ShadowLevel): void;
   /** Ce que les pneus soulèvent en ce point (repère de la carte), s'il diffère de ce que dit le revêtement ; null, le revêtement décide. Sans allocation. */
