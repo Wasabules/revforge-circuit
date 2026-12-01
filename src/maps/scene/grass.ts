@@ -512,6 +512,7 @@ export class GrassLayer implements Layer {
   private readonly texture: THREE.DataTexture;
   private readonly rowAttribute: THREE.InstancedBufferAttribute;
   private readonly blocks: THREE.InstancedBufferAttribute;
+  private readonly blanks = [[92, 111, 62, 255], [255, 255, 255, 255]].map((c) => new THREE.DataTexture(new Uint8Array(c), 1, 1));
   private readonly span = { z0: 0, z1: 0 };
   private readonly frustum = new THREE.Frustum();
   private readonly wide = new THREE.Frustum();
@@ -533,13 +534,14 @@ export class GrassLayer implements Layer {
     t.minFilter = t.magFilter = THREE.NearestFilter;
     t.generateMipmaps = false;
     t.needsUpdate = true;
-    const white = new THREE.DataTexture(new Uint8Array([255, 255, 255, 255]), 1, 1);
-    white.needsUpdate = true;
+    // Tant que le sol n'est pas là : un vert moyen, au soleil.
+    const [green, white] = this.blanks;
+    green.needsUpdate = white.needsUpdate = true;
     const tone = new THREE.Color().setHex(o.tint, THREE.SRGBColorSpace);
     this.uniforms = {
       uSunMaps: { value: SUN },
       uTufts: { value: t }, uAtlas: { value: atlas.texture }, uOwn: { value: atlas.own }, uTone: { value: tone },
-      uTint: { value: white }, uTintSpan: { value: 1 }, uHeight: { value: white }, uLawnHeight: { value: o.lawn ?? 0.1 },
+      uTint: { value: green }, uTintSpan: { value: 1 }, uHeight: { value: white }, uLawnHeight: { value: o.lawn ?? 0.1 },
       uShade: { value: white }, uShadeBox: { value: new THREE.Vector4(0, 0, 1, 1) },
       uSkyUp: o.uniforms.uSkyUp, uSkyDown: o.uniforms.uSkyDown, uTime: o.uniforms.uTime, uWind: o.uniforms.uWind,
     };
@@ -662,7 +664,7 @@ export class GrassLayer implements Layer {
 
   dispose(): void {
     this.tint?.dispose();
-    this.texture.dispose();
+    for (const t of [this.texture, ...this.blanks]) t.dispose();
     for (const m of [this.tufts, this.lawn]) {
       m.geometry.dispose();
       m.material.dispose();
