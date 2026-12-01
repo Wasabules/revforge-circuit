@@ -16,6 +16,10 @@ export class CarView {
   readonly model: CarModel;
   /** Une caméra de près demande le niveau fin quelle que soit la taille à l'écran. */
   fine = false;
+  /** La voiture qu'on suit : un seul niveau, quelle que soit sa taille à l'écran. */
+  near = false;
+  /** Le modèle le plus fin, pour la voiture qu'on suit ; sinon l'allégé. */
+  heavy = true;
   lights = false;
   private readonly position = [0, 0, 0];
   private readonly orientation = [1, 0, 0, 0];
@@ -76,7 +80,7 @@ export class CarView {
     const m = this.model;
     const d = Math.max(0.5, camera.position.distanceTo(m.root.position));
     const pixels = (this.physics.height * height) / (2 * d * Math.tan((camera.fov * Math.PI) / 360));
-    let want = this.fine ? 0 : BOUNDS.findIndex((b) => pixels > b);
+    let want = this.fine ? 0 : this.near ? (this.heavy ? 0 : 1) : BOUNDS.findIndex((b) => pixels > b);
     if (want < 0) want = 3;
     want = Math.max(want, this.best);
     // Le plus proche niveau présent, plus simple d'abord.
@@ -84,7 +88,7 @@ export class CarView {
     while (want > 0 && !this.garage.has(this.physics, want as Lod)) want--;
     if (want !== m.lod) {
       const edge = BOUNDS[Math.min(want, m.lod)];
-      if (this.fine || Math.abs(pixels - edge) > edge * 0.08) {
+      if (this.fine || this.near || Math.abs(pixels - edge) > edge * 0.08) {
         m.setLod(want as Lod);
         // Un niveau construit pendant qu'on est à l'intérieur a ses vitres, lui aussi.
         const clear = this.clear;

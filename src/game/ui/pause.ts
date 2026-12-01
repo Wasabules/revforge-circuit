@@ -1,8 +1,10 @@
 // La pause : reprendre, recommencer, régler les aides et la boîte, revoir les commandes.
 import type { PlayerSettings } from '../sim/protocol.ts';
 import { onLang, t, type TextKey } from './i18n.ts';
+import { imageSettings, type ImageDeps } from './image.ts';
 
 interface PauseDeps {
+  image: ImageDeps;
   settings: () => PlayerSettings;
   apply: (s: PlayerSettings) => void;
   resume: () => void;
@@ -28,6 +30,7 @@ const NAMES: Readonly<Record<string, string>> = { ArrowUp: '↑', ArrowDown: '�
 export class Pause {
   private layout: { get(code: string): string | undefined } | null = null;
   isOpen = false;
+  private tab: 'drive' | 'image' = 'drive';
 
   constructor(private readonly root: HTMLElement, private readonly d: PauseDeps) {
     // Le nom des touches suit le clavier quand le navigateur le dit (Chromium) ; sinon, la disposition américaine.
@@ -85,8 +88,28 @@ export class Pause {
       for (let k = 0; k < Math.min(spawns, 8); k++) add('button', '', chips, String(k + 1)).addEventListener('click', () => this.d.startFrom(k));
     }
     const s = this.d.settings();
-    const rows = add('div', 'rows', box);
-    add('h3', '', rows, t('settings'));
+    // Deux volets à la même place : la conduite, et l'image.
+    const middle = add('div', 'rows', box);
+    const tabs = add('div', 'tabs', middle);
+    const rows = add('div', 'pane', middle), image = add('div', 'pane image', middle);
+    const tab = (key: 'drive' | 'image', text: string): void => {
+      const b = add('button', '', tabs, text);
+      b.dataset.tab = key;
+      b.addEventListener('click', () => {
+        this.tab = key;
+        show();
+      });
+    };
+    const show = (): void => {
+      this.root.dataset.tab = this.tab;
+      rows.hidden = this.tab !== 'drive';
+      image.hidden = this.tab !== 'image';
+      tabs.querySelectorAll<HTMLButtonElement>('button').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.tab === this.tab)));
+    };
+    tab('drive', t('settings'));
+    tab('image', t('image'));
+    imageSettings(image, this.d.image);
+    show();
     const choice = <T extends string | boolean>(label: string, values: readonly [T, string][], get: () => T, put: (v: T) => void): void => {
       const row = add('div', 'choice', rows);
       add('span', 'what', row, label);

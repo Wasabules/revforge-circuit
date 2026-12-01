@@ -11,9 +11,11 @@ import type { GameGarage } from '../render/garage.ts';
 import { drawPhysics, type RaceOptions } from '../session.ts';
 import type { SimClient } from '../sim/client.ts';
 import type { MapInfo } from '../sim/protocol.ts';
+import { imageSettings, type ImageDeps } from './image.ts';
 import { currentLang, fixed, onLang, setLang, t, type TextKey } from './i18n.ts';
 
 interface HomeDeps {
+  image: ImageDeps;
   renderer: THREE.WebGLRenderer;
   library: Revforge;
   scout: () => SimClient;
@@ -46,6 +48,7 @@ export class Home {
   private readonly el: Record<string, HTMLElement> = {};
   visible = true;
   private built = false;
+  private imageOpen = false;
   /** La voiture choisie est montrée : on peut préparer la carte. */
   settled = false;
   private readonly physics: Record<BodyId, CarPhysics>;
@@ -313,7 +316,6 @@ export class Home {
     toggle(t('aid.traction'), () => s.aids.traction, (v) => { s.aids.traction = v; });
     toggle(t('aid.stability'), () => s.aids.stability, (v) => { s.aids.stability = v; });
     toggle(t('aid.steer'), () => s.steeringAssist, (v) => { s.steeringAssist = v; });
-    choice(t('quality'), (['low', 'medium', 'high'] as const).map((m) => [m, t(`quality.${m}`)] as [typeof m, string]), () => this.o.quality, (v) => { this.o.quality = v; });
     const vol = add('div', 'choice', panel);
     add('label', 'what', vol, t('volume')).setAttribute('for', 'volume');
     const range = add('input', '', vol);
@@ -324,6 +326,15 @@ export class Home {
     range.step = '0.01';
     range.value = String(this.d.volume());
     range.addEventListener('input', () => this.d.setVolume(Number(range.value)));
+
+    // L'image : repliée, elle a beaucoup de réglages.
+    const image = add('details', 'image', panel);
+    image.open = this.imageOpen;
+    image.addEventListener('toggle', () => {
+      this.imageOpen = image.open;
+    });
+    add('summary', '', image, t('image'));
+    imageSettings(add('div', '', image), this.d.image);
 
     const go = add('button', 'go', root, t('drive'));
     go.addEventListener('click', () => this.d.go());

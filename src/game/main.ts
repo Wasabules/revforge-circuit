@@ -9,26 +9,54 @@ import { MapCache } from './mapCache.ts';
 import { MAPS, SPARE, type MapKey } from './maps.ts';
 import { CAMERAS, type CameraMode } from './render/cameras.ts';
 import { GameGarage } from './render/garage.ts';
+import { graphicsOf, modestGpu, sanitized, type Graphics, type Scenery } from './render/graphics.ts';
+import { Pipeline } from './render/pipeline.ts';
 import { Session, type Quality, type RaceOptions } from './session.ts';
 import { SimClient } from './sim/client.ts';
 import type { PlayerInput, PlayerSettings } from './sim/protocol.ts';
 import { DEFAULT_SETTINGS } from './sim/settings.ts';
 import { Home } from './ui/home.ts';
-import { initialLang, onLang, setLang, t } from './ui/i18n.ts';
+import type { ImageDeps } from './ui/image.ts';
+import { fixed, initialLang, onLang, setLang, t } from './ui/i18n.ts';
 import { Pause } from './ui/pause.ts';
 
 const params = new URLSearchParams(location.search);
 setLang(initialLang());
 const $ = (id: string): HTMLElement => document.getElementById(id)!;
 
+// ── Le dessin ──
+const canvas = $('stage') as HTMLCanvasElement;
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance', preserveDrawingBuffer: params.has('shot') });
+renderer.toneMapping = THREE.NeutralToneMapping;
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFShadowMap;
+
+const pipeline = new Pipeline(renderer);
+const gpu = gpuName(renderer.getContext());
+
 // ── Ce qu'on garde d'une visite à l'autre ──
 const STORE = 'revforge-circuit.game';
-interface Kept { options: RaceOptions; volume: number }
+interface Kept { options: RaceOptions; volume: number; graphics: Graphics }
+/** La carte graphique, telle que le navigateur la nomme (Firefox n'en donne que la famille). */
+function gpuName(gl: WebGLRenderingContext | WebGL2RenderingContext): string {
+  let name = String(gl.getParameter(gl.RENDERER) ?? '');
+  // Chromium ne le dit que par cette extension, que Firefox juge dépassée.
+  if (!name || name === 'WebKit WebGL') {
+    const e = gl.getExtension('WEBGL_debug_renderer_info');
+    if (e) name = String(gl.getParameter(e.UNMASKED_RENDERER_WEBGL) ?? '');
+  }
+  // « ANGLE (Intel, Mesa Intel(R) UHD Graphics 630 (CFL GT2), OpenGL ES 3.2) » : le milieu suffit.
+  return /^ANGLE \([^,]*, (.*), [^,]*\)$/.exec(name)?.[1] ?? name;
+}
 const maps: MapKey[] = [...MAPS.map((m) => m.key), ...(MAPS.length === 0 || params.has('secours') ? [SPARE.key] : [])];
 
 function restore(): Kept {
   const options: RaceOptions = { map: maps[0], body: 'compact', paint: 0, opponents: 0, pops: 'preset', quality: 'medium', settings: { ...DEFAULT_SETTINGS, aids: { ...DEFAULT_SETTINGS.aids } } };
   let volume = 0.8;
+  // Une puce intégrée part du préréglage bas ; les autres, du moyen.
+  const first = modestGpu(gpu) ? 'low' : 'medium';
+  let graphics = graphicsOf(first);
+  options.quality = first;
   try {
     const kept = JSON.parse(localStorage.getItem(STORE) ?? 'null') as Partial<Kept> | null;
     if (kept?.options) {
@@ -37,6 +65,7 @@ function restore(): Kept {
       Object.assign(options.settings, settings, { aids: { ...options.settings.aids, ...settings?.aids } });
     }
     if (typeof kept?.volume === 'number') volume = kept.volume;
+    graphics = sanitized(kept?.graphics, graphics);
   } catch {
     // Rien de gardé : les réglages d'origine.
   }
@@ -49,7 +78,12 @@ function restore(): Kept {
   const quality = params.get('quality') as Quality | null;
   if (quality && ['low', 'medium', 'high'].includes(quality)) options.quality = quality;
   if (params.has('opponents')) options.opponents = Math.max(0, Math.min(7, Number(params.get('opponents')) || 0));
-  return { options, volume };
+  const set: Partial<Record<keyof Graphics, unknown>> = {};
+  for (const key of Object.keys(graphics) as (keyof Graphics)[]) {
+    const v = params.get(`image.${key}`);
+    if (v !== null) set[key] = /^-?[\d.]+$/.test(v) ? Number(v) : v === 'true' ? true : v === 'false' ? false : v;
+  }
+  return { options, volume, graphics: sanitized({ ...graphics, ...set }, graphics) };
 }
 const kept = restore();
 const keep = (): void => {
@@ -59,13 +93,6 @@ const keep = (): void => {
     // Sans stockage, les réglages valent pour cette visite.
   }
 };
-
-// ── Le dessin ──
-const canvas = $('stage') as HTMLCanvasElement;
-const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance', preserveDrawingBuffer: params.has('shot') });
-renderer.toneMapping = THREE.NeutralToneMapping;
-renderer.shadowMap.enabled = true;
-renderer.shadowMap.type = THREE.PCFShadowMap;
 
 async function main(): Promise<void> {
   const bytes = await wasmBytes(wasmUrl);
@@ -81,7 +108,21 @@ async function main(): Promise<void> {
   let loading = false;
   let last = 0;
 
+  const image = (playing: boolean): ImageDeps => ({
+    graphics: () => kept.graphics,
+    scenery: () => kept.options.quality,
+    set: (g: Graphics, scenery: Scenery) => {
+      kept.graphics = g;
+      kept.options.quality = scenery;
+      session?.applyGraphics(g);
+      counter.hidden = !g.counter || !session;
+      keep();
+    },
+    about: () => ({ gpu, inside: session ? [pipeline.resolution.x, pipeline.resolution.y] : null }),
+    playing,
+  });
   const home = new Home({
+    image: image(false),
     renderer, library, garage, scout: () => new SimClient(params.get('worker') !== '0'), root: $('home'), maps, options: kept.options,
     go: () => void start(), changed: keep,
     volume: () => kept.volume,
@@ -92,6 +133,7 @@ async function main(): Promise<void> {
     },
   });
   const pause = new Pause($('pause'), {
+    image: image(true),
     settings: () => kept.options.settings,
     apply: (s: PlayerSettings) => {
       Object.assign(kept.options.settings, s);
@@ -120,6 +162,15 @@ async function main(): Promise<void> {
       controls.rumble = v;
     },
   });
+
+  // ── Le compteur d'images ──
+  const counter = $('counter');
+  setInterval(() => {
+    if (!session || counter.hidden) return;
+    const { fps, gpuMs } = session.pace();
+    const { x, y } = pipeline.resolution;
+    counter.textContent = `${fixed(fps, 0)} ${t('image.perSecond')} · ${fixed(gpuMs, 1)} ms · ${x} × ${y}`;
+  }, 500);
 
   // ── Le son, au premier geste ──
   const soundBadge = $('sound') as HTMLButtonElement;
@@ -152,7 +203,7 @@ async function main(): Promise<void> {
       session?.dispose();
       session = null;
       session = await Session.create({ ...kept.options, settings: { ...kept.options.settings, aids: { ...kept.options.settings.aids } } }, {
-        renderer, client, controls, sound, garage, library, maps: mapCache, ui: $('ui'),
+        renderer, pipeline, graphics: kept.graphics, client, controls, sound, garage, library, maps: mapCache, ui: $('ui'),
         step: (key, share) => {
           label.textContent = t(key);
           bar.style.transform = `scaleX(${share})`;
@@ -160,6 +211,7 @@ async function main(): Promise<void> {
       });
       controls.driving = true;
       box.hidden = true;
+      counter.hidden = !kept.graphics.counter;
       loadedMs = performance.now() - t0;
       showSound();
     } catch (error) {
@@ -185,6 +237,7 @@ async function main(): Promise<void> {
     sound.setQuiet(true);
     session?.dispose();
     session = null;
+    counter.hidden = true;
     resize();
     home.setVisible(true);
     showSound();
@@ -282,10 +335,7 @@ async function main(): Promise<void> {
 
   function resize(): void {
     if (session) session.resize();
-    else {
-      renderer.setPixelRatio(Math.min(devicePixelRatio, 1.5));
-      renderer.setSize(innerWidth, innerHeight, false);
-    }
+    else pipeline.resize();
   }
   window.addEventListener('resize', resize);
   resize();
@@ -326,7 +376,7 @@ async function main(): Promise<void> {
         session.rig.yaw *= Math.exp(-dt / 0.35);
         session.rig.pitch *= Math.exp(-dt / 0.35);
       }
-    } else if (!loading) home.frame(dt);
+    } else if (!loading) pipeline.page(() => home.frame(dt));
   });
 
   $('boot').remove();
@@ -335,7 +385,7 @@ async function main(): Promise<void> {
 
   // Pour les essais et les captures.
   (globalThis as unknown as { game: unknown }).game = {
-    start, leave, act, setPaused, options: kept.options, client, renderer,
+    start, leave, act, setPaused, options: kept.options, get graphics() { return kept.graphics; }, setGraphics: (g: Partial<Graphics>) => image(true).set({ ...kept.graphics, ...g }, kept.options.quality), client, renderer, pipeline,
     get session() { return session; },
     get loadedMs() { return loadedMs; },
     get sound() { return { state: sound.state, rms: sound.rms(), peak: sound.peak(), stats: sound.stats(), voices: sound.voices }; },
