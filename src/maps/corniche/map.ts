@@ -594,12 +594,18 @@ export function buildCorniche(): CornicheMap {
   // L'ancienne route, chronométrée à part : du musoir de la fourche au bout de la jonction.
   const old = chain([[cape, 112, C], [main, join, 6900]], [[0, 160], [0, 372], [0, 640], [0, 850], [0, 1130], [1, 6850]]);
 
+  const onEast = rescueOn(east), onOld = rescueOn(old);
   const built = finishMap('corniche', ground, {
     bounds: { x0: BOX.x0 + 60, x1: BOX.x1 - 60, y0: BOX.y0 + 60, y1: BOX.y1 - 60 },
     walls, posts, props,
     spawns: [poseOn(ground, main, 50, -1.8), poseOn(ground, main, 40, 1.8), poseOn(ground, main, 1500, -1.8), poseOn(ground, main, b0 + 40, -11), poseOn(ground, main, 4380, -1.8), poseOn(ground, main, 5560, -1.6), poseOn(ground, main, 6830, -1.8), poseOn(ground, cape, 138, -1), poseOn(ground, main, 8420, -1.8), poseOn(ground, main, L - 54, 1.8, true)],
     routes: [east, old, west],
-    rescue: rescueOn(east),
+    // Sur la route la plus proche, l'ancienne ou la nouvelle.
+    rescue: (x, y) => {
+      const a = onEast(x, y), b = onOld(x, y);
+      const d = (p: typeof a): number => Math.hypot(p.position[0] - x, p.position[1] - y);
+      return d(b) < d(a) ? b : a;
+    },
     water: -0.3,
     ceiling: (x, y) => {
       for (const b of ground.branches(x, y)) {

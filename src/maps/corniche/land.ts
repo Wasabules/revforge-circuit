@@ -764,7 +764,7 @@ async function terrain(map: CornicheMap, layer: LandLayer, style: LandStyle): Pr
   const make = (x0: number, y0: number, cell: number, cells: number, hidden: (x: number, y: number) => boolean, steps: readonly number[], levels: number, skirt: number): void => {
     const row = cells + 1;
     const soup = new GroundSoup();
-    const under = new Float32Array(row * row), zs = new Float32Array(row * row), kind = new Uint8Array(row * row);
+    const under = new Float32Array(row * row), zs = new Float32Array(row * row);
     let low = 1e9, high = -1e9, mouth = false;
     for (let b = 0; b < row; b++) for (let a = 0; a < row; a++) {
       const x = x0 + a * cell, y = y0 + b * cell, o = b * row + a;
@@ -776,7 +776,6 @@ async function terrain(map: CornicheMap, layer: LandLayer, style: LandStyle): Pr
       if (deep < -4) {
         // Le fond : il ne se voit pas.
         under[o] = inside;
-        kind[o] = k;
         zs[o] = deep;
         low = Math.min(low, deep);
         high = Math.max(high, deep);
@@ -800,7 +799,6 @@ async function terrain(map: CornicheMap, layer: LandLayer, style: LandStyle): Pr
       const slope = Math.sqrt(Math.max(0, 1 - nz * nz)) / nz;
       const sink = (inside > 0.8 ? 0.05 : 0) + (0.9 + 1.8 * Math.min(2.5, slope)) * smooth(0.35 * CELL, 1.5 * CELL, inside);
       under[o] = inside;
-      kind[o] = k;
       zs[o] = z;
       if (k === 3) mouth = true;
       low = Math.min(low, z);
@@ -821,8 +819,6 @@ async function terrain(map: CornicheMap, layer: LandLayer, style: LandStyle): Pr
       const idx: number[] = [];
       const tri = (a: number, b: number, c: number): void => {
         if (zs[a] < -2 && zs[b] < -2 && zs[c] < -2) return;
-        const ka = kind[a], kb = kind[b], kc = kind[c];
-        if ((ka === 1 || kb === 1 || kc === 1) && (ka === 3 || kb === 3 || kc === 3)) return;
         idx.push(a, b, c);
       };
       for (let b = 0; b < cells; b += jump) for (let a = 0; a < cells; a += jump) {
