@@ -188,10 +188,8 @@ export class Session {
     this.client.onsnapshot = (a) => this.receive(a);
     this.client.onbest = (best, route) => saveBest(this.options, route, best);
     this.sound.attach(this.physics);
-    this.sound.onpop = (car, ratio) => {
-      // Une flamme pour chaque coup vraiment rendu ; sa force est celle qu'on entend.
-      this.effects.pop(car, clamp((ratio - 1.1) / 1.3, 0.35, 1));
-    };
+    // Une flamme pour chaque détonation partie dans le son, de sa force.
+    this.sound.onpop = (car, force) => this.effects.pop(car, clamp(force, 0.3, 1));
     this.client.sample();
     this.frameCars(0);
     this.rig.update(this.client.view, 0, 0.016, this.controls.look);

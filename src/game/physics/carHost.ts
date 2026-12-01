@@ -6,13 +6,12 @@ import { physicsFor, presetOf, CAR_PRESETS } from '../../cars/library.ts';
 import type { BodyId, CarPhysics } from '../../cars/physics.ts';
 import type { GameMap } from '../../maps/types.ts';
 import { Body } from './body.ts';
-import { cross, orientationOn, rotate, smoothstep, spinBody, unrotate, type Vec } from './linear.ts';
+import { cross, orientationOn, rotate, spinBody, unrotate, type Vec } from './linear.ts';
 import { carShape, type Shape } from './shapes.ts';
 import { WheelProbe, groundSample, wheelContact, type WheelContact } from './wheelGround.ts';
 
 export const GRAVITY = 9.81;
 /** L'amortissement à l'arrêt (1/s) : environ le quart de l'amortissement critique d'une caisse sur quatre carcasses (4 Hz). */
-const SETTLE_RATE = 14;
 
 export interface CarSetup {
   body: BodyId;
@@ -185,28 +184,6 @@ export class CarHost {
     w[1] += ay * dt;
     w[2] += az * dt;
     rotate(b.angular, q, w);
-    this.settle(dt);
-  }
-
-  /**
-   * À l'arrêt, freins serrés, en travers d'une pente, la carcasse du pneu de la brique balance sans s'amortir (4 Hz, 20 à 40 mm/s, et la voiture
-   * descend de 6 mm/s : le châssis de référence fait de même). Un vrai pneu s'amortit : on ajoute à la caisse, presque arrêtée et freinée
-   * seulement, l'amortissement qui lui manque. Il ne retient rien : il n'a d'effet que sur une vitesse.
-   */
-  private settle(dt: number): void {
-    const c = this.controls, b = this.body;
-    const held = Math.max(c.brake, c.handbrake);
-    if (held < 0.1 || this.out.wheels[0].contact === false) return;
-    const a = b.axes, v = b.velocity, w = b.angular;
-    const speed = Math.hypot(v[0], v[1], v[2]), yaw = a[6] * w[0] + a[7] * w[1] + a[8] * w[2];
-    const still = (1 - smoothstep(0.2, 0.5, speed)) * (1 - smoothstep(0.1, 0.3, Math.abs(yaw)));
-    if (still <= 0) return;
-    const k = 1 - Math.exp(-SETTLE_RATE * still * dt);
-    const side = (a[3] * v[0] + a[4] * v[1] + a[5] * v[2]) * k, turn = yaw * k, roll = (a[0] * w[0] + a[1] * w[1] + a[2] * w[2]) * k, along = (a[0] * v[0] + a[1] * v[1] + a[2] * v[2]) * 0.5 * k;
-    for (let i = 0; i < 3; i++) {
-      v[i] -= a[3 + i] * side + a[i] * along;
-      w[i] -= a[6 + i] * turn + a[i] * roll;
-    }
   }
 
   /** Les positions, des vitesses de fin de pas (chocs compris) et des vitesses fantômes. */

@@ -1,7 +1,6 @@
-// Le son, sans l'entendre : ce qu'il coûte, qu'il ne sature pas, que le niveau suit la distance et l'habitacle, et que la détection des détonations
-// (pour les flammes) retrouve celles des pistes sèches de l'échappement. Rien de cela ne dit qu'il sonne juste.
+// Le son, sans l'entendre : ce qu'il coûte, qu'il ne sature pas, que le niveau suit la distance et l'habitacle, et que les détonations que
+// donne la bibliothèque (pour les flammes) s'entendent à l'échappement. Rien de cela ne dit qu'il sonne juste.
 import { expect, test } from 'vitest';
-import { PopDetector } from '../src/game/audio/extend.js';
 import { STEP, World } from '../src/game/physics/world.ts';
 import { bareMap, library } from './jeu-outils.ts';
 import type { BodyId } from '../src/cars/physics.ts';
@@ -10,7 +9,7 @@ import type { ListenerPose } from '#revforge';
 const BLOCK = 128, RATE = 48000;
 
 /** Une conduite : plein gaz 2,6 s, pied levé 1,9 s, en boucle ; deux voix identiques, l'une mélangée, l'autre en pistes sèches. */
-async function listen(body: BodyId, pops: 'off' | 'light' | 'strong', seconds: number, pose: ListenerPose, each: (o: { mix: Float32Array[]; dry: Float32Array[]; lift: boolean; t: number }) => void): Promise<void> {
+async function listen(body: BodyId, pops: 'off' | 'light' | 'strong', seconds: number, pose: ListenerPose, each: (o: { mix: Float32Array[]; dry: Float32Array[]; pops: { count: number; force: number }; t: number }) => void): Promise<void> {
   const lib = await library();
   const world = new World(lib, bareMap());
   const car = world.add({ body, pops });
@@ -25,12 +24,10 @@ async function listen(body: BodyId, pops: 'off' | 'light' | 'strong', seconds: n
     if (k % 2) continue;
     a.pushVehicle(car.vehicle);
     b.pushVehicle(car.vehicle);
-    const state = car.vehicle.carState();
-    const lift = state.throttle < 0.04 && state.rpm > 1700;
     while (blocks * BLOCK < (t + 2 * STEP) * RATE) {
       blocks++;
       const mix = a.render(BLOCK), dry = b.renderSources(BLOCK);
-      each({ mix, dry, lift, t });
+      each({ mix, dry, pops: b.pops, t });
     }
   }
   a.destroy();
@@ -40,37 +37,32 @@ async function listen(body: BodyId, pops: 'off' | 'light' | 'strong', seconds: n
 
 const CHASE: ListenerPose = { position: [-6, 0, 1.7], forward: [1, 0, -0.1] };
 
-test('les détonations détectées dans le son rendu sont celles de la piste sèche de l’échappement', async () => {
-  let total = 0, found = 0, wrong = 0;
-  for (const [body, pops] of [['coupe', 'strong'], ['supercar', 'strong'], ['compact', 'strong']] as const) {
-    const inMix = new PopDetector(), inDry = new PopDetector();
-    const mix: number[] = [], dry: number[] = [];
-    let k = 0;
+test('une détonation de la bibliothèque (une flamme) est un coup à l’échappement, et sans détonation réglée il n’y en a aucune', async () => {
+  let total = 0, heard = 0;
+  for (const [body, pops] of [['coupe', 'strong'], ['supercar', 'strong'], ['compact', 'strong'], ['city', 'off']] as const) {
+    const level: number[] = [], at: number[] = [];
+    let before = 0;
     await listen(body, pops, 13.4, CHASE, (o) => {
-      inMix.lift = inDry.lift = o.lift;
-      if (inMix.block(o.mix[0], o.mix[1], BLOCK) > 0) mix.push(k);
-      if (inDry.block(o.dry[0], o.dry[1], BLOCK) > 0) dry.push(k);
-      k++;
+      const p = o.dry[0].reduce((sum, v) => sum + v * v, 0) / BLOCK;
+      level.push(Math.sqrt(p));
+      if (o.pops.count !== before) {
+        before = o.pops.count;
+        at.push(level.length - 1);
+        expect(o.pops.force).toBeGreaterThan(0);
+        expect(o.pops.force).toBeLessThan(1.5);
+      }
     });
-    total += dry.length;
-    // À 50 ms près : l'écoute est à 4 m, et les deux seuils ne tombent pas au même bloc.
-    found += dry.filter((d) => mix.some((m) => Math.abs(m - d) < 19)).length;
-    wrong += mix.filter((m) => !dry.some((d) => Math.abs(m - d) < 19)).length;
+    if (pops === 'off') expect(at.length).toBe(0);
+    else expect(at.length, body).toBeGreaterThan(3);
+    total += at.length;
+    // La crête des 30 ms qui suivent, face à la médiane des 100 ms d'avant.
+    for (const k of at) {
+      const past = level.slice(Math.max(0, k - 38), k).sort((x, y) => x - y);
+      if (Math.max(...level.slice(k, k + 12)) > 1.3 * past[past.length >> 1]) heard++;
+    }
   }
-  console.log(`détonations : ${total} dans l'échappement, ${found} retrouvées, ${wrong} de trop`);
-  expect(total).toBeGreaterThan(10);
-  expect(found / total).toBeGreaterThan(0.75);
-  expect(wrong).toBeLessThan(0.25 * total);
-});
-
-test('sans détonation réglée, aucune flamme', async () => {
-  const d = new PopDetector();
-  let hits = 0;
-  await listen('city', 'off', 9, CHASE, (o) => {
-    d.lift = o.lift;
-    if (d.block(o.mix[0], o.mix[1], BLOCK) > 0) hits++;
-  });
-  expect(hits).toBe(0);
+  console.log(`détonations : ${total}, dont ${heard} dépassent nettement ce qui les précède`);
+  expect(heard / total).toBeGreaterThan(0.75);
 });
 
 test('le son ne sature pas et ne se tait pas ; plus loin, il est plus faible ; dans l’habitacle aussi', async () => {

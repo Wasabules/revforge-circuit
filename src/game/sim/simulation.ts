@@ -27,8 +27,7 @@ interface Seat {
   driver: RouteDriver | null;
   reversing: boolean;
   hold: number;
-  /** Le moteur est calé depuis ce temps (s), ou on le redémarre. */
-  stalled: number;
+  /** On tient la clé du démarreur depuis ce temps (s). */
   cranking: number;
 }
 
@@ -79,7 +78,7 @@ export class Simulation {
     options.cars.slice(0, MAX_CARS).forEach((setup, k) => {
       const car = this.world.add(k === 0 ? { ...setup, tyre: options.settings.tyre } : setup);
       const driver = k > 0 && line ? new RouteDriver(line, skill * (1 - 0.025 * ((k * 2) % 5))) : null;
-      this.seats.push({ car, impact: 0, roof: 0, rescues: 0, driver, reversing: false, hold: 0, stalled: 0, cranking: 0 });
+      this.seats.push({ car, impact: 0, roof: 0, rescues: 0, driver, reversing: false, hold: 0, cranking: 0 });
     });
     this.chronos = map.routes.map((r, k) => (r.line.length > 2 && r.gates.length ? new Chrono(r, options.best?.[k] ?? null) : null));
     this.restart();
@@ -253,23 +252,15 @@ export class Simulation {
     s.cranking = 1e-6;
   }
 
-  /** Une boîte automatique arrêtée net par un mur laisse caler son moteur : il redémarre seul, comme le ferait un arrêt-redémarrage. */
-  private restartEngines(dt: number): void {
+  /** La clé se lâche quand le moteur tourne, ou au bout de trois secondes. */
+  private releaseKeys(dt: number): void {
     for (let k = 0; k < this.seats.length; k++) {
-      const s = this.seats[k], state = s.car.vehicle.carState();
-      if (s.cranking > 0) {
-        s.cranking += dt;
-        // La clé se lâche quand le moteur tourne, ou au bout de trois secondes.
-        if ((state.running && s.cranking > 0.3) || s.cranking > 3) {
-          s.car.vehicle.releaseKey();
-          s.cranking = 0;
-        }
-        continue;
-      }
-      s.stalled = state.stalled ? s.stalled + dt : 0;
-      if (s.stalled > 0.5 && (k > 0 || !this.settings.manual)) {
-        s.stalled = 0;
-        this.crank(k);
+      const s = this.seats[k];
+      if (s.cranking === 0) continue;
+      s.cranking += dt;
+      if ((s.car.vehicle.carState().running && s.cranking > 0.3) || s.cranking > 3) {
+        s.car.vehicle.releaseKey();
+        s.cranking = 0;
       }
     }
   }
@@ -339,7 +330,7 @@ export class Simulation {
     // Au démarreur, le pied ne sert à rien : il attend le moteur.
     for (const s of seats) if (s.cranking > 0) s.car.controls.throttle = 0;
     world.step(dt);
-    if (this.steps % 12 === 0) this.restartEngines(12 * dt);
+    if (this.steps % 12 === 0) this.releaseKeys(12 * dt);
     this.collectSparks();
     const { bounds } = this.map;
     for (let k = 0; k < seats.length; k++) {

@@ -39,7 +39,7 @@ interface Slot {
 export class GameSound {
   state: SoundState = 'off';
   onstate: ((state: SoundState) => void) | null = null;
-  onpop: ((car: number, ratio: number) => void) | null = null;
+  onpop: ((car: number, force: number) => void) | null = null;
   private context: AudioContext | null = null;
   private master: GainNode | null = null;
   private analyser: AnalyserNode | null = null;
@@ -104,11 +104,8 @@ export class GameSound {
     gain.connect(this.master!);
     const index = this.slots.length;
     const slot: Slot = { node, gain, car: -1, jump: true };
-    const inner = node.node.port.onmessage;
-    node.node.port.onmessage = (e: MessageEvent) => {
-      if ((e.data as { type: string }).type === 'pop') {
-        if (slot.car >= 0) this.onpop?.(slot.car, (e.data as { ratio: number }).ratio);
-      } else inner?.call(node.node.port, e);
+    node.onpop = (force) => {
+      if (slot.car >= 0) this.onpop?.(slot.car, force);
     };
     const channel = new MessageChannel();
     node.node.port.postMessage({ type: 'port', port: channel.port2 }, [channel.port2]);
