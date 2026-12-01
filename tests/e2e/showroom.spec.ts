@@ -112,7 +112,8 @@ test('sur le banc, la physique de Revforge tient la voiture et travaille', async
       showroom.step(1.5);
       const lo = [9, 9, 9, 9], hi = [-9, -9, -9, -9], load: number[] = [];
       for (let k = 0; k < 120; k++) {
-        showroom.step(1 / 60);
+        // Sans dessiner : 720 images en rendu logiciel dureraient des minutes.
+        showroom.step(1 / 60, false);
         showroom.model().state.wheels.forEach((w, i) => {
           lo[i] = Math.min(lo[i], w.travel);
           hi[i] = Math.max(hi[i], w.travel);
