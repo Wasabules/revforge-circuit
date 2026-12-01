@@ -81,6 +81,8 @@ export interface MapScene {
   /** Pose le ciel, le brouillard, le soleil et l'exposition de la carte. `focus` : où l'ombre portée doit être fine. */
   light(scene: Scene, renderer: WebGLRenderer, focus: V3): void;
   dispose(): void;
+  /** La carte est sombre (nuit, sous-bois) : le jeu allume les phares. Absent, il en juge à la lumière posée. */
+  dark?: boolean;
 }
 
 export interface MapSceneOptions {

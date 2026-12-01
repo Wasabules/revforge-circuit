@@ -226,7 +226,7 @@ export class Session {
       else if (o instanceof THREE.AmbientLight) sum += o.intensity * 0.3 * luminance(o.color);
     });
     if (this.scene.environment) sum += 0.3 * this.scene.environmentIntensity;
-    const declared = (this.mapScene as MapScene & { dark?: boolean }).dark;
+    const declared = this.mapScene.dark;
     const light = sum * this.renderer.toneMappingExposure;
     this.brightness = light;
     this.effects.setLight(clamp(sum, 0.06, 1.15));
