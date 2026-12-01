@@ -1,4 +1,5 @@
 // Les cartes en réserve : le sol et le décor de la dernière demandée, préparés d'avance quand on ne touche à rien, gardés d'une partie à l'autre.
+import { prepareTextures } from '../maps/scene/textures.ts';
 import type { GameMap, MapScene } from '../maps/types.ts';
 import { mapEntry, type MapKey } from './maps.ts';
 import type { Quality } from './session.ts';
@@ -24,7 +25,7 @@ export class MapCache {
     const map = await this.ground(key);
     if (this.kept?.key !== key || this.kept.quality !== quality) {
       const old = this.kept;
-      const scene = mapEntry(key).loadScene(map, { quality });
+      const scene = prepareTextures().then(() => mapEntry(key).loadScene(map, { quality }));
       this.kept = { key, quality, scene };
       scene.catch(() => {
         this.kept = null;

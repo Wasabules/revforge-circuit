@@ -6,6 +6,7 @@ import { BODY_IDS, type BodyId } from '../cars/physics.ts';
 import { GameSound } from './audio/sound.ts';
 import { Controls, type Action } from './input.ts';
 import { MapCache } from './mapCache.ts';
+import { prepareTextures } from '../maps/scene/textures.ts';
 import { MAPS, SPARE, type MapKey } from './maps.ts';
 import { CAMERAS, type CameraMode } from './render/cameras.ts';
 import { GameGarage } from './render/garage.ts';
@@ -100,6 +101,8 @@ async function main(): Promise<void> {
   const client = new SimClient(params.get('worker') !== '0');
   const garage = new GameGarage();
   const mapCache = new MapCache();
+  // Commun à toutes les cartes : prêt avant qu'on en choisisse une.
+  void prepareTextures();
   const sound = new GameSound(client, bytes);
   sound.setVolume(kept.volume);
   const controls = new Controls(window, () => undefined);
