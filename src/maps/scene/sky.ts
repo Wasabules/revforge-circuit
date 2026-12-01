@@ -215,6 +215,10 @@ export class Sky {
     scene.background = null;
     const fog = scene.fog;
     if (!(fog instanceof THREE.FogExp2) || fog.density !== s.fog.density) scene.fog = new THREE.FogExp2(lin(s.fog.color), s.fog.density);
+    if (this.sun.castShadow && !renderer.shadowMap.enabled) {
+      renderer.shadowMap.enabled = true;
+      renderer.shadowMap.type = THREE.PCFShadowMap;
+    }
     renderer.toneMapping = THREE.NeutralToneMapping;
     renderer.toneMappingExposure = s.exposure;
     this.aim(focus);

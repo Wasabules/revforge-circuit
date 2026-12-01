@@ -309,7 +309,13 @@ vSunView = normalize((viewMatrix * vec4(uSunDir.x, uSunDir.z, -uSunDir.y, 0.0)).
   }
 
   dispose(): void {
-    for (const g of this.groups) for (const m of g.meshes) m.dispose();
+    for (const g of this.groups) for (const m of g.meshes) {
+      m.dispose();
+      (m.material as THREE.Material).dispose();
+    }
+    const far = this.far.material as THREE.MeshLambertMaterial;
+    far.map?.dispose();
+    far.dispose();
     this.far.dispose();
   }
 }

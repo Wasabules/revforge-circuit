@@ -27,7 +27,7 @@ export async function aerodromeScene(map: AerodromeMap, options: MapSceneOptions
     zenith: 0xa9b7c4, mid: 0xc3ccd3, horizon: 0xdfe2e2, bounce: 0x7b7a6c,
     clouds: { cover: 0.36, soft: 0.34, light: 0xf2f4f5, dark: 0xb4bcc4, scale: 0.85, alpha: 0.9, high: 0.2 },
     ambient: 1.2, fog: { color: 0xd3d8da, density: 0.00062 }, exposure: 0.98, disc: 0, shadow: { size: 110, map: q === 'low' ? 1024 : q === 'high' ? 4096 : 2048, radius: 5 }, cloudSpeed: 0.006,
-  }, true);
+  }, q !== 'low');
   const scene = new BaseScene(sky, options);
   const ground = map.groundModel;
   const at = (x: number, y: number): V3 => [x, y, ground.height(x, y)];

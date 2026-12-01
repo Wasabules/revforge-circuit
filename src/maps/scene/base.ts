@@ -88,9 +88,7 @@ export class BaseScene implements MapScene {
     this.root.removeFromParent();
     for (const t of [...this.terrain, ...this.ribbons]) t.dispose();
     for (const l of this.layers) l.dispose?.();
-    this.ground?.material.dispose();
-    this.ground?.terrain.dispose();
-    this.ground?.fine.dispose();
+    this.ground?.dispose();
     this.sky.dispose();
     this.root.traverse((o) => {
       if (o instanceof THREE.Mesh && o.geometry) o.geometry.dispose();

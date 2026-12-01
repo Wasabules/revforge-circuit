@@ -240,10 +240,12 @@ export function buildAerodrome(): AerodromeMap {
     pick: (x, y, rng) => {
       const inside = Math.abs(x) < 1190 && y > -110 && y < 440;
       const far = smooth(20, 260, Math.max(Math.abs(x) - 1190, -110 - y, y - 440));
-      const w = fbm(x / 210 + 2, y / 210, 3, 302);
+      // Une pinède serrée borde la piste au sud, et ferme l'horizon derrière les hangars.
+      const belt = 0.5 * smooth(-150, -185, y) * smooth(-420, -340, y) + 0.45 * smooth(470, 520, y) * smooth(760, 660, y) + 0.3 * smooth(1230, 1290, Math.abs(x));
+      const w = fbm(x / 210 + 2, y / 210, 3, 302) + belt;
       if (inside) return null;
       const u = rng.next();
-      if (w > 0.1 - 0.22 * far) return u < 0.62 ? { species: u < 0.4 ? 'pine' : 'birch', scale: rng.range(0.65, 1.1) } : null;
+      if (w > 0.1 - 0.22 * far) return u < 0.68 ? { species: u < 0.46 ? 'pine' : u < 0.6 ? 'birch' : 'young', scale: rng.range(0.7, 1.15) } : null;
       return u < 0.1 ? { species: 'bush', scale: rng.range(0.35, 0.8) } : u < 0.112 ? { species: 'pine', scale: rng.range(0.5, 0.9) } : null;
     },
   });

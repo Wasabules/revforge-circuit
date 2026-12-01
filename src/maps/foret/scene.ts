@@ -25,7 +25,7 @@ export async function foretScene(map: ForetMap, options: MapSceneOptions): Promi
     zenith: 0x9fb0ba, mid: 0xc0cac9, horizon: 0xd6dad2, bounce: 0x6a6b58,
     clouds: { cover: 0.42, soft: 0.4, light: 0xe9ebe6, dark: 0xb9c2c2, scale: 0.8, alpha: 0.45, high: 0.15 },
     ambient: 1.0, fog: { color: 0xcbd1cb, density: 0.0064 }, exposure: 1.02, disc: 0.25, shadow: { size: 100, map: q === 'low' ? 1024 : q === 'high' ? 4096 : 2048, radius: 3.5 }, cloudSpeed: 0.002,
-  }, true);
+  }, q !== 'low');
   const scene = new BaseScene(sky, options);
   const { road } = map;
   const L = road.length;

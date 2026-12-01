@@ -25,7 +25,7 @@ export async function colScene(map: ColMap, options: MapSceneOptions): Promise<B
     zenith: 0x2c5d9c, mid: 0x92acc0, horizon: 0xecd6b6, bounce: 0x7d7160,
     clouds: { cover: 0.5, soft: 0.2, light: 0xfff0dc, dark: 0xa0a6b4, scale: 1.1, alpha: 0.85, high: 0.45 },
     ambient: 0.95, fog: { color: 0xd6c9ba, density: 0.00021 }, exposure: 1.12, shadow: { size: 120, map: q === 'low' ? 1024 : q === 'high' ? 4096 : 2048 }, cloudSpeed: 0.003,
-  }, true);
+  }, q !== 'low');
   const scene = new BaseScene(sky, options);
   const { road, hairpins, zones } = map;
   const L = road.length;
@@ -36,7 +36,7 @@ export async function colScene(map: ColMap, options: MapSceneOptions): Promise<B
   };
   const at = (x: number, y: number): V3 => [x, y, ground.height(x, y)];
 
-  const d = new Decor(240);
+  const d = new Decor(300);
   const blocks: ShadeBlock[] = map.blocks;
   for (const b of map.blocks) {
     if (b.kind === 'church') church(d, at(b.x, b.y), b.heading, MOUNTAIN);
@@ -170,7 +170,7 @@ vec3 paintTone(float s, float d, float e) { return vec3(0.74, 0.73, 0.68); }
   scene.addGround(
     material,
     terrainTiles(ground, [extent], COL, { ground: cover, cell: 4, tile: 64 }, material.terrain),
-    ribbonTiles(ground, 0, extent, { ground: cover, tile: 120, gum: (s) => (hairpins.some((h) => s > h.s0 - 30 && s < h.s1 + 14) ? 0.5 : 0.14) }, material.material),
+    ribbonTiles(ground, 0, extent, { ground: cover, tile: 160, gum: (s) => (hairpins.some((h) => s > h.s0 - 30 && s < h.s1 + 14) ? 0.5 : 0.14) }, material.material),
     farLand(ground, COL, {
       height: (x, y) => {
         const r = Math.hypot(x - 160, y - 640);

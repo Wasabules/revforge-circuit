@@ -28,7 +28,7 @@ export async function essaisScene(map: EssaisMap, options: MapSceneOptions): Pro
     zenith: 0x1a5cae, mid: 0x78b0e2, horizon: 0xd4e4ee, bounce: 0x74756a,
     clouds: { cover: 0.5, soft: 0.1, light: 0xffffff, dark: 0xa7b5c6, scale: 1.35, alpha: 1, high: 0.25 },
     ambient: 0.85, fog: { color: 0xcbdde9, density: 0.00034 }, exposure: 1, shadow: { size: 120, map: q === 'low' ? 1024 : q === 'high' ? 4096 : 2048 },
-  }, true);
+  }, q !== 'low');
   const scene = new BaseScene(sky, options);
   const ground = map.groundModel;
   const at = (x: number, y: number): V3 => [x, y, ground.height(x, y)];
@@ -121,7 +121,7 @@ export async function essaisScene(map: EssaisMap, options: MapSceneOptions): Pro
   const cover = (x: number, y: number, _z: number, slope: number, out: Float32Array): void => {
     out.fill(0);
     const wild = smooth(-0.2, 0.35, fbm(x / 90, y / 90, 2, 77)) * (0.35 + 0.65 * smooth(6, 50, inner(x, y)));
-    const wood = smooth(0.15, 0.35, fbm(x / 190 + 2, y / 190, 3, 502) + 0.5 * smooth(60, 320, inner(x, y))) * smooth(20, 40, inner(x, y));
+    const wood = smooth(0.15, 0.35, fbm(x / 190 + 2, y / 190, 3, 502) + 0.62 * smooth(44, 130, inner(x, y)) * (y > 0 ? 0.2 + 0.8 * smooth(130, 300, Math.abs(x) + 70 * fbm(x / 70, y / 70, 2, 507) + 0.35 * (y - 300)) : 1)) * smooth(20, 40, inner(x, y));
     out[D] = Math.max(0.7 * wood, inner(x, y) > 0 ? 0.5 * smooth(0.6, 0.95, slope) : 0);
     out[M] = (1 - out[D]) * wild;
     out[G] = (1 - out[D]) * (1 - wild);

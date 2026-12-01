@@ -25,7 +25,7 @@ export async function circuitScene(map: CircuitMap, options: MapSceneOptions): P
     zenith: 0x1f5ea8, mid: 0x7fb2de, horizon: 0xdbe6ea, bounce: 0x676a5a,
     clouds: { cover: 0.53, soft: 0.1, light: 0xffffff, dark: 0xa9b7c8, scale: 1.7, alpha: 0.96, high: 0.3 },
     ambient: 0.8, fog: { color: 0xcfe0e8, density: 0.00036 }, exposure: 1.02, shadow: { size: 120, map: q === 'low' ? 1024 : q === 'high' ? 4096 : 2048 },
-  }, true);
+  }, q !== 'low');
   const scene = new BaseScene(sky, options);
   const { road, length: L, marks } = map;
   const ground = map.groundModel;

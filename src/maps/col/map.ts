@@ -53,7 +53,7 @@ export function mountain(x: number, y: number): number {
   const crag = ridged(x / 330 + 2, y / 330, 5, 71);
   const peaks = west * (130 + 250 * crag) + east * (110 + 270 * crag);
   // Sous le balcon, le vide : le versant se dérobe.
-  const gulf = -50 * smooth(252, 312, x) * smooth(850, 790, x) * smooth(200, 262, y) * smooth(5, 38, LEDGE(x) - y);
+  const gulf = -50 * smooth(246, 330, x) * smooth(930, 770, x) * smooth(40, 285, y) * smooth(5, 38, LEDGE(x) - y);
   const wild = smooth(-190, -420, y) * 60 * fbm(x / 240, y / 240, 3, 81);
   return z + spurs + peaks + gulf + wild;
 }

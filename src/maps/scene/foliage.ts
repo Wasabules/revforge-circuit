@@ -116,7 +116,8 @@ export function foliageAtlas(): THREE.DataTexture {
   };
   branch(CELL.spruce, [66, 92, 58], { droop: 0.55, needles: 34, len: 14, spread: 92, twigs: 44 });
   branch(CELL.larch, [128, 132, 58], { droop: 0.35, needles: 22, len: 13, spread: 88, twigs: 32 });
-  branch(CELL.pine, [84, 106, 66], { droop: 0.1, needles: 26, len: 22, spread: 78, twigs: 26 });
+  // Le pin : des touffes d'aiguilles.
+  clump(CELL.pine, 900, 24, 1.7, [82, 104, 62], 0.43, 0.15);
   // Les écorces, pleines : une texture qui se répète en hauteur.
   for (const [cell, base, dark] of [[CELL.bark, [104, 90, 74], [52, 44, 36]], [CELL.birch, [206, 202, 192], [64, 58, 54]]] as [number, C3, C3][]) {
     const ox = (cell % GRID) * TILE, oy = Math.floor(cell / GRID) * TILE;
@@ -158,7 +159,7 @@ export function foliageAtlas(): THREE.DataTexture {
     for (let i = 0; i < 7; i++) p.leaf(x, y, (i * 6.283) / 7, 7, 2.6, c, 1);
   });
   blades(CELL.reed, 60, 150, 244, 3, [120, 134, 70], [176, 166, 104]);
-  blades(CELL.heather, 130, 60, 130, 2, [92, 96, 58], [150, 92, 120]);
+  blades(CELL.heather, 130, 60, 130, 2, [88, 96, 58], [130, 98, 128]);
   blades(CELL.dead, 70, 60, 150, 1.8, [150, 138, 92], [190, 176, 122]);
   {
     const p = P(CELL.fern);
@@ -274,7 +275,7 @@ export const SPECIES: Record<Species, Shape> = {
   birch: { height: 13, crown: [2.9, 3.2, 4.9], cell: CELL.small, cell2: CELL.broadB, bark: CELL.birch, trunk: 0.19, cards: [110, 34], card: [1.2, 2.2], tint: [1.08, 1.08, 0.86] },
   spruce: { height: 19, crown: [3.3, 1.2, 0], cell: CELL.spruce, cell2: CELL.spruce, bark: CELL.bark, trunk: 0.3, cards: [22, 12], card: [1, 1], conifer: true, tint: [0.88, 0.98, 0.92] },
   larch: { height: 17, crown: [3.0, 2.0, 0], cell: CELL.larch, cell2: CELL.larch, bark: CELL.bark, trunk: 0.28, cards: [19, 11], card: [1, 1], conifer: true, tint: [1.06, 1, 0.8] },
-  pine: { height: 15, crown: [3.6, 6.5, 4.0], cell: CELL.pine, cell2: CELL.pine, bark: CELL.bark, trunk: 0.3, cards: [90, 30], card: [1.5, 2.5], tint: [0.92, 1, 0.86] },
+  pine: { height: 15, crown: [3.4, 5.0, 4.8], cell: CELL.pine, cell2: CELL.pine, bark: CELL.bark, trunk: 0.3, cards: [130, 40], card: [1.9, 3.2], tint: [0.92, 1, 0.86] },
   bush: { height: 2.6, crown: [1.6, 0.1, 1.25], cell: CELL.bush, cell2: CELL.broadB, bark: CELL.bark, trunk: 0.05, cards: [34, 10], card: [0.8, 1.35], tint: [0.95, 0.98, 0.9] },
   young: { height: 6.5, crown: [1.7, 1.6, 2.3], cell: CELL.small, cell2: CELL.broadB, bark: CELL.bark, trunk: 0.1, cards: [54, 16], card: [0.9, 1.6], tint: [1.05, 1.06, 0.86] },
 };
@@ -349,7 +350,7 @@ export function buildPlant(species: Species, lod: 0 | 1, seed: number): PlantSou
       lumps.push([c0[0] + Math.cos(phi) * rr * cr * q, c0[1] + Math.sin(phi) * rr * cr * q, c0[2] + zz * ch * q + 0.1 * ch, (cr + ch) * 0.5 * rng.range(0.34, 0.48)]);
     }
   }
-  if (species === 'pine') for (const l of lumps) l[2] = cz + ch + (l[2] - c0[2]) * 0.6 + 0.8;
+  if (species === 'pine') for (const l of lumps) l[2] = cz + ch + (l[2] - c0[2]) * 0.85 + 0.5;
   const count = s.cards[lod], size = s.card[lod];
   for (let k = 0; k < count; k++) {
     const l = lumps[k % lumps.length];

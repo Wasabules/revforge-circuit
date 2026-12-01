@@ -56,6 +56,7 @@ export interface GroundMaterial {
   terrain: THREE.MeshLambertMaterial;
   /** Les bandes fines posées sur le terrain : elles passent devant lui. */
   fine: THREE.MeshLambertMaterial;
+  dispose(): void;
   /** Où l'ombre portée est vraie : au-delà, l'ombre cuite. */
   focus: { value: THREE.Vector3 };
 }
@@ -337,5 +338,11 @@ normal = normalize(normal + normalize(vEx) * gSlope.x + normalize(vEy) * gSlope.
   m.customProgramCacheKey = () => `revforge-ground-${style.paint ?? ''}${style.glsl ?? ''}${style.areas ?? ''}`;
   return m;
   };
-  return { material: make(0), terrain: make(0.006), fine: Object.assign(make(0), { polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -6 }), focus };
+  const material = make(0), terrain = make(0.006), fine = Object.assign(make(0), { polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -6 });
+  const dispose = (): void => {
+    for (const m of [material, terrain, fine]) m.dispose();
+    style.shade?.dispose();
+    white.dispose();
+  };
+  return { material, terrain, fine, focus, dispose };
 }
