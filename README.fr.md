@@ -13,8 +13,8 @@ C'est la démo jouable de la bibliothèque Revforge. Il n'y a ni échantillon so
 ## Ce qu'on peut faire
 
 - **Conduire six voitures**, de la citadine 1,4 l à la supercar V12 de 8 900 tr/min. Les dimensions, les débattements, la direction, les sorties d'échappement et la place du conducteur viennent de la bibliothèque, pas du dessin : ce qui bouge à l'écran est ce qui est simulé.
-- **Rouler sur cinq cartes** : un circuit de 3,5 km, un col de 6 km à douze lacets, un aérodrome et sa piste de 2,2 km, un centre d'essais (anneau relevé, pavés, tôle ondulée, rampes, route à moitié mouillée) et une spéciale de gravier de 4 km à trois sauts. Tous les lieux sont inventés.
-- **Sentir la physique.** Chaque roue a son pneu, son ressort, son amortisseur et son frein. Les bordures, les vibreurs, les ornières et l'eau sont dans le sol que lisent les pneus, et le maillage dessiné échantillonne ce même sol.
+- **Rouler sur dix cartes**, toutes inventées : un circuit de 3,5 km ; un col de 6 km à douze lacets ; une route côtière de 9,6 km avec un viaduc, une galerie à arcades et un tunnel ; une ville de nuit après la pluie, ses pavés, ses trottoirs et son tunnel ; un port et son gymkhana au crépuscule ; un circuit déneigé sur un lac gelé ; une carrière ; une spéciale de gravier de 4 km à trois sauts ; un aérodrome et sa piste de 2,2 km ; un centre d'essais (anneau relevé, pavés, tôle ondulée, rampes, route à moitié mouillée).
+- **Sentir la physique.** Chaque roue a son pneu, son ressort, son amortisseur et son frein. Les bordures, les vibreurs, les ornières, la glace et les parties mouillées sont dans le sol que lisent les pneus, et le maillage dessiné échantillonne ce même sol.
 - **Regarder dessous.** Suivre une roue, carrosserie transparente, pour voir travailler la suspension, ou afficher la force, la charge et le glissement de chaque pneu.
 - **Écouter.** Un worklet audio par voiture qu'on entend, placé à la caméra, avec l'effet Doppler, l'habitacle et les détonations qui allument les flammes.
 - **Courir** contre sept voitures au plus, contre la montre, ou se promener.
@@ -65,7 +65,9 @@ Une manette standard marche (gâchettes progressives, stick gauche), et il y a u
 
 - Les murs et les voitures ne se déforment pas. Les adversaires sont prudents.
 - Les tunnels ne résonnent pas : la bibliothèque simule le son dehors et dans l'habitacle.
-- La première ouverture d'une carte prend quelques secondes, et le tactile est sommaire.
+- La première ouverture d'une carte prend 3 à 10 secondes, et le tactile est sommaire.
+- L'adhérence sur neige et glace suit des mesures publiées quand il y en a, et se suppose ailleurs ; les adversaires y sont lents.
+- Le bruit du gravier tient lieu de celui de la neige : la bibliothèque n'a pas encore de neige.
 - La cadence dépend de la carte graphique : en 1440p, une Intel UHD 630 a besoin d'une échelle de rendu réduite.
 
 ## Contribuer

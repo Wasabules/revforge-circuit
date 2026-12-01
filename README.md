@@ -13,8 +13,8 @@ This is the playable demo of the Revforge library. There are no audio samples, n
 ## What you can do
 
 - **Drive six cars**, from a 1.4-litre city car to an 8,900 rpm V12 supercar. Dimensions, suspension travel, steering, exhaust outlets and driver position come from the library, not from the artwork: what you see move is what is simulated.
-- **Drive on five maps**: a 3.5 km circuit, a 6 km mountain pass with twelve hairpins, an airfield with a 2.2 km runway, a proving ground (banked ring, cobbles, washboard, ramps, split-grip road) and a 4 km gravel stage with three jumps. All are original places.
-- **Feel the physics.** Each wheel has its own tyre, spring, damper and brake. Pavement edges, rumble strips, ruts and standing water are in the ground the tyres read, and the mesh you see samples that same ground.
+- **Drive on ten maps**, all invented places: a 3.5 km circuit; a 6 km mountain pass with twelve hairpins; a 9.6 km coast road with a viaduct, an arcaded gallery and a tunnel; a night city after the rain, with cobbles, kerbs and a tunnel; a harbour gymkhana at dusk; a ploughed circuit on a frozen lake; a quarry; a 4 km gravel stage with three jumps; an airfield with a 2.2 km runway; and a proving ground (banked ring, cobbles, washboard, ramps, split-grip road).
+- **Feel the physics.** Each wheel has its own tyre, spring, damper and brake. Pavement edges, rumble strips, ruts, ice and wet patches are in the ground the tyres read, and the mesh you see samples that same ground.
 - **Look underneath.** Follow a wheel with a see-through body to watch the suspension work, or show the force, load and slip of each tyre.
 - **Hear it.** One audio worklet per car you can hear, positioned at the camera, with Doppler, cabin and the exhaust pops that light the flames.
 - **Race** up to seven other cars, against the clock, or just wander.
@@ -65,7 +65,9 @@ A standard gamepad works (analogue triggers, left stick), and there is a basic t
 
 - Walls and cars do not deform. The other drivers are cautious.
 - Tunnels do not echo: the library simulates sound in the open and in the cabin.
-- The first opening of a map takes a few seconds, and touch controls are basic.
+- The first opening of a map takes 3 to 10 seconds, and touch controls are basic.
+- Grip on snow and ice follows published measurements where there are any, and is assumed elsewhere; opponents are slow there.
+- Gravel sounds stand in for snow: the library has no snow yet.
 - Frame rates depend on the graphics chip: an Intel UHD 630 needs a reduced render scale at 1440p.
 
 ## Contributing
