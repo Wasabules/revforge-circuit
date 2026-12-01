@@ -5,6 +5,7 @@ import { Revforge, compileRevforge, wasmBytes } from '#revforge';
 import { BODY_IDS, type BodyId } from '../cars/physics.ts';
 import { GameSound } from './audio/sound.ts';
 import { Controls, type Action } from './input.ts';
+import { MapCache } from './mapCache.ts';
 import { MAPS, SPARE, type MapKey } from './maps.ts';
 import { CAMERAS, type CameraMode } from './render/cameras.ts';
 import { GameGarage } from './render/garage.ts';
@@ -71,6 +72,7 @@ async function main(): Promise<void> {
   const library = new Revforge(await compileRevforge(bytes));
   const client = new SimClient(params.get('worker') !== '0');
   const garage = new GameGarage();
+  const mapCache = new MapCache();
   const sound = new GameSound(client, bytes);
   sound.setVolume(kept.volume);
   const controls = new Controls(window, () => undefined);
@@ -145,7 +147,7 @@ async function main(): Promise<void> {
       session?.dispose();
       session = null;
       session = await Session.create({ ...kept.options, settings: { ...kept.options.settings, aids: { ...kept.options.settings.aids } } }, {
-        renderer, client, controls, sound, garage, library, ui: $('ui'),
+        renderer, client, controls, sound, garage, library, maps: mapCache, ui: $('ui'),
         step: (key, share) => {
           label.textContent = t(key);
           bar.style.transform = `scaleX(${share})`;
@@ -264,6 +266,30 @@ async function main(): Promise<void> {
   }
   window.addEventListener('resize', resize);
   resize();
+
+  // À l'accueil, quand plus rien ne bouge, la carte choisie se prépare : le départ ne l'attend plus.
+  let idleSince = performance.now();
+  for (const type of ['pointermove', 'pointerdown', 'keydown', 'wheel'] as const) window.addEventListener(type, () => {
+    idleSince = performance.now();
+  }, { passive: true });
+  setInterval(() => {
+    const { map, quality } = kept.options;
+    if (session || loading || document.hidden || mapCache.has(map, quality) || performance.now() - idleSince < 1600 || !home.settled) return;
+    idleSince = performance.now() + 2000;
+    client.send({ type: 'prepare', map });
+    void mapCache.scene(map, quality).then(async ({ map: ground, scene }) => {
+      if (session || loading) return;
+      // Les programmes de dessin du décor, compilés d'avance, sous la lumière et les lampes qu'aura la partie.
+      const warm = new THREE.Scene();
+      warm.add(scene.root, new THREE.PointLight(0xffffff, 0));
+      scene.light(warm, renderer, ground.spawns[0].position);
+      const eye = new THREE.PerspectiveCamera(58, innerWidth / innerHeight, 0.12, 4500);
+      const p = ground.spawns[0].position;
+      eye.position.set(p[0], p[2] + 2, -p[1]);
+      await renderer.compileAsync(warm, eye);
+      if (scene.root.parent === warm) warm.remove(scene.root);
+    }).catch((error: unknown) => console.warn(map, error));
+  }, 400);
 
   renderer.setAnimationLoop((now) => {
     const dt = last ? Math.min((now - last) / 1000, 0.1) : 1 / 60;

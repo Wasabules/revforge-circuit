@@ -89,6 +89,7 @@ export type ToSim =
   | { type: 'sound'; slot: number; car: number; port: MessagePort | null }
   | { type: 'recycle'; buffer: ArrayBuffer }
   | { type: 'describe'; map: MapId | 'secours' }
+  | { type: 'prepare'; map: MapId | 'secours' }
   | { type: 'stop' };
 
 /** Ce qu'un écran d'accueil dit d'une carte : ses tracés, sa longueur, son dénivelé, ses revêtements (part du tracé et de ses abords). */

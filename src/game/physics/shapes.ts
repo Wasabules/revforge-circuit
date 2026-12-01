@@ -68,7 +68,7 @@ function ring(out: number[], n: number, radius: number, z: number, r: number): v
   for (let k = 0; k < n; k++) out.push(radius * Math.cos((2 * Math.PI * k) / n), radius * Math.sin((2 * Math.PI * k) / n), z, r);
 }
 
-/** Les dimensions supposées de chaque objet : la base est au sol, au point de la carte. */
+/** Les dimensions de chaque objet, celles que dessine `src/maps/scene/props.ts` : la base est au sol, au point de la carte. */
 export const PROP_SHAPES: Readonly<Record<Prop['kind'], PropShape>> = (() => {
   const make = (mass: number, half: [number, number, number], base: number, fill: (out: number[]) => void, friction: number, restitution: number): PropShape => {
     const out: number[] = [];
@@ -77,21 +77,21 @@ export const PROP_SHAPES: Readonly<Record<Prop['kind'], PropShape>> = (() => {
     return { mass, inertia: [(mass / 3) * (y * y + z * z), (mass / 3) * (x * x + z * z), (mass / 3) * (x * x + y * y)], base, boxes: [], balls: Float64Array.from(out), count: out.length / 4, lower: out.length / 4, friction, restitution };
   };
   return {
-    // Un cône de chantier, 70 cm, lesté en bas.
-    cone: make(3, [0.16, 0.16, 0.22], 0.2, (o) => {
-      ring(o, 4, 0.15, 0.03 - 0.2, 0.03);
-      o.push(0, 0, 0.16 - 0.2, 0.13, 0, 0, 0.38 - 0.2, 0.08, 0, 0, 0.64 - 0.2, 0.05);
+    // Un cône de chantier, 50 cm, lesté en bas.
+    cone: make(2.2, [0.15, 0.15, 0.17], 0.14, (o) => {
+      ring(o, 4, 0.15, 0.03 - 0.14, 0.03);
+      o.push(0, 0, 0.13 - 0.14, 0.12, 0, 0, 0.29 - 0.14, 0.07, 0, 0, 0.46 - 0.14, 0.04);
     }, 0.6, 0.25),
-    barrel: make(18, [0.28, 0.28, 0.44], 0.44, (o) => {
-      ring(o, 6, 0.25, -0.41, 0.03);
-      ring(o, 6, 0.25, 0.41, 0.03);
-      o.push(0, 0, -0.15, 0.28, 0, 0, 0.15, 0.28);
+    barrel: make(18, [0.28, 0.28, 0.43], 0.43, (o) => {
+      ring(o, 6, 0.26, -0.4, 0.03);
+      ring(o, 6, 0.26, 0.4, 0.03);
+      o.push(0, 0, -0.14, 0.29, 0, 0, 0.14, 0.29);
     }, 0.45, 0.2),
-    tyre: make(9, [0.3, 0.3, 0.1], 0.1, (o) => ring(o, 8, 0.21, 0, 0.1), 0.8, 0.35),
-    board: make(6, [0.04, 0.5, 0.45], 0.5, (o) => {
-      for (const y of [-0.45, 0.45]) for (const z of [-0.46, 0.46]) o.push(0, y, z, 0.04);
-      for (const x of [-0.2, 0.2]) for (const y of [-0.35, 0.35]) o.push(x, y, -0.47, 0.03);
-      o.push(0, 0, 0, 0.08);
+    tyre: make(9, [0.3, 0.3, 0.11], 0.11, (o) => ring(o, 8, 0.21, 0, 0.11), 0.8, 0.35),
+    board: make(8, [0.06, 0.65, 0.5], 0.5, (o) => {
+      for (const y of [-0.66, 0.66]) for (const z of [-0.31, 0.51]) o.push(0, y, z, 0.04);
+      for (const x of [-0.17, 0.17]) for (const y of [-0.58, 0.58]) o.push(x, y, -0.47, 0.03);
+      o.push(0, 0, 0.1, 0.1);
     }, 0.5, 0.15),
   };
 })();

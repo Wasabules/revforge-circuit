@@ -7,7 +7,8 @@ import type { BodyId, CarPhysics } from '../cars/physics.ts';
 import type { GameMap, MapScene } from '../maps/types.ts';
 import type { GameSound } from './audio/sound.ts';
 import type { Controls } from './input.ts';
-import { mapEntry, type MapKey } from './maps.ts';
+import type { MapCache } from './mapCache.ts';
+import type { MapKey } from './maps.ts';
 import { Statics } from './physics/statics.ts';
 import { clamp } from './physics/linear.ts';
 import { CameraRig, type CameraMode } from './render/cameras.ts';
@@ -99,13 +100,16 @@ export class Session {
   /** Les phares : d'eux-mêmes sur une carte sombre, ou à la main. */
   lights = false;
   dark = false;
+  /** L'ordre de grandeur de la lumière mesurée, pour les essais. */
+  brightness = 0;
   ghost = false;
   private readonly spots: THREE.SpotLight[] = [];
   private ghostAmount = 0;
   private scale = 1;
-  private slowFrames = 0;
-  private quickFrames = 0;
-  private raises = 0;
+  private window = 0;
+  private windowFrames = 0;
+  private calm = 0;
+  private patience = 6;
   private last = 0;
   private time = 0;
   private rescues = -1;
@@ -127,10 +131,10 @@ export class Session {
     this.hud = new Hud(ui);
   }
 
-  static async create(options: RaceOptions, deps: { renderer: THREE.WebGLRenderer; client: SimClient; controls: Controls; sound: GameSound; garage: GameGarage; library: Revforge; ui: HTMLElement; step: (key: TextKey, share: number) => void }): Promise<Session> {
+  static async create(options: RaceOptions, deps: { renderer: THREE.WebGLRenderer; client: SimClient; controls: Controls; sound: GameSound; garage: GameGarage; library: Revforge; maps: MapCache; ui: HTMLElement; step: (key: TextKey, share: number) => void }): Promise<Session> {
     const s = new Session(options, deps.renderer, deps.client, deps.controls, deps.sound, deps.garage, deps.ui);
     try {
-      await s.load(deps.library, deps.step);
+      await s.load(deps.library, deps.maps, deps.step);
     } catch (error) {
       s.dispose();
       throw error;
@@ -138,19 +142,20 @@ export class Session {
     return s;
   }
 
-  private async load(library: Revforge, step: (key: TextKey, share: number) => void): Promise<void> {
+  private async load(library: Revforge, maps: MapCache, step: (key: TextKey, share: number) => void): Promise<void> {
     const { options: o, scene, garage } = this;
     step('loadingMap', 0.1);
-    const entry = mapEntry(o.map);
     const setups: CarSetup[] = [{ body: o.body, pops: o.pops === 'preset' ? undefined : o.pops, paint: o.paint }];
     for (let k = 0; k < o.opponents; k++) setups.push({ body: OTHERS[k % OTHERS.length], paint: k + 1 });
     // La physique se prépare pendant que la page fait le décor.
     const physicsReady = this.client.init({ type: 'init', wasm: null, map: o.map, cars: setups, settings: o.settings, best: loadBest(o), opponents: o.opponents, skill: o.skill ?? 0.92 });
     for (const c of setups) this.physics.push(drawPhysics(library, c.body));
     const models = Promise.all(setups.map((c, k) => CarView.prepare(garage, drawPhysics(library, c.body), k === 0 ? 0 : 1, k === 0 ? 20 : 10 - k)));
-    this.map = await entry.load();
+    const ground = await maps.ground(o.map);
     step('loadingMap', 0.35);
-    this.mapScene = await entry.loadScene(this.map, { quality: o.quality });
+    await nextFrame();
+    ({ map: this.map, scene: this.mapScene } = await maps.scene(o.map, o.quality));
+    void ground;
     scene.add(this.mapScene.root);
     this.mapScene.light(scene, this.renderer, this.map.spawns[0].position);
     step('loadingCar', 0.6);
@@ -182,7 +187,21 @@ export class Session {
     this.rig.update(this.client.view, 0, 0.016, this.controls.look);
     this.resize();
     // Les programmes de dessin, avant la première image : pas de à-coup au départ.
-    await this.renderer.compileAsync(scene, this.camera);
+    const mine = this.cars[0], warm: Promise<unknown>[] = [];
+    for (const [on, off] of [[() => mine.model.setGhost(0.9), () => mine.model.setGhost(0)], [() => mine.clearGlass(true), () => mine.clearGlass(false)]] as const) {
+      // La carrosserie en fantôme et l'intérieur : d'autres programmes, prêts aussi, pour que changer de caméra ne fige rien.
+      on();
+      warm.push(this.renderer.compileAsync(mine.model.root, this.camera, scene));
+      off();
+    }
+    warm.push(this.renderer.compileAsync(scene, this.camera));
+    await Promise.all(warm);
+    // La première image envoie tout à la carte graphique : elle se paie avant que le temps ne parte.
+    this.renderer.setViewport(0, 0, innerWidth, innerHeight);
+    this.mapScene.update(this.camera, 0);
+    this.cars.forEach((c) => c.detail(this.camera, innerHeight));
+    this.renderer.render(scene, this.camera);
+    await nextFrame();
     step('ready', 1);
     this.client.send({ type: 'pause', paused: false });
     this.sound.setQuiet(false);
@@ -191,14 +210,17 @@ export class Session {
   /** La lumière de la carte, en ordre de grandeur : pour les phares d'office, et pour que fumée et poussière prennent le jour qu'il fait. */
   private measureLight(): number {
     let sum = 0;
+    this.scene.updateMatrixWorld(true);
+    const from = new THREE.Vector3(), to = new THREE.Vector3();
     this.scene.traverse((o) => {
-      if (o instanceof THREE.DirectionalLight && o.intensity > 0) sum += o.intensity * 0.28 * luminance(o.color) * clamp(o.position.clone().sub(o.target.position).normalize().y + 0.25, 0, 1);
+      if (o instanceof THREE.DirectionalLight && o.intensity > 0) sum += o.intensity * 0.28 * luminance(o.color) * clamp(o.getWorldPosition(from).sub(o.target.getWorldPosition(to)).normalize().y + 0.25, 0, 1);
       else if (o instanceof THREE.HemisphereLight) sum += o.intensity * 0.3 * luminance(o.color);
       else if (o instanceof THREE.AmbientLight) sum += o.intensity * 0.3 * luminance(o.color);
     });
-    if (this.scene.environment) sum += 0.35 * this.scene.environmentIntensity;
+    if (this.scene.environment) sum += 0.3 * this.scene.environmentIntensity;
     const declared = (this.mapScene as MapScene & { dark?: boolean }).dark;
     const light = sum * this.renderer.toneMappingExposure;
+    this.brightness = light;
     this.effects.setLight(clamp(sum, 0.06, 1.15));
     return declared === undefined ? light : declared ? 0 : 1;
   }
@@ -249,25 +271,26 @@ export class Session {
     this.camera.updateProjectionMatrix();
   }
 
-  /** La résolution s'adapte : une image trop longue la baisse, une suite d'images à l'heure la remonte, avec prudence. */
+  /**
+   * La résolution s'adapte à la carte graphique. Une carte débordée ne rend pas des images longues une à une : elle en laisse passer vingt, puis
+   * se fige un quart de seconde. C'est donc la moyenne d'une cinquantaine d'images qui décide : au-delà de 18 ms, moins de pixels, d'un coup ce
+   * qu'il faut ; à l'heure longtemps, un peu plus, et de plus en plus prudemment si cela n'a pas tenu.
+   */
   private adapt(dt: number): void {
     const [floor, max] = PIXELS[this.options.quality];
     const low = floor / Math.min(devicePixelRatio, max);
-    if (dt > 0.021) {
-      this.slowFrames++;
-      this.quickFrames = 0;
-    } else {
-      this.quickFrames++;
-      this.slowFrames = Math.max(0, this.slowFrames - 0.5);
-    }
-    if (this.slowFrames > 24 && this.scale > low) {
-      this.scale = Math.max(low, this.scale * 0.87);
-      this.slowFrames = 0;
-      this.raises++;
+    this.window += dt;
+    if (++this.windowFrames < 48) return;
+    const mean = (1000 * this.window) / this.windowFrames;
+    this.window = this.windowFrames = 0;
+    if (mean > 18 && this.scale > low) {
+      this.scale = Math.max(low, this.scale * clamp(Math.sqrt(15.5 / mean), 0.7, 0.95));
+      this.calm = 0;
+      this.patience = Math.min(this.patience * 1.7, 40);
       this.resize();
-    } else if (this.quickFrames > 300 * (1 + this.raises) && this.scale < 1) {
-      this.scale = Math.min(1, this.scale * 1.08);
-      this.quickFrames = 0;
+    } else if (mean < 17.2 && this.scale < 1 && ++this.calm > this.patience) {
+      this.scale = Math.min(1, this.scale * 1.05);
+      this.calm = 0;
       this.resize();
     }
   }
@@ -369,7 +392,7 @@ export class Session {
     return {
       time: v[HEAD.time], position: [v[o], v[o + 1], v[o + 2]], speedKmh: v[o + CAR.speed] * 3.6, rpm: v[o + CAR.rpm], gear: v[o + CAR.gear],
       camera: this.rig.mode, cars: v[HEAD.cars], lap: v[HEAD.lapTime], gate: v[HEAD.gate], laps: v[HEAD.laps], map: this.options.map, body: this.options.body,
-      lod: this.cars[0].model.lod, dark: this.dark, scale: this.scale, rescues: v[o + CAR.rescues], starved: this.client.starved, frames: this.client.frames,
+      lod: this.cars[0].model.lod, dark: this.dark, brightness: this.brightness, scale: this.scale, rescues: v[o + CAR.rescues], starved: this.client.starved, frames: this.client.frames,
       cameraAt: this.camera.position.toArray(),
     };
   }
@@ -389,10 +412,20 @@ export class Session {
     for (const l of this.spots) l.dispose();
     for (const c of this.cars) c.dispose();
     this.effects.dispose();
-    this.mapScene?.dispose();
+    // Le décor reste en réserve (mapCache) : une autre partie sur la même carte part tout de suite.
+    this.mapScene?.root.removeFromParent();
     this.hud.root.remove();
     this.scene.clear();
   }
 }
 
 const luminance = (c: THREE.Color): number => 0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b;
+
+const nextFrame = (): Promise<void> => new Promise((done) => {
+  // Laisse la page peindre ce qu'elle annonce avant un long calcul ; un onglet caché n'a pas d'image, le délai suffit.
+  const timer = setTimeout(done, 60);
+  requestAnimationFrame(() => {
+    clearTimeout(timer);
+    setTimeout(done, 0);
+  });
+});

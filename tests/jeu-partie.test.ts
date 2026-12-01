@@ -141,3 +141,23 @@ test('l’instantané dit la voiture : pose, régime, roues', async () => {
   expect(a[wheelAt(0, 0) + WHEEL.omega]).toBeGreaterThan(5);
   s.destroy();
 });
+
+test('arrêtée net par un mur, pied au plancher : le moteur cale peut-être, et repart de lui-même', async () => {
+  for (const body of ['supercar', 'van', 'retro', 'city'] as const) {
+    const map = createTestMap();
+    map.walls.length = 0;
+    map.walls.push({ points: [[60, -100, 0], [60, 100, 0]], closed: false, height: 1, thickness: 0.3, kind: 'concrete' });
+    const s = new Simulation(await library(), map, { cars: [{ body }], settings: { ...DEFAULT_SETTINGS } });
+    s.player.place(20, -55, 0, 15);
+    s.input.throttle = 1;
+    steps(s, 6);
+    s.input.throttle = 0;
+    steps(s, 4);
+    expect(s.player.vehicle.carState().running, body).toBe(true);
+    // Et l'on repart en arrière.
+    Object.assign(s.input, { throttle: 0, brake: 1 });
+    steps(s, 4);
+    expect(s.player.forwardSpeed, body).toBeLessThan(-1);
+    s.destroy();
+  }
+});

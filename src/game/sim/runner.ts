@@ -2,7 +2,7 @@
 // la page.
 import { loadRevforge, type Revforge } from '#revforge';
 import type { GameMap } from '../../maps/types.ts';
-import { mapEntry } from '../maps.ts';
+import { mapEntry, type MapKey } from '../maps.ts';
 import { describe } from './describe.ts';
 import { STEP } from '../physics/world.ts';
 import { Simulation } from './simulation.ts';
@@ -25,8 +25,8 @@ interface Voice {
 export class Runner {
   sim: Simulation | null = null;
   private library: Revforge | null = null;
-  private map: GameMap | null = null;
-  private mapKey = '';
+  /** Les sols en réserve : la carte choisie à l'accueil est déjà là au départ. */
+  private readonly maps = new Map<string, Promise<GameMap>>();
   private paused = false;
   private scale = 1;
   private due = 0;
@@ -63,7 +63,7 @@ export class Runner {
       case 'describe': {
         try {
           const t0 = performance.now();
-          const info = describe(await mapEntry(m.map).load());
+          const info = describe(await this.ground(m.map));
           info.ms = performance.now() - t0;
           this.send({ type: 'described', map: m.map, info });
         } catch (error) {
@@ -71,8 +71,21 @@ export class Runner {
         }
         break;
       }
+      case 'prepare': void this.ground(m.map).catch(() => undefined); break;
       case 'stop': this.stop(); break;
     }
+  }
+
+  private ground(key: MapKey): Promise<GameMap> {
+    let g = this.maps.get(key);
+    if (!g) {
+      g = mapEntry(key).load();
+      g.catch(() => this.maps.delete(key));
+      // Trois sols au plus ; la carte la plus ancienne s'en va.
+      if (this.maps.size >= 3) this.maps.delete(this.maps.keys().next().value!);
+    } else this.maps.delete(key);
+    this.maps.set(key, g);
+    return g;
   }
 
   stop(): void {
@@ -85,12 +98,9 @@ export class Runner {
     const t0 = performance.now();
     try {
       this.library ??= await loadRevforge(m.wasm ?? undefined);
-      if (this.mapKey !== m.map || !this.map) {
-        this.map = await mapEntry(m.map).load();
-        this.mapKey = m.map;
-      }
+      const map = await this.ground(m.map);
       this.stop();
-      this.sim = new Simulation(this.library, this.map, { cars: m.cars, settings: m.settings, best: m.best, skill: m.skill });
+      this.sim = new Simulation(this.library, map, { cars: m.cars, settings: m.settings, best: m.best, skill: m.skill });
       this.paused = true;
       this.scale = 1;
       this.count = 0;

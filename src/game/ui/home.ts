@@ -6,7 +6,7 @@ import { BODY_IDS, type BodyId, type CarPhysics } from '../../cars/physics.ts';
 import { CarModel } from '../../cars/car.ts';
 import { DESIGNS } from '../../cars/designs/index.ts';
 import { StudioFloor, studioBackdrop, studioEnvironment, studioLights, ContactShadow } from '../../showroom/studio.ts';
-import type { MapKey } from '../maps.ts';
+import { mapName, type MapKey } from '../maps.ts';
 import type { GameGarage } from '../render/garage.ts';
 import { drawPhysics, type RaceOptions } from '../session.ts';
 import type { SimClient } from '../sim/client.ts';
@@ -46,6 +46,8 @@ export class Home {
   private readonly el: Record<string, HTMLElement> = {};
   visible = true;
   private built = false;
+  /** La voiture choisie est montrée : on peut préparer la carte. */
+  settled = false;
   private readonly physics: Record<BodyId, CarPhysics>;
 
   constructor(private readonly d: HomeDeps) {
@@ -84,7 +86,9 @@ export class Home {
       thumb.scene.add(thumb.model.root);
       if (body === this.o.body) void this.show();
       await garage.load(this.physics[body], 1, body === this.o.body ? 12 : 4 - k * 0.1);
-      if (body === this.o.body) void this.show();
+      if (body === this.o.body) void this.show().then(() => {
+        this.settled = true;
+      });
     }));
     for (const body of BODY_IDS) void garage.load(this.physics[body], 3, 0);
     void garage.load(this.physics[this.o.body], 0, -1).then(() => this.show());
@@ -232,7 +236,7 @@ export class Home {
       card.dataset.map = key;
       card.setAttribute('aria-pressed', String(this.o.map === key));
       const canvas = add('canvas', '', card);
-      add('strong', '', card, t(`map.${key}` as TextKey));
+      add('strong', '', card, mapName(key, currentLang()) ?? t(`map.${key}` as TextKey));
       const meta = add('span', 'meta', card, '…');
       this.cards.set(key, { card, canvas, meta });
       card.addEventListener('click', () => {
@@ -387,7 +391,9 @@ export class Home {
       s.model.root.position.set(q.offset[0], q.offset[2], 0);
       s.scene.rotation.y = -this.angle * 1.1 + 0.6;
       s.camera.aspect = box.width / box.height;
-      const reach = (Math.max(q.length / 2, 1.9) / Math.tan((s.camera.fov * Math.PI) / 360) / s.camera.aspect) * 1.16;
+      const half = Math.tan((s.camera.fov * Math.PI) / 360);
+      // La voiture entière, qu'elle soit de profil ou de bout : en largeur comme en hauteur.
+      const reach = Math.max((Math.max(q.length / 2, 1.9) / half / s.camera.aspect) * 1.12, (q.height * 0.72) / half + q.width * 0.8);
       s.camera.position.set(0, 1.5 + q.height * 0.2, reach);
       s.camera.lookAt(0, q.height * 0.46, 0);
       s.camera.updateProjectionMatrix();

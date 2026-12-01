@@ -17,3 +17,7 @@ export function mapEntry(key: MapKey): MapEntry {
   if (!found) throw new Error(`carte inconnue : ${key}`);
   return found.entry;
 }
+
+const named = Object.values(registry).map((m) => m.MAP_NAMES as Partial<Record<string, { fr: string; en: string }>> | undefined).find(Boolean) ?? {};
+/** Le nom que la carte se donne, s'il existe. */
+export const mapName = (key: MapKey, lang: 'fr' | 'en'): string | null => named[key]?.[lang] ?? null;

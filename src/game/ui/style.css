@@ -80,6 +80,9 @@ input[type="range"]::-moz-range-thumb { width: 14px; height: 14px; border: 0; bo
 /* ── Le tableau de bord ── */
 .hud { position: absolute; inset: 0; pointer-events: none; text-shadow: 0 1px 3px rgb(0 0 0 / 55%); }
 .cluster { position: absolute; right: 26px; bottom: 18px; width: 250px; height: 206px; }
+.cluster::before, .lap::before { content: ""; position: absolute; z-index: -1; border-radius: 50%; background: radial-gradient(closest-side, rgb(12 13 15 / 56%), rgb(12 13 15 / 34%) 60%, transparent); }
+.cluster::before { inset: -6px -14px -22px; }
+.lap::before { inset: -46px -70px -40px -80px; background: radial-gradient(closest-side, rgb(12 13 15 / 44%), rgb(12 13 15 / 22%) 60%, transparent); }
 .dial { position: absolute; inset: 0; }
 .middle { position: absolute; left: 0; right: 0; top: 62px; text-align: center; font-variant-numeric: tabular-nums; }
 .gear { font-size: 62px; line-height: .9; font-weight: 650; letter-spacing: -.03em; }
