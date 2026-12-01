@@ -6,16 +6,17 @@ import type { Lamp } from '../kit/lights.ts';
 import type { Lot } from '../kit/lots.ts';
 import { Rng, fbm, hash2 } from '../kit/num.ts';
 import { breathe } from '../scene/base.ts';
-import { church, house, MOUNTAIN, truck } from '../scene/buildings.ts';
+import { church, house, MOUNTAIN } from '../scene/buildings.ts';
 import { Decor, paint } from '../scene/decor.ts';
 import { FacadeLayer, facadeDetails, lotStyle, type FacadeLot } from '../scene/facades.ts';
 import { bakeLamps, type Glow } from '../scene/lamps.ts';
 import { NightScene } from '../scene/night.ts';
+import { ParkedLayer, parkedModels, parkedShade } from '../scene/parked.ts';
 import { PlantLayer } from '../scene/plants.ts';
 import { propLayer } from '../scene/props.ts';
 import { concreteWall } from '../scene/roadside.ts';
 import { Sky } from '../scene/sky.ts';
-import { bench, bollard, busShelter, digger, forgeWheel, fountain, kiosk, lampPost, parkedCar, planter, posterColumn, roadworkFence, signalLamps, trafficLight } from '../scene/street.ts';
+import { bench, bollard, busShelter, digger, forgeWheel, fountain, kiosk, lampPost, lorry, planter, posterColumn, roadworkFence, signalLamps, trafficLight } from '../scene/street.ts';
 import { URBAN, carUniforms, markTiles, urbanMaterial, urbanTiles, type UrbanKind } from '../scene/urban.ts';
 import { waterLayer } from '../scene/water.ts';
 import type { VilleMap } from './map.ts';
@@ -26,6 +27,7 @@ const ADS = [0x4a7488, 0x86566a, 0xa8894e, 0x5a7a62, 0x6a6290, 0x9a5f4e];
 
 export async function villeScene(map: VilleMap, options: MapSceneOptions): Promise<NightScene> {
   const q = options.quality;
+  const stock = parkedModels();
   const sky = new Sky({
     azimuth: 128, elevation: 38, sun: 0xa9c0ea, sunPower: 0.16, glow: 0x9aa6c0, glowPower: 0.06,
     zenith: 0x0d1018, mid: 0x1d1e25, horizon: 0x4b3f36, bounce: 0x221d18,
@@ -149,11 +151,7 @@ export async function villeScene(map: VilleMap, options: MapSceneOptions): Promi
       default: break;
     }
   });
-  for (const c of map.cars) {
-    const e = 1.3, cs = Math.cos(c.heading), sn = Math.sin(c.heading);
-    parkedCar(d, [c.x, c.y, c.z], c.heading, Math.atan2(z(c.x + cs * e, c.y + sn * e) - z(c.x - cs * e, c.y - sn * e), 2 * e), c.model, c.color);
-  }
-  truck(d, [905, 137.8, z(898, 138)], 0.05, 0xc9c4b4, 0x2f4a6a);
+  lorry(d, [905, 137.8, z(898, 138)], 0.05, 0xc9c4b4, 0x2f4a6a);
   for (const f of lots) facadeDetails(d, f, glow);
   await breathe();
   // Les murs bas : parapets, barrières d'impasse.
@@ -174,7 +172,7 @@ export async function villeScene(map: VilleMap, options: MapSceneOptions): Promi
   // ── Le sol ──
   const cobbled = (x: number, y: number): UrbanKind => (Math.abs(x - COBBLED.x) < 6 && y > COBBLED.y0 && y < COBBLED.y1 ? URBAN.cobble : Math.abs(x - COBBLED.x) < 6 && y > 440 ? URBAN.cobble : URBAN.asphalt);
   const inTunnel = (x: number, y: number): boolean => x > TUNNEL.x0 && x < TUNNEL.x1 && Math.abs(y - TUNNEL.y) < 7;
-  const material = urbanMaterial({ ambient: sky.ambient, lamps, mirror, cars, wet: 1, puddles: 0, quality: q });
+  const material = urbanMaterial({ ambient: sky.ambient, lamps, mirror, cars, parked: parkedShade(map.cars, CITY), wet: 1, puddles: 0, quality: q });
   const tiles = urbanTiles(map.streets, map.ground, {
     tile: 144, cell: 2,
     fine: [...TABLES.map((t) => {
@@ -198,6 +196,8 @@ export async function villeScene(map: VilleMap, options: MapSceneOptions): Promi
   }));
   await breathe();
   if (map.plants.length) scene.addLit(new PlantLayer(map.plants, { near: q === 'low' ? 14 : q === 'high' ? 48 : 24, middle: q === 'low' ? 36 : q === 'high' ? 120 : 58, far: 420, sun: sky.direction, sunColor: 0x8aa0c8, translucency: 0.04, ambient: sky.ambient, wind: 0.4, tints: { ash: 0x8f8a6a, young: 0x96906c, oak: 0x8a8868, birch: 0x9a9670, bush: 0x7a7c5c } }), 0.5);
+  await stock.plain;
+  scene.add(new ParkedLayer(map.cars, stock, { lamps, quality: q }));
   const props = propLayer(map.props);
   scene.addLit(props);
   scene.setProps(props.set);

@@ -6,20 +6,20 @@ import { Streets } from '../kit/blocks.ts';
 import type { Lot } from '../kit/lots.ts';
 import { Rng, fbm, hash2, smooth } from '../kit/num.ts';
 import { breathe } from '../scene/base.ts';
-import { truck } from '../scene/buildings.ts';
 import { Decor, paint } from '../scene/decor.ts';
 import { FacadeLayer, lotStyle, type FacadeLot } from '../scene/facades.ts';
 import { bakeLamps, type Glow } from '../scene/lamps.ts';
 import { NightScene } from '../scene/night.ts';
+import { ParkedLayer, parkedModels, parkedShade } from '../scene/parked.ts';
 import { propLayer } from '../scene/props.ts';
 import { FenceLayer, concreteWall } from '../scene/roadside.ts';
 import { Sky } from '../scene/sky.ts';
-import { lampPost, parkedCar } from '../scene/street.ts';
+import { lampPost, lorry } from '../scene/street.ts';
 import { URBAN, carUniforms, markTiles, urbanMaterial, urbanTiles, type Mark } from '../scene/urban.ts';
 import { waterLayer } from '../scene/water.ts';
 import { ContainerLayer, type Container } from './containers.ts';
 import { SLAB, type PortMap } from './map.ts';
-import { AISLE, BOX, CIRCLE, CRANES, CRANE_HALF, DOCK, HANGAR, JUMPS, PUDDLES, QUAY, RAILS, ROWS, STACKS, footprint } from './plan.ts';
+import { AISLE, BOX, CIRCLE, CRANES, CRANE_HALF, DOCK, HANGAR, JUMPS, LORRIES, PUDDLES, QUAY, RAILS, ROWS, STACKS, footprint } from './plan.ts';
 
 const COLORS = [0x7a2f26, 0x1f4a6a, 0x2f5a3a, 0xa8641f, 0x8a8578, 0x44506a, 0x6a2a4a, 0x9a8a3a, 0x274044, 0x5a3a2a, 0xb0aca0, 0x3a2f5a];
 const LINES = ['ORMEAU', 'TRANSVALE', 'NORDEAU', 'KAPELLA', 'LIGNE BISE', 'MARNAVE'];
@@ -27,6 +27,7 @@ const f = (v: number): string => (Number.isInteger(v) ? v.toFixed(1) : v.toFixed
 
 export async function portScene(map: PortMap, options: MapSceneOptions): Promise<NightScene> {
   const q = options.quality;
+  const stock = parkedModels();
   const sky = new Sky({
     azimuth: 196, elevation: 10, sun: 0xffa890, sunPower: 1.1, glow: 0xff8a6a, glowPower: 0.5,
     zenith: 0x35345e, mid: 0x7a658f, horizon: 0xe6a69e, bounce: 0x453c42,
@@ -137,9 +138,7 @@ export async function portScene(map: PortMap, options: MapSceneOptions): Promise
     const a = at(u, j.half - 0.28), b = at(u + 1, j.half - 0.28), c = at(u + 1, j.half), e = at(u, j.half);
     d.face(side > 0 ? [a, b, c, e] : [e, c, b, a], paint(0xc79a24, 0.6));
   }
-  truck(d, [-200, 206, 0], 0.02, 0xc9c4b4, 0x7a2f26);
-  truck(d, [-150, 206.5, 0], -0.03, 0x3a4048, 0x1f4a6a);
-  for (const [x, y, h, k, c] of [[-226, 203, 0.1, 0, 0x8f9499], [-219, 203, 0.05, 2, 0x2b2f36], [178, 205, 0, 3, 0xc9c4b4], [186, 205, 0.04, 1, 0x3a4a3c]] as const) parkedCar(d, [x, y, 0], h + Math.PI / 2, 0, k, c);
+  for (const [x, y, h, body, cab] of LORRIES) lorry(d, [x, y, 0], h, body, cab);
   // Les entrepôts autour du port.
   for (const [x, y, h, l, w, e, c] of [[-170, 248, 0, 92, 30, 9, 0], [-58, 252, 0, 78, 34, 11, 1], [70, 250, 0, 110, 32, 9.5, 2], [188, 254, 0, 70, 36, 12, 0], [280, 150, 1, 120, 34, 10, 1], [282, 20, 1, 90, 30, 9, 2], [-282, 160, 1, 110, 32, 10, 2], [-286, 40, 1, 84, 30, 8.5, 0], [-120, 306, 0, 120, 40, 14, 1], [60, 312, 0, 130, 40, 13, 2], [350, 90, 1, 180, 44, 15, 0], [-356, 100, 1, 190, 44, 14, 1]] as const) shed(d, x, y, h * (Math.PI / 2), l, w, e, c);
   // Le lointain : l'autre rive, ses grues, ses cheminées.
@@ -202,7 +201,7 @@ export async function portScene(map: PortMap, options: MapSceneOptions): Promise
   // ── Le sol ──
   const streets = new Streets([], { drops: [], reliefs: [], box: DOCK, grips: { asphalt: 1, walk: 1, park: 1 } });
   const material = urbanMaterial({
-    ambient: sky.ambient, lamps, mirror, cars, wet: 0.2, puddles: -0.06, quality: q,
+    ambient: sky.ambient, lamps, mirror, cars, parked: parkedShade(map.cars, DOCK), wet: 0.2, puddles: -0.06, quality: q,
     tones: { concrete: [0x84828a, 0x9f9c9e] },
     glsl: `
 uniform float uDockTime;
@@ -259,6 +258,8 @@ ${PUDDLES.map(([x, y, a, b, h]) => `  { vec2 e = p - vec2(${f(x)}, ${f(y)}); if 
   for (const m of markTiles(portMarks(map), map.ground, 256, material.paint)) scene.add({ object: m });
   scene.add(farGround(sky.style.fog.density));
   scene.add(waterLayer({ pools: [{ x0: -1400, x1: 1400, y0: -900, y1: 0.2, z: QUAY.water }], ambient: sky.ambient, mirror, deep: 0x2a2640, fog: sky.style.fog, waves: 1.25 }));
+  await stock.plain;
+  scene.add(new ParkedLayer(map.cars, stock, { lamps, quality: q }));
   const props = propLayer(map.props);
   scene.addLit(props);
   scene.setProps(props.set);

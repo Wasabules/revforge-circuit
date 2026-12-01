@@ -8,6 +8,7 @@ import { clamp } from '../kit/num.ts';
 import { SKY_AMBIENT, type AmbientUniforms } from './groundMaterial.ts';
 import { LodTile } from './groundMesh.ts';
 import { LAMP_GLSL, type LampUniforms } from './lamps.ts';
+import { PARKED_GLSL, type ParkedShade } from './parked.ts';
 import { detailTexture, noiseTexture } from './textures.ts';
 
 /** Les matières, par leur numéro. */
@@ -365,6 +366,8 @@ export const carUniforms = (): CarUniforms => ({ uCars: { value: Array.from({ le
 
 export interface UrbanStyle {
   cars: CarUniforms;
+  /** Les voitures garées, qui assombrissent le sol sous elles. */
+  parked?: ParkedShade;
   ambient: AmbientUniforms;
   lamps: LampUniforms;
   mirror: MirrorUniforms;
@@ -399,7 +402,7 @@ export function urbanMaterial(o: UrbanStyle): { ground: THREE.MeshLambertMateria
   const tones = (Object.keys(URBAN) as (keyof typeof URBAN)[]).flatMap((k) => (o.tones?.[k] ?? TONES[k]).map(lin));
   const uniforms: Record<string, THREE.IUniform> = {
     uDetail: { value: detailTexture() }, uNoise: { value: noiseTexture() }, uTone: { value: tones }, uWet: { value: o.wet }, uPuddle: { value: o.puddles },
-    ...o.ambient, ...o.lamps, ...o.mirror, ...o.cars,
+    ...o.ambient, ...o.lamps, ...o.mirror, ...o.cars, ...o.parked,
   };
   const taps = o.quality === 'low' ? 1 : o.quality === 'high' ? 5 : 3;
   const make = (paint: boolean): THREE.MeshLambertMaterial => {
@@ -443,6 +446,7 @@ ${paint ? 'varying vec4 vMark;' : ''}
 ${LAMP_GLSL}
 uniform vec4 uCars[${CAR_SHADES}];
 /** Ce qu'une voiture laisse passer des réverbères sous elle : son ombre, sans bord. */
+${o.parked ? PARKED_GLSL : ''}
 float underCars(vec2 p) {
   float k = 1.0;
   for (int i = 0; i < ${CAR_SHADES}; i++) {
@@ -583,7 +587,7 @@ normal = normalize(normal + normalize(vEx) * gSlope.x + normalize(vEy) * gSlope.
         .replace('#include <lights_fragment_maps>', SKY_AMBIENT)
         .replace('#include <envmap_fragment>', '')
         .replace('#include <aomap_fragment>', `{
-  float under = underCars(vGround.xy);
+  float under = underCars(vGround.xy)${o.parked ? ' * underParked(vGround.xy)' : ''};
   reflectedLight.indirectDiffuse *= vUrban.z * under;
   vec3 wn = inverseTransformDirection(normal, viewMatrix);
   vec3 falls = lampLight(vGround, vec3(wn.x, -wn.z, wn.y));
@@ -630,7 +634,7 @@ normal = normalize(normal + normalize(vEx) * gSlope.x + normalize(vEy) * gSlope.
   reflectedLight.indirectDiffuse += seen * gain * (0.3 + 0.7 * under);
 }`);
     };
-    m.customProgramCacheKey = () => `revforge-urbain${paint ? '-peinture' : ''}${o.quality}${o.glsl ?? ''}${o.extra ?? ''}`;
+    m.customProgramCacheKey = () => `revforge-urbain${paint ? '-peinture' : ''}${o.quality}${o.parked ? '-garees' : ''}${o.glsl ?? ''}${o.extra ?? ''}`;
     return m;
   };
   const ground = make(false), paint = make(true);

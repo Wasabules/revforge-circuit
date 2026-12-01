@@ -1,7 +1,7 @@
-// Le mobilier des rues : réverbères, feux, bornes, bancs, abribus, kiosques, voitures garées. Des formes simples, d'après ce que pose la carte.
+// Le mobilier des rues : réverbères, feux, bornes, bancs, abribus, kiosques, camions. Des formes simples, d'après ce que pose la carte.
 import type { V3 } from '../../cars/kit/vec.ts';
 import type { Lamp } from '../kit/lights.ts';
-import { Decor, paint, type Paint } from './decor.ts';
+import { Decor, paint } from './decor.ts';
 
 const IRON = paint(0x1c2023, 0.5, 0.45), STEEL = paint(0x5b6166, 0.45, 0.5), GLASS = paint(0x0c1116, 0.08, 0.1), STONE = paint(0x8a867d, 0.9);
 
@@ -213,98 +213,57 @@ export function roadworkFence(d: Decor, at: V3, heading: number, l: number): voi
   d.world();
 }
 
-// ── Les voitures garées ──
-
-/** Un couple de la caisse : x, bas, ceinture, toit, demi-largeurs à la ceinture et au toit ; le verre jusqu'au couple suivant (côté, dessus). */
-type Frame = readonly [x: number, zs: number, zb: number, zr: number, wb: number, wr: number, glass?: '' | 's' | 't' | 'st'];
-interface CarShape {
-  frames: readonly Frame[];
-  wheels: readonly [number, number];
-  track: number;
-  r: number;
-}
-const CARS: readonly CarShape[] = [
-  // Une citadine.
-  { frames: [[1.93, 0.36, 0.6, 0.63, 0.58, 0.46], [1.84, 0.22, 0.74, 0.78, 0.76, 0.6], [1.35, 0.2, 0.86, 0.91, 0.82, 0.68], [0.98, 0.2, 0.9, 0.95, 0.835, 0.72, 't'], [0.28, 0.2, 0.92, 1.43, 0.84, 0.6, 's'], [-0.45, 0.2, 0.94, 1.48, 0.84, 0.61, 's'], [-1.35, 0.2, 0.97, 1.45, 0.84, 0.6, 't'], [-1.82, 0.22, 0.98, 1.02, 0.8, 0.66], [-1.93, 0.38, 0.86, 0.88, 0.68, 0.56]], wheels: [1.22, -1.22], track: 0.755, r: 0.3 },
-  // Une berline.
-  { frames: [[2.22, 0.36, 0.56, 0.59, 0.6, 0.48], [2.1, 0.22, 0.68, 0.72, 0.8, 0.64], [1.5, 0.19, 0.8, 0.85, 0.87, 0.7], [0.96, 0.19, 0.86, 0.91, 0.885, 0.74, 't'], [0.16, 0.19, 0.88, 1.36, 0.89, 0.61, 's'], [-0.4, 0.19, 0.9, 1.4, 0.89, 0.62, 's'], [-0.98, 0.19, 0.91, 1.36, 0.885, 0.6, 't'], [-1.68, 0.2, 0.93, 0.97, 0.87, 0.7], [-2.12, 0.26, 0.9, 0.93, 0.8, 0.64], [-2.22, 0.4, 0.8, 0.82, 0.68, 0.55]], wheels: [1.36, -1.36], track: 0.79, r: 0.32 },
-  // Un break.
-  { frames: [[2.2, 0.38, 0.6, 0.63, 0.6, 0.48], [2.08, 0.24, 0.74, 0.78, 0.82, 0.66], [1.5, 0.22, 0.88, 0.93, 0.89, 0.73], [1.05, 0.22, 0.93, 0.98, 0.905, 0.76, 't'], [0.32, 0.22, 0.95, 1.5, 0.91, 0.65, 's'], [-0.6, 0.22, 0.97, 1.54, 0.91, 0.66, 's'], [-1.65, 0.22, 1.0, 1.5, 0.905, 0.65, 't'], [-2.1, 0.24, 1.0, 1.04, 0.86, 0.72], [-2.2, 0.42, 0.86, 0.88, 0.74, 0.6]], wheels: [1.38, -1.38], track: 0.81, r: 0.34 },
-  // Une fourgonnette.
-  { frames: [[2.4, 0.4, 0.78, 0.82, 0.74, 0.6], [2.3, 0.28, 0.96, 1.02, 0.9, 0.74], [1.75, 0.25, 1.12, 1.18, 0.945, 0.82, 't'], [0.95, 0.25, 1.16, 1.88, 0.95, 0.78, 's'], [0.3, 0.25, 1.18, 1.94, 0.95, 0.8], [-2.2, 0.25, 1.2, 1.94, 0.95, 0.82], [-2.36, 0.26, 1.2, 1.86, 0.93, 0.8], [-2.4, 0.4, 1.18, 1.8, 0.9, 0.77]], wheels: [1.55, -1.55], track: 0.85, r: 0.35 },
-  // Une sportive.
-  { frames: [[2.12, 0.28, 0.46, 0.48, 0.62, 0.5], [2.0, 0.18, 0.58, 0.61, 0.84, 0.66], [1.4, 0.17, 0.74, 0.77, 0.91, 0.72], [0.75, 0.17, 0.78, 0.83, 0.9, 0.73, 't'], [-0.12, 0.17, 0.81, 1.2, 0.9, 0.57, 's'], [-0.7, 0.17, 0.83, 1.22, 0.915, 0.57, 't'], [-1.6, 0.18, 0.87, 0.91, 0.93, 0.7], [-2.02, 0.28, 0.84, 0.87, 0.84, 0.66], [-2.12, 0.4, 0.74, 0.76, 0.7, 0.55]], wheels: [1.28, -1.28], track: 0.82, r: 0.33 },
-];
-
-/** Une voiture garée : une caisse tendue sur ses couples, vitrée, des roues. De loin, sans les roues ni les feux. */
-export function parkedCar(d: Decor, at: V3, heading: number, pitch: number, model: number, color: number): void {
-  const s = CARS[model % CARS.length];
-  d.frame(at, heading, pitch);
-  const body = paint(color, 0.3, 0.25), dark = paint(0x0b0c0d, 0.8), tyre = paint(0x0d0e0f, 0.92), rim = paint(0x5d6266, 0.35, 0.6);
-  const M = 13;
-  const ring = (f: Frame): number[][] => {
-    const [x, zs, zb, zr, wb, wr] = f;
-    const right = [[0.9 * wb, zs], [0.985 * wb, zs + 0.14], [wb, 0.5 * (zs + zb) + 0.04], [0.975 * wb, zb], [wr, zr - 0.05], [0.82 * wr, zr], [0, zr + 0.025]];
-    return [...right.map(([y, z]) => [x, -y, z]), ...right.slice(0, 6).reverse().map(([y, z]) => [x, y, z])];
+/** Un porteur garé : sa cabine vitrée, sa caisse bâchée à arêtes rivées, ses roues, ses garde-boue, ses feux. Le milieu à l'origine. */
+export function lorry(d: Decor, at: V3, heading: number, body: number, cab: number): void {
+  d.frame(at, heading);
+  const skin = paint(body, 0.6), edge = paint(0x8c8f90, 0.4, 0.5), k = paint(cab, 0.32, 0.1), dark = paint(0x131415, 0.85), tyre = paint(0x0d0e0f, 0.92), rim = paint(0x6a6e70, 0.5, 0.4);
+  // La caisse, ses cornières, ses lisses.
+  d.box(-6.7, -1.24, 1.06, 4.1, 1.24, 3.72, skin, '');
+  for (const y of [-1.25, 1.25]) for (const z of [1.06, 3.66]) d.bar([-6.7, y, z], [4.1, y, z], 0.09, edge);
+  for (const x of [-6.68, 4.08]) for (const y of [-1.25, 1.25]) d.bar([x, y, 1.02], [x, y, 3.72], 0.09, edge);
+  // Le châssis, les flancs protégés, le pare-chocs arrière.
+  d.box(-6.5, -0.45, 0.62, 6.4, 0.45, 1.06, dark, '');
+  for (const s of [-1, 1]) {
+    for (const z of [0.5, 0.78]) d.box(-2.6, s * 1.16 - 0.02, z, 2.5, s * 1.16 + 0.02, z + 0.13, edge, '');
+    d.box(0.2, s * 0.8 - 0.28, 0.52, 1.7, s * 0.8 + 0.28, 0.98, paint(0x2a2d30, 0.5, 0.4), '');
+  }
+  d.box(-6.75, -1.15, 0.5, -6.6, 1.15, 0.64, edge, '');
+  // La cabine : un tablier droit, un pare-brise penché, des portes.
+  const side = (s: number): number[][] => {
+    const q = [[4.35, s * 1.2, 0.95], [6.62, s * 1.2, 0.62], [6.66, s * 1.2, 1.75], [6.42, s * 1.14, 2.98], [6.1, s * 1.1, 3.1], [4.35, s * 1.1, 3.1]];
+    return s > 0 ? [...q].reverse() : q;
   };
-  const R = s.frames.map(ring);
-  const n = R.length;
-  const normal = (i: number, j: number): number[] => {
-    const a = R[Math.max(0, i - 1)][j], b = R[Math.min(n - 1, i + 1)][j], c = R[i][Math.max(0, j - 1)], e = R[i][Math.min(M - 1, j + 1)];
-    const u = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], v = [e[0] - c[0], e[1] - c[1], e[2] - c[2]];
-    const q = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]], l = Math.hypot(...q) || 1;
-    return q.map((k) => k / l);
-  };
-  const N = R.map((r, i) => r.map((_, j) => normal(i, j)));
-  for (let i = 0; i + 1 < n; i++) {
-    const g = s.frames[i][6] ?? '';
-    for (let j = 0; j + 1 < M; j++) {
-      const k = Math.min(j, M - 2 - j);
-      const glass = (k === 3 && (g.includes('s') || (g === 't' && false))) || (k >= 4 && g.includes('t'));
-      const c = glass ? GLASS : k === 0 ? dark : body;
-      d.face([R[i][j], R[i][j + 1], R[i + 1][j + 1], R[i + 1][j]].reverse(), c, { normals: [N[i + 1][j], N[i + 1][j + 1], N[i][j + 1], N[i][j]] });
-    }
+  for (const s of [-1, 1] as const) {
+    d.face(side(s), k);
+    const w = [[4.75, s * 1.205, 1.85], [6.36, s * 1.205, 1.85], [6.24, s * 1.165, 2.8], [4.75, s * 1.165, 2.8]];
+    d.face(s > 0 ? [...w].reverse() : w, GLASS);
+    d.box(6.28, s * 1.36 - 0.1, 2.0, 6.4, s * 1.36 + 0.1, 2.62, dark, '');
+    d.bar([6.34, s * 1.18, 2.7], [6.34, s * 1.36, 2.62], 0.04, dark);
   }
-  d.face([...R[0]], body);
-  d.face([...R[n - 1]].reverse(), body);
-  const [x0, zs] = [s.frames[1][0], s.frames[2][1]], x1 = s.frames[n - 2][0], hw = 0.85 * s.frames[3][4];
-  d.face([[x0, hw, zs], [x1, hw, zs], [x1, -hw, zs], [x0, -hw, zs]], dark);
-  // Les passages de roue, d'un trait sombre, et les roues.
-  for (const sd of [-1, 1]) for (const x of s.wheels) {
-    const y = sd * (s.frames[3][4] + 0.006), q = Array.from({ length: 8 }, (_, k) => [x + (s.r + 0.05) * Math.cos((Math.PI * k) / 7), y, s.r * 0.86 + (s.r + 0.05) * Math.sin((Math.PI * k) / 7)]);
-    q.push([x - s.r - 0.05, y, zs], [x + s.r + 0.05, y, zs]);
-    d.face(sd < 0 ? [...q].reverse() : q, dark, { double: true });
+  d.face([[6.62, -1.2, 0.62], [6.62, 1.2, 0.62], [6.66, 1.2, 1.75], [6.66, -1.2, 1.75]], k);
+  d.face([[6.66, -1.2, 1.75], [6.66, 1.2, 1.75], [6.42, 1.14, 2.98], [6.42, -1.14, 2.98]], k);
+  d.face([[6.664, -1.08, 1.84], [6.664, 1.08, 1.84], [6.47, 1.04, 2.84], [6.47, -1.04, 2.84]], GLASS);
+  d.face([[6.42, -1.14, 2.98], [6.42, 1.14, 2.98], [6.1, 1.1, 3.1], [6.1, -1.1, 3.1]], k);
+  d.face([[4.35, -1.1, 3.1], [6.1, -1.1, 3.1], [6.1, 1.1, 3.1], [4.35, 1.1, 3.1]], k);
+  d.face([[4.35, 1.1, 3.1], [4.35, 1.2, 0.95], [4.35, -1.2, 0.95], [4.35, -1.1, 3.1]], k);
+  // La calandre, le pare-chocs, les optiques, les feux.
+  d.box(6.6, -0.8, 1.02, 6.69, 0.8, 1.52, dark, 'x');
+  for (let i = 0; i < 4; i++) d.box(6.68, -0.76, 1.08 + 0.11 * i, 6.7, 0.76, 1.12 + 0.11 * i, edge, 'x');
+  d.box(6.45, -1.22, 0.42, 6.8, 1.22, 0.82, paint(0x232628, 0.6), '');
+  for (const s of [-1, 1]) {
+    d.box(6.76, s * 0.92 - 0.17, 0.54, 6.82, s * 0.92 + 0.17, 0.72, paint(0x9aa4a8, 0.08, 0.5), 'x');
+    d.box(-6.79, s * 0.95 - 0.2, 0.52, -6.74, s * 0.95 + 0.2, 0.62, paint(0x55100d, 0.25), 'X');
   }
-  d.fine = true;
-  for (const sd of [-1, 1]) for (const x of s.wheels) {
-    const y = sd * (s.track + 0.115), disc = (r: number, yy: number): number[][] => Array.from({ length: 14 }, (_, k) => [x + r * Math.cos((sd * 2 * Math.PI * k) / 14), yy, s.r + r * Math.sin((sd * 2 * Math.PI * k) / 14)]);
-    const turn = (q: number[][]): number[][] => (sd > 0 ? [...q].reverse() : [...q].reverse());
-    d.bar([x, y, s.r], [x, sd * (s.track - 0.06), s.r], 2 * s.r, tyre, 14);
-    d.face(turn(disc(s.r, y)), tyre);
-    d.face(turn(disc(0.66 * s.r, y + sd * 0.004)), rim);
-    d.face(turn(disc(0.2 * s.r, y + sd * 0.008)), dark);
-    for (let k = 0; k < 5; k++) {
-      const a = (2 * Math.PI * k) / 5 + 0.3, b = a + 0.5;
-      const w = [[0.24, a], [0.58, a - 0.06], [0.58, b + 0.06], [0.24, b]].map(([r, t]) => [x + r * s.r * Math.cos(sd * t), y + sd * 0.007, s.r + r * s.r * Math.sin(sd * t)]);
-      d.face(turn(w), dark);
-    }
+  // Les roues : jumelées à l'arrière, sous leurs garde-boue.
+  for (const x of [-4.6, -3.5, 5.45]) for (const s of [-1, 1]) {
+    const r = 0.48, y = s * 1.18, wide = x < 0 ? 0.56 : 0.3, n = 18;
+    const ring = (q: number, yy: number): number[][] => Array.from({ length: n }, (_, i) => [x + q * Math.cos((s * 2 * Math.PI * i) / n), yy, r + q * Math.sin((s * 2 * Math.PI * i) / n)]);
+    d.bar([x, y, r], [x, y - s * wide, r], 2 * r, tyre, n);
+    d.face(ring(r, y).reverse(), tyre);
+    d.face(ring(0.62 * r, y + s * 0.006).reverse(), rim);
+    d.face(ring(0.4 * r, y + s * 0.012).reverse(), x < 0 ? dark : rim);
+    d.face(ring(0.2 * r, y + s * 0.018).reverse(), edge);
+    d.box(x - 0.56, s * 1.02 - 0.2, 1.0, x + 0.56, s * 1.02 + 0.2, 1.05, dark, '');
   }
-  for (const sd of [-1, 1]) {
-    const f = s.frames[1], e = s.frames[n - 2];
-    // Les optiques, les feux, les rétroviseurs.
-    d.box(f[0] - 0.12, sd * 0.7 * f[4] - 0.13, f[2] - 0.13, f[0] + 0.03, sd * 0.7 * f[4] + 0.13, f[2] - 0.03, paint(0x5d6468, 0.06, 0.6), 'x');
-    d.box(e[0] - 0.06, sd * 0.76 * e[4] - 0.12, e[2] - 0.2, e[0] + 0.16, sd * 0.76 * e[4] + 0.12, e[2] - 0.06, paint(0x4a0d0c, 0.2), 'X');
-    const w = s.frames[3];
-    d.box(w[0] - 0.32, sd * (w[4] + 0.09) - 0.08, w[2] + 0.02, w[0] - 0.2, sd * (w[4] + 0.09) + 0.08, w[2] + 0.14, body, '');
-  }
-  d.box(s.frames[0][0] - 0.08, -0.5, s.frames[0][1] + 0.02, s.frames[0][0] + 0.02, 0.5, s.frames[0][1] + 0.14, dark, 'x');
-  for (const [x, dir] of [[s.frames[0][0] + 0.03, 1], [s.frames[n - 1][0] - 0.02, -1]] as const) {
-    const zp = dir > 0 ? s.frames[0][1] + 0.1 : s.frames[n - 1][1] + 0.16;
-    const q = [[x, -0.26, zp], [x, 0.26, zp], [x, 0.26, zp + 0.11], [x, -0.26, zp + 0.11]];
-    d.face(dir > 0 ? q : [...q].reverse(), paint(0xc4c1b8, 0.6));
-  }
-  d.fine = false;
   d.world();
 }
-
-export const spotPaint = (c: number): Paint => paint(c);

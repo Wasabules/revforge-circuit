@@ -131,12 +131,14 @@ export function bakeLamps(lamps: readonly Lamp[], box: LampBox, cell: number, gr
 export const LAMP_GLSL = /* glsl */ `
 uniform sampler2D uLampMap;
 uniform vec4 uLampBox;
-vec3 lampLight(vec3 p, vec3 n) {
-  vec4 l = texture2D(uLampMap, (p.xy + n.xy * 1.6 - uLampBox.xy) * uLampBox.zw);
+// Une façade lit devant elle ; une carrosserie, tout contre elle.
+vec3 lampLight(vec3 p, vec3 n, float ahead) {
+  vec4 l = texture2D(uLampMap, (p.xy + n.xy * ahead - uLampBox.xy) * uLampBox.zw);
   float h = p.z - l.a, side = sqrt(max(0.0, 1.0 - n.z * n.z));
   // Au-dessus des lampes, rien ne tombe ; une façade s'éclaire jusqu'un peu plus haut qu'elles.
   return l.rgb * (max(n.z, 0.0) * smoothstep(9.5, 5.0, h) + side * (0.16 + 0.34 * smoothstep(0.0, 4.5, h)) * (0.06 + 0.94 * exp(-max(h - 5.0, 0.0) * 0.24)) * smoothstep(34.0, 12.0, h) + max(-n.z, 0.0) * 0.34 * smoothstep(8.0, 3.5, h));
 }
+vec3 lampLight(vec3 p, vec3 n) { return lampLight(p, n, 1.6); }
 uniform sampler2D uLampHeads;
 vec3 lampMirror(vec3 p, vec3 r, float rough) {
   if (r.z < 0.04) return vec3(0.0);
@@ -172,7 +174,7 @@ export function litByLamps(m: THREE.Material, u: LampUniforms, o: { mirror?: boo
       .replace('#include <common>', `#include <common>\nvarying vec3 vLampP;\n${LAMP_GLSL}`)
       .replace('#include <lights_fragment_end>', `{
   vec3 w = inverseTransformDirection(normal, viewMatrix);
-  reflectedLight.indirectDiffuse += lampLight(vLampP, vec3(w.x, -w.z, w.y)) * BRDF_Lambert(material.diffuseColor) * ${(o.gain ?? 1).toFixed(3)};
+  reflectedLight.indirectDiffuse += lampLight(vLampP, vec3(w.x, -w.z, w.y), ${o.mirror ? '0.6' : '1.6'}) * BRDF_Lambert(material.diffuseColor) * ${(o.gain ?? 1).toFixed(3)};
 ${o.mirror && physical ? `#if defined(RE_IndirectSpecular)
   vec3 lr = inverseTransformDirection(reflect(-geometryViewDir, normal), viewMatrix);
   vec3 seen = lampMirror(vLampP, vec3(lr.x, -lr.z, lr.y), material.roughness);

@@ -8,6 +8,7 @@ import { Cobbles } from '../kit/lanes.ts';
 import { LAMP_TONES, type Lamp } from '../kit/lights.ts';
 import { lotsOf, type District, type Lot } from '../kit/lots.ts';
 import { Rng, hash2 } from '../kit/num.ts';
+import { FOOTPRINTS, pickBody, settle, type ParkedCar } from '../kit/parked.ts';
 import { TRUNK } from '../kit/scatter.ts';
 import { Terrain } from '../kit/terrain.ts';
 import type { Species } from '../scene/foliage.ts';
@@ -17,15 +18,6 @@ import { BLOCKS, BRIDGE, CANAL, CITY, COBBLED, COVERS, CROSSINGS, DRIVEWAYS, DRO
 
 /** L'adhérence après la pluie (supposée) : enrobé, pavés, trottoir, herbe. */
 export const GRIP = { asphalt: 0.78, cobble: 0.7, walk: 0.76, park: 0.9 } as const;
-
-export interface ParkedCar {
-  x: number;
-  y: number;
-  z: number;
-  heading: number;
-  model: number;
-  color: number;
-}
 export interface Signal {
   x: number;
   y: number;
@@ -124,7 +116,6 @@ export const DEAD_ENDS = [
   { street: 'ecluse', t: 898, dir: 1 }, { street: 'lampistes', t: 898, dir: 1 }, { street: 'puits', t: 634, dir: 1 },
 ] as const;
 
-const CAR_COLORS = [0x2b2f36, 0xd9d8d2, 0x8f9499, 0x5a1d1a, 0x1f3350, 0x3a4a3c, 0xb9b3a4, 0x141517, 0x6d7378, 0x7a5a2c];
 
 export function buildVille(): VilleMap {
   const box = CITY, cell = 8;
@@ -350,9 +341,9 @@ export function buildVille(): VilleMap {
   const cars: ParkedCar[] = [];
   const park = (x: number, y: number, heading: number): void => {
     if (posts.some((p) => Math.hypot(p.at[0] - x, p.at[1] - y) < 2.7) || spots.some((p) => Math.hypot(p.x - x, p.y - y) < 3.4) || cars.some((c) => Math.hypot(c.x - x, c.y - y) < 5.2)) return;
-    const model = rng.int(5);
-    cars.push({ x, y, z: z(x, y), heading, model, color: rng.pick(CAR_COLORS) });
-    closed(x, y, heading, model === 3 ? 4.9 : 4.2, 1.75, 'rail', model === 3 ? 2 : 1.4);
+    const body = pickBody(rng), f = FOOTPRINTS[body];
+    cars.push(settle(body, x, y, heading, rng.int(5), z));
+    closed(x, y, heading, f.length, f.width, 'rail', f.height);
   };
   for (const s of STREETS) {
     if (s.id === 'tanneurs' || s.id === 'butte') continue;

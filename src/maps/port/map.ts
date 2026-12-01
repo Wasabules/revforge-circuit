@@ -5,9 +5,10 @@ import { finishMap, newSample, propAt, rescueOn, wallThrough, type BuiltMap } fr
 import { Ground, type Pad, type PadState } from '../kit/ground.ts';
 import { LAMP_TONES, type Lamp } from '../kit/lights.ts';
 import { clamp } from '../kit/num.ts';
+import { FOOTPRINTS, settle, type ParkedCar } from '../kit/parked.ts';
 import { Terrain } from '../kit/terrain.ts';
 import type { GameMap, Pose, Post, Prop, Route, Wall } from '../types.ts';
-import { CIRCLE, CRANES, CRANE_HALF, DOCK, FAST, GYMKHANA, HANGAR, JUMPS, PUDDLES, QUAY, RAILS, STACKS, footprint, type Jump } from './plan.ts';
+import { CIRCLE, CRANES, CRANE_HALF, DOCK, FAST, GYMKHANA, HANGAR, JUMPS, LORRIES, PARKED, PUDDLES, QUAY, RAILS, STACKS, footprint, type Jump } from './plan.ts';
 
 /** L'adhérence du béton, et de ses flaques (supposées). */
 export const GRIP = { slab: 0.95, puddle: 0.68 } as const;
@@ -17,6 +18,7 @@ export const SLAB = { size: 6, joint: 0.05, depth: 0.004 } as const;
 export interface PortMap extends BuiltMap {
   lamps: Lamp[];
   posts: Post[];
+  cars: ParkedCar[];
   lengths: { gymkhana: number; fast: number };
 }
 
@@ -153,6 +155,12 @@ export function buildPort(): PortMap {
   // Le hangar : deux longs murs, des poteaux aux baies.
   for (const side of [1, -1]) through([[HANGAR.x0, HANGAR.y + side * HANGAR.half], [HANGAR.x1, HANGAR.y + side * HANGAR.half]], 'building', HANGAR.height, 0.4, false, 8);
   for (const x of [HANGAR.x0, HANGAR.x1]) for (const side of [1, -1]) through([[x, HANGAR.y + side * HANGAR.half], [x, HANGAR.y + side * 7.2]], 'building', HANGAR.height, 0.4);
+  // Les voitures et les camions, sur leurs places, au pied de la clôture.
+  const cars = PARKED.map(([x, y, h, body, paint]) => settle(body, x, y, h, paint, () => 0));
+  for (const [x, y, h, l, w, e] of [...cars.map((c) => [c.x, c.y, c.heading, FOOTPRINTS[c.body].length, FOOTPRINTS[c.body].width, FOOTPRINTS[c.body].height]), ...LORRIES.map(([a, b, h]) => [a, b, h, 13.4, 2.5, 3.8])]) {
+    const c = Math.cos(h), n = Math.sin(h);
+    through([[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([a, b]) => [x + (c * a * l - n * b * w) / 2, y + (n * a * l + c * b * w) / 2] as const), 'rail', e, 0.1, true, 40);
+  }
   const post = (x: number, y: number, radius: number, height: number): void => {
     posts.push({ at: [x, y, 0], radius, height });
   };
@@ -273,7 +281,7 @@ export function buildPort(): PortMap {
       },
       ceiling,
     }),
-    lamps, posts,
+    lamps, posts, cars,
     lengths: { gymkhana: gym.length, fast: fast.length },
   };
 }
