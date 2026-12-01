@@ -262,7 +262,7 @@ vec3 paintTone(float s, float d, float e) { return vec3(0.80, 0.79, 0.75); }
   scene.add(leaf);
   scene.add(new GrassLayer(ground, {
     radius: q === 'high' ? 62 : q === 'low' ? 34 : 46, chunk: 8, perChunk: q === 'high' ? 190 : q === 'low' ? 70 : 150, kinds: GRASS_KINDS, tint: 0xd8e2b6,
-    uniforms: leaf.uniforms,
+    uniforms: leaf.uniforms, sparse: q === 'low',
     pick: (x, y, _s, r) => {
       // Tondu au bord de la piste, où le tapis suffit ; haut et fleuri plus loin.
       const c = clearance(ground, x, y);

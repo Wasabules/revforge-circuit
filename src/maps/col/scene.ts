@@ -196,7 +196,7 @@ vec3 paintTone(float s, float d, float e) { return vec3(0.74, 0.73, 0.68); }
   scene.add(leaf);
   scene.add(new RockLayer(map.rocks, { color: 0x938b7f, reach: q === 'low' ? 120 : 280 }));
   scene.add(new GrassLayer(ground, {
-    radius: q === 'high' ? 56 : q === 'low' ? 30 : 40, chunk: 8, perChunk: q === 'high' ? 170 : q === 'low' ? 60 : 130, tint: 0xd9d8b0, uniforms: leaf.uniforms,
+    radius: q === 'high' ? 56 : q === 'low' ? 30 : 40, chunk: 8, perChunk: q === 'high' ? 170 : q === 'low' ? 60 : 130, tint: 0xd9d8b0, uniforms: leaf.uniforms, sparse: q === 'low',
     kinds: [
       { cell: CELL.grass, width: 0.55, height: 0.36 },
       { cell: CELL.tall, width: 0.6, height: 0.6 },

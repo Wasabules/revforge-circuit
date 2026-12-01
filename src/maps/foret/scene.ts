@@ -166,7 +166,7 @@ export async function foretScene(map: ForetMap, options: MapSceneOptions): Promi
   scene.add(leaf);
   scene.add(new RockLayer(map.rocks, { color: 0x8b887f, reach: q === 'low' ? 90 : 170 }));
   scene.add(new GrassLayer(ground, {
-    radius: q === 'high' ? 46 : q === 'low' ? 27 : 34, chunk: 6, perChunk: q === 'high' ? 115 : q === 'low' ? 45 : 90, tint: 0xc8d0a6, uniforms: leaf.uniforms,
+    radius: q === 'high' ? 46 : q === 'low' ? 27 : 34, chunk: 6, perChunk: q === 'high' ? 115 : q === 'low' ? 45 : 90, tint: 0xc8d0a6, uniforms: leaf.uniforms, sparse: q === 'low',
     kinds: [
       { cell: CELL.grass, width: 0.55, height: 0.34 },
       { cell: CELL.tall, width: 0.6, height: 0.6 },

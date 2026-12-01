@@ -38,6 +38,8 @@ export interface GrassOptions {
   levels?: number;
   /** La hauteur du tapis ras qui couvre le sol d'herbe au pied de l'œil (m) : 0,1 ; 0, aucun. */
   lawn?: number;
+  /** Le tapis sans ses touffes les plus serrées : le bas niveau. */
+  sparse?: boolean;
 }
 
 // ── Les règles, sans WebGL ──
@@ -616,7 +618,7 @@ export class GrassLayer implements Layer {
     // Sans la hauteur du sol, pas de tapis ; haut en l'air, aucun n'est à portée.
     if (this.tint && (this.o.lawn ?? 0.1) > 0) {
       const a = this.blocks.array as Float32Array, z = this.ground.height(eye.x, eye.y);
-      for (let k = 0, scale = 1; k < LAWN_LEVELS; k++, scale *= 2) {
+      for (let k = this.o.sparse ? 1 : 0, scale = 2 ** k; k < LAWN_LEVELS; k++, scale *= 2) {
         const block = LAWN_CELL * LAWN_SIDE * scale, reach = LAWN_REACH * scale, r = 0.71 * block + 0.8;
         const i0 = Math.floor((eye.x - reach) / block), i1 = Math.floor((eye.x + reach) / block), j0 = Math.floor((eye.y - reach) / block), j1 = Math.floor((eye.y + reach) / block);
         for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {

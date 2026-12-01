@@ -270,7 +270,7 @@ vec3 paintTone(float s, float d, float e) {
   const leaf = new PlantLayer(map.plants, { near: q === 'low' ? 20 : q === 'high' ? 60 : 36, middle: q === 'low' ? 60 : q === 'high' ? 160 : 100, far: 2000, sun: sky.direction, sunColor: 0xffffff, translucency: 0.5, ambient: sky.ambient, tints: { bush: 0xe9e0a8 } });
   scene.add(leaf);
   scene.add(new GrassLayer(ground, {
-    radius: q === 'high' ? 60 : q === 'low' ? 34 : 44, chunk: 8, perChunk: q === 'high' ? 180 : q === 'low' ? 70 : 140, tint: 0xdedbb8, uniforms: leaf.uniforms,
+    radius: q === 'high' ? 60 : q === 'low' ? 34 : 44, chunk: 8, perChunk: q === 'high' ? 180 : q === 'low' ? 70 : 140, tint: 0xdedbb8, uniforms: leaf.uniforms, sparse: q === 'low',
     kinds: [
       { cell: CELL.grass, width: 0.5, height: 0.28 },
       { cell: CELL.tall, width: 0.6, height: 0.62 },
