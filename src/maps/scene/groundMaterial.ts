@@ -108,7 +108,7 @@ varying vec3 vUp;`)
 if (uPush > 0.0) {
   // Le long du regard : le point ne bouge pas à l'écran, seule sa profondeur recule.
   float far = length(mvPosition.xyz);
-  gl_Position = projectionMatrix * vec4(mvPosition.xyz * (1.0 + uPush * smoothstep(40.0, 500.0, far)), 1.0);
+  gl_Position = projectionMatrix * vec4(mvPosition.xyz * (1.0 + uPush * smoothstep(40.0, 500.0, far) + aExtra.z * 1.1 / max(far, 2.0)), 1.0);
 }`)
       .replace('#include <begin_vertex>', `#include <begin_vertex>
 vGround = position;
@@ -232,6 +232,11 @@ vec4 layerAt(int l, vec2 uv, vec2 uv2, float blend) {
       p *= 0.94 - 0.35 * smoothstep(0.5, 0.85, fine * 0.6 + t.g * 0.6);
       c = mix(c, paintTone(s, d, e) * (0.8 + 0.4 * t.r), clamp(p, 0.0, 1.0));
       r = mix(r, 0.6, p * 0.6);
+      // Les bandes rugueuses : des barres de résine au pas de la physique.
+      if (vExtra.z > 0.02 && e < -0.3) {
+        float bars = dash(s / 0.305, 0.36) * vExtra.z;
+        c = mix(c, vec3(0.72, 0.70, 0.62) * (0.7 + 0.5 * t.r), bars * 0.62);
+      }
       bump = 0.55;
     } else if (i == 7) {
       float stripe = dash(s / (2.0 * uKerbStep), 0.5);

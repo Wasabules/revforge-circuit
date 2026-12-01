@@ -336,7 +336,7 @@ export class Road {
     }
     let u = at;
     let moved = 1;
-    for (let it = 0; it < 5 && (moved > 1e-7 || moved < -1e-7); it++) {
+    for (let it = 0; it < 9 && (moved > 1e-7 || moved < -1e-7); it++) {
       let m = u;
       if (closed) m = m >= n ? m - n : m < 0 ? m + n : m;
       let i = Math.floor(m);
@@ -354,7 +354,7 @@ export class Road {
       const cx = r * x0 + (3 * t - 2) * x1 + (1 - 3 * t) * x2 + t * x3, cy = r * y0 + (3 * t - 2) * y1 + (1 - 3 * t) * y2 + t * y3;
       const g = ex * tx + ey * ty;
       let h = tx * tx + ty * ty - (ex * cx + ey * cy);
-      if (h < 0.15) h = 0.15;
+      if (h < 0.08) h = 0.08;
       let du = g / h;
       du = du > 1.5 ? 1.5 : du < -1.5 ? -1.5 : du;
       u += du;
@@ -378,7 +378,7 @@ export class Road {
     const ex = x - c[0], ey = y - c[1];
     const d = ex * nx + ey * ny;
     let h = l2 - (ex * f[14] + ey * f[15]);
-    if (h < 0.1) h = 0.1;
+    if (h < 0.08) h = 0.08;
     const ux = tx / h, uy = ty / h;
     const left = d >= 0;
     const side = left ? 1 : -1, a = left ? d : -d;

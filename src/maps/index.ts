@@ -11,6 +11,7 @@ const entry = <M extends GameMap>(id: MapId, map: () => Promise<M>, scene: (m: M
 
 export const MAPS: readonly MapEntry[] = [
   entry('circuit', async () => (await import('./circuit/map.ts')).buildCircuit(), async (m, o) => (await import('./circuit/scene.ts')).circuitScene(m, o)),
+  entry('col', async () => (await import('./col/map.ts')).buildCol(), async (m, o) => (await import('./col/scene.ts')).colScene(m, o)),
 ];
 
 /** Les noms, dans les deux langues. */

@@ -214,3 +214,59 @@ export function mergeTurns(pieces: Piece[], a: string, b: string, o: { r: number
   out.splice(i - 1, 5, { line: 'auto' }, { turn: p.turn + q.turn, r: o.r, ease: o.ease, name: o.name }, { line: 'auto' });
   return out;
 }
+
+/** Une tortue : on dit les droites et les caps visés, elle fait les virages. `g` : la pente (m/m) de chaque morceau. */
+export class Turtle {
+  readonly pieces: Piece[] = [];
+  readonly grades: number[] = [];
+  heading: number;
+  constructor(heading: number) {
+    this.heading = heading;
+  }
+  line(length: number, g = 0, name?: string): this {
+    this.pieces.push({ line: length, name });
+    this.grades.push(g);
+    return this;
+  }
+  /** Vers ce cap (degrés) ; `dir` : 1 à gauche, −1 à droite, 0 au plus court. */
+  to(target: number, r: number, g = 0, o: { name?: string; ease?: number; dir?: 1 | 0 | -1 } = {}): this {
+    let a = ((((target - this.heading) % 360) + 540) % 360) - 180;
+    if (o.dir === 1 && a < 0) a += 360;
+    if (o.dir === -1 && a > 0) a -= 360;
+    this.pieces.push({ turn: a, r, ease: o.ease, name: o.name });
+    this.grades.push(g);
+    this.heading += a;
+    return this;
+  }
+  /** Les hauteurs le long du tracé, les pentes raccordées sur ±`blend` m. */
+  profile(a: Alignment, z0: number, blend: number): (s: number) => number {
+    const at: { s0: number; s1: number; g: number }[] = [];
+    let t = 0, l = 0;
+    this.pieces.forEach((p, i) => {
+      const e = 'line' in p ? a.straights[l++] : a.turns[t++];
+      at.push({ s0: e.s0, s1: e.s1, g: this.grades[i] });
+    });
+    const raw = new Float64Array(a.n);
+    let j = 0;
+    for (let i = 0; i < a.n; i++) {
+      const s = i * a.ds;
+      while (j < at.length - 1 && s > at[j].s1) j++;
+      raw[i] = at[j].g;
+    }
+    const r = Math.max(1, Math.round(blend / a.ds));
+    let g = raw;
+    for (let pass = 0; pass < 3; pass++) {
+      const o = new Float64Array(a.n);
+      for (let i = 0; i < a.n; i++) {
+        let sum = 0;
+        for (let k = -r; k <= r; k++) sum += g[Math.max(0, Math.min(a.n - 1, i + k))];
+        o[i] = sum / (2 * r + 1);
+      }
+      g = o;
+    }
+    const z = new Float64Array(a.n);
+    z[0] = z0;
+    for (let i = 1; i < a.n; i++) z[i] = z[i - 1] + 0.5 * (g[i] + g[i - 1]) * a.ds;
+    return (s) => z[Math.max(0, Math.min(a.n - 1, Math.round(s / a.ds)))];
+  }
+}

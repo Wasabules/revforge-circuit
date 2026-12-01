@@ -69,12 +69,14 @@ export class Terrain {
 }
 
 export interface BakeSpec extends TerrainSpec {
-  /** Le relief avant travaux. `trend` : la hauteur des routes alentour, et `near` la distance à la plus proche plateforme (m). */
+  /** Le relief avant travaux. `trend` : la hauteur des routes alentour, et `near` la distance à la plus proche plateforme (m ; approchée au loin). */
   base(x: number, y: number, trend: number, near: number): number;
+  /** Un relief de référence : la tendance est alors l'écart des routes à lui. */
+  reference?: (x: number, y: number) => number;
   roads: readonly Road[];
   /** Les talus : pente de déblai et de remblai (m/m), et l'arrondi (m). */
-  cut: number;
-  fill: number;
+  cut: number | ((x: number, y: number) => number);
+  fill: number | ((x: number, y: number) => number);
   round?: number;
   /** Jusqu'où une route taille le terrain (m). */
   reach?: number;
@@ -105,22 +107,26 @@ export function bakeHeights(o: BakeSpec): Float32Array {
   // La tendance, sur une grille grossière, lissée par la même surface.
   const tc = 24;
   const tnx = Math.ceil(((nx - 1) * cell) / tc) + 1, tny = Math.ceil(((ny - 1) * cell) / tc) + 1;
-  const trendH = new Float32Array(tnx * tny);
+  const trendH = new Float32Array(tnx * tny), nearH = new Float32Array(tnx * tny);
+  const ref = o.reference ? Float64Array.from({ length: count }, (_, k) => o.reference!(0.5 * (S[6 * k] + S[6 * k + 3]), 0.5 * (S[6 * k + 1] + S[6 * k + 4]))) : null;
   const ts = o.trendScale ?? 40;
   for (let j = 0; j < tny; j++) for (let i = 0; i < tnx; i++) {
     const x = x0 + i * tc, y = y0 + j * tc;
-    let sw = 0, sz = 0;
-    for (let k = 0; k < count; k += 4) {
+    let sw = 0, sz = 0, dn = 1e12;
+    for (let k = 0; k < count; k += 2) {
       const q = 6 * k;
       const dx = 0.5 * (S[q] + S[q + 3]) - x, dy = 0.5 * (S[q + 1] + S[q + 4]) - y;
-      const d2 = dx * dx + dy * dy + ts * ts;
+      const e2 = dx * dx + dy * dy;
+      if (e2 < dn) dn = e2;
+      const d2 = e2 + ts * ts;
       const w = 1 / (d2 * d2);
       sw += w;
-      sz += w * 0.5 * (S[q + 2] + S[q + 5]);
+      sz += w * (0.5 * (S[q + 2] + S[q + 5]) - (ref ? ref[k] : 0));
     }
     trendH[j * tnx + i] = count ? sz / sw : 0;
+    nearH[j * tnx + i] = Math.sqrt(dn);
   }
-  const trend = new Terrain({ x0, y0, nx: tnx, ny: tny, cell: tc }, trendH);
+  const trend = new Terrain({ x0, y0, nx: tnx, ny: tny, cell: tc }, trendH), far = new Terrain({ x0, y0, nx: tnx, ny: tny, cell: tc }, nearH);
   // Les segments, rangés par case.
   const bin = 32;
   const bx = Math.ceil(((nx - 1) * cell) / bin) + 1, by = Math.ceil(((ny - 1) * cell) / bin) + 1;
@@ -136,6 +142,7 @@ export function bakeHeights(o: BakeSpec): Float32Array {
   for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) {
     const x = x0 + i * cell, y = y0 + j * cell;
     let lo = -Infinity, hi = Infinity, near = Infinity;
+    const cut = typeof o.cut === 'number' ? o.cut : o.cut(x, y), fill = typeof o.fill === 'number' ? o.fill : o.fill(x, y);
     for (const k of bins[Math.floor((y - y0) / bin) * bx + Math.floor((x - x0) / bin)]) {
       const q = 6 * k;
       const ax = S[q], ay = S[q + 1], az = S[q + 2], dx = S[q + 3] - ax, dy = S[q + 4] - ay;
@@ -145,11 +152,14 @@ export function bakeHeights(o: BakeSpec): Float32Array {
       const e = Math.sqrt(ex * ex + ey * ey);
       if (e > reach) continue;
       const z = az + t * (S[q + 5] - az);
-      if (z - o.fill * e > lo) lo = z - o.fill * e;
-      if (z + o.cut * e < hi) hi = z + o.cut * e;
+      if (z - fill * e > lo) lo = z - fill * e;
+      if (z + cut * e < hi) hi = z + cut * e;
       if (e < near) near = e;
     }
-    let h = o.base(x, y, trend.height(x, y), near);
+    // Près d'une route, la distance exacte au bord de plateforme ; au-delà de la portée, une distance approchée, qui la prolonge.
+    const away = far.height(x, y);
+    const t0 = clamp((near / reach - 0.5) / 0.4, 0, 1);
+    let h = o.base(x, y, trend.height(x, y), near < reach ? near + (Math.max(away - 8, 0) - near) * t0 : Math.max(away - 8, 0));
     if (near < Infinity) {
       // Au bord de la portée, la contrainte s'efface : le talus a rejoint le terrain, ou on l'y mène.
       if (lo > hi) lo = hi = 0.5 * (lo + hi);

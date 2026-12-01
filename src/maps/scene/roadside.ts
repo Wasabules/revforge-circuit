@@ -80,6 +80,47 @@ export function concreteWall(d: Decor, w: Wall, o: { stripe?: Paint; body?: Pain
   d.fine = false;
 }
 
+/** Un muret de pierre : des blocs inégaux, des pierres de couronnement. */
+export function stoneWall(d: Decor, w: Wall, seed: number): void {
+  const t = w.thickness / 2, h = w.height;
+  const tones = [0x8d867a, 0x9a9387, 0x7f796e, 0xa29a8c, 0x88806f].map((c) => paint(c, 0.95));
+  d.tier = 'far';
+  d.sweep(w.points, [[-t, -0.8], [-t, h], [t, h], [t, -0.8]], (i) => tones[(i * 7 + seed) % 3]);
+  d.tier = 'near';
+  const len = lengths(w.points);
+  const total = len[len.length - 1];
+  const rows = [[-0.8, 0.22], [0.22, 0.44], [0.44, h - 0.15]];
+  let k = seed;
+  for (const [z0, z1] of rows) {
+    for (let s = 0; s < total; ) {
+      const l = Math.min(total - s, 0.42 + 0.62 * ((k * 0.618) % 1));
+      const a = along(w.points, s), b = along(w.points, s + l);
+      const bulge = 0.018 * ((k * 0.37) % 1);
+      const off = (q: { p: V3; heading: number }, y: number, z: number): number[] => [q.p[0] - Math.sin(q.heading) * y, q.p[1] + Math.cos(q.heading) * y, q.p[2] + z];
+      const c = tones[k % tones.length];
+      d.world();
+      for (const side of [-1, 1]) {
+        const y = side * (t + bulge);
+        const q = [off(a, y, z0), off(b, y, z0), off(b, y, z1), off(a, y, z1)];
+        d.face(side < 0 ? q : [q[1], q[0], q[3], q[2]], c, { ao: z0 < 0 ? [0.5, 0.5, 1, 1] : undefined });
+      }
+      s += l;
+      k++;
+    }
+  }
+  for (let s = 0; s < total; ) {
+    const l = Math.min(total - s, 0.6 + 0.5 * ((k * 0.71) % 1));
+    const a = along(w.points, s + 0.015), b = along(w.points, s + l - 0.015);
+    d.frame(a.p, Math.atan2(b.p[1] - a.p[1], b.p[0] - a.p[0]), Math.atan2(b.p[2] - a.p[2], Math.hypot(b.p[0] - a.p[0], b.p[1] - a.p[1])));
+    const dl = Math.hypot(b.p[0] - a.p[0], b.p[1] - a.p[1]);
+    d.box(0, -t - 0.05, h - 0.16, dl, t + 0.05, h + 0.02 * ((k * 0.43) % 1), tones[(k * 3) % tones.length], 'z');
+    s += l;
+    k++;
+  }
+  d.tier = 'all';
+  d.world();
+}
+
 /** Un mur de pneus empilés, une bande de couleur sur trois. `side` : le côté de la piste. */
 export function tyreWall(d: Decor, w: Wall, side: 1 | -1): void {
   const len = lengths(w.points);

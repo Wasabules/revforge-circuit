@@ -20,14 +20,14 @@ export class GroundSoup {
   get count(): number {
     return this.pos.length / 3;
   }
-  vertex(x: number, y: number, z: number, n: ArrayLike<number>, w: ArrayLike<number>, s: number, d: number, e: number, line: number, gum = 0, ao = 1): number {
+  vertex(x: number, y: number, z: number, n: ArrayLike<number>, w: ArrayLike<number>, s: number, d: number, e: number, line: number, gum = 0, ao = 1, mark = 0): number {
     const at = this.count;
     this.pos.push(x, y, z);
     this.nor.push(n[0], n[1], n[2]);
     for (let k = 0; k < 4; k++) this.matA.push(w[k]);
     for (let k = 4; k < 8; k++) this.matB.push(w[k]);
     this.road.push(s, d, e, line);
-    this.extra.push(gum, ao, 0, 0);
+    this.extra.push(gum, ao, mark, 0);
     return at;
   }
   attributes(): Record<string, THREE.BufferAttribute> {
@@ -170,7 +170,8 @@ export function ribbonTiles(ground: Ground, index: number, extent: RibbonExtent,
     const s0 = (road.length * k) / count, s1 = (road.length * (k + 1)) / count;
     let kmax = 0;
     for (let s = s0; s <= s1; s += road.ds) kmax = Math.max(kmax, Math.abs(road.align.curvature[road.node(s)]));
-    const step = clamp(Math.sqrt((8 * 0.007) / Math.max(kmax, 1e-4)), 1, 3);
+    // Au bout d'une route ouverte, elle rejoint le terrain : des pas serrés.
+    const step = !road.closed && (k === 0 || k === count - 1) ? 0.6 : clamp(Math.sqrt((8 * 0.007) / Math.max(kmax, 1e-4)), 1, 2);
     const n = Math.max(8, Math.ceil((s1 - s0) / step / 8) * 8);
     const st = Float64Array.from({ length: n + 1 }, (_, i) => s0 + ((s1 - s0) * i) / n);
     const left = columns(road, 1, st, extent), right = columns(road, -1, st, extent);
@@ -202,8 +203,8 @@ export function ribbonTiles(ground: Ground, index: number, extent: RibbonExtent,
           weights.fill(0);
           weights[look] = 1;
         }
-        if (c === 0 || c === cols - 1) z -= 0.5;
-        soup.vertex(x, y, z, sample.normal, weights, s, d, a - w.half, line, gum, style.ao?.(x, y) ?? 1);
+        if (c === 0 || c === cols - 1) z -= 0.12;
+        soup.vertex(x, y, z, sample.normal, weights, s, d, a - w.half, line, gum, style.ao?.(x, y) ?? 1, road.rumbleAt[road.node(s)]);
         void u;
       }
     }
@@ -370,8 +371,9 @@ export function terrainTiles(ground: Ground, extents: readonly RibbonExtent[], b
         inside = Math.max(inside, e - Math.abs(q.d));
       }
       under[b * row + a] = inside;
-      const sink = (inside > 0.8 ? 0.04 : 0) + 0.6 * smooth(1.2 * cell, 2.4 * cell, inside);
-      soup.vertex(x, y, z - sink, n, weights, 0, 0, 60, 0, 0, style.ao?.(x, y) ?? 1);
+      // Sous un ruban : le terrain s'enfonce ; à sa lisière, il recule en profondeur (le nuanceur) : le ruban, plus fin, passe toujours devant.
+      const sink = (inside > 0.8 ? 0.04 : 0) + (0.6 + 0.8 * Math.min(1.5, slope)) * smooth(1.1 * cell, 2.2 * cell, inside);
+      soup.vertex(x, y, z - sink, n, weights, 0, 0, 60, 0, 0, style.ao?.(x, y) ?? 1, smooth(-0.6 * cell, 0.3 * cell, inside));
     }
     // Une jupe au bord, pour les raccords entre finesses.
     const skirt: number[] = [];
@@ -382,7 +384,7 @@ export function terrainTiles(ground: Ground, extents: readonly RibbonExtent[], b
     for (let b = tile; b > 0; b--) edge.push(b * row);
     for (const v of edge) {
       const w = [0, 1, 2, 3].map((k) => soup.matA[4 * v + k]).concat([0, 1, 2, 3].map((k) => soup.matB[4 * v + k]));
-      skirt.push(soup.vertex(soup.pos[3 * v], soup.pos[3 * v + 1], soup.pos[3 * v + 2] - cell * 0.6, [soup.nor[3 * v], soup.nor[3 * v + 1], soup.nor[3 * v + 2]], w, 0, 0, 60, 0, 0, soup.extra[4 * v + 1]));
+      skirt.push(soup.vertex(soup.pos[3 * v], soup.pos[3 * v + 1], soup.pos[3 * v + 2] - cell * 0.6, [soup.nor[3 * v], soup.nor[3 * v + 1], soup.nor[3 * v + 2]], w, 0, 0, 60, 0, 0, soup.extra[4 * v + 1], soup.extra[4 * v + 2]));
     }
     const indices: number[][] = [];
     for (let jump = 1; jump <= 8; jump *= 2) {
@@ -411,6 +413,8 @@ export interface FarStyle {
   /** La hauteur du pays au loin, et ses matières. */
   height: (x: number, y: number) => number;
   ground: (x: number, y: number, z: number, slope: number, out: Float32Array) => void;
+  /** Assombrit (une forêt, au loin). */
+  ao?: (x: number, y: number, z: number, slope: number) => number;
   radius: number;
   rings: number;
   around: number;
@@ -445,8 +449,9 @@ export function farLand(ground: Ground, box: { x0: number; x1: number; y0: numbe
       ny = -ny;
       nz = -nz;
     }
-    style.ground(P[i], P[i + 1], P[i + 2], Math.hypot(nx, ny) / Math.max(0.05, nz), weights);
-    soup.vertex(P[i], P[i + 1], P[i + 2], [nx / l, ny / l, nz / l], weights, 0, 0, 60, 0);
+    const slope = Math.hypot(nx, ny) / Math.max(0.05, nz);
+    style.ground(P[i], P[i + 1], P[i + 2], slope, weights);
+    soup.vertex(P[i], P[i + 1], P[i + 2], [nx / l, ny / l, nz / l], weights, 0, 0, 60, 0, 0, style.ao?.(P[i], P[i + 1], P[i + 2], slope) ?? 1);
   }
   const idx: number[] = [];
   for (let r = 0; r < rings; r++) for (let k = 0; k < around; k++) {

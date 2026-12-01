@@ -231,8 +231,11 @@ export function noiseTexture(): THREE.DataTexture {
   return t;
 }
 
-/** Une texture à transparence dont les niveaux réduits gardent la part pleine de l'image (sans quoi les feuillages fondent au loin). */
-export function cutoutTexture(data: Uint8Array, width: number, height: number, cut = 0.5): THREE.DataTexture {
+/**
+ * Une texture à transparence dont les niveaux réduits gardent la part pleine de l'image (sans quoi les feuillages fondent au loin).
+ * `levels` : s'arrêter là (un atlas, dont les cases se mêleraient).
+ */
+export function cutoutTexture(data: Uint8Array, width: number, height: number, cut = 0.5, levels = 99): THREE.DataTexture {
   const share = (d: Uint8Array, k: number): number => {
     let c = 0;
     for (let i = 3; i < d.length; i += 4) if (d[i] * k > cut * 255) c++;
@@ -241,7 +244,7 @@ export function cutoutTexture(data: Uint8Array, width: number, height: number, c
   const want = share(data, 1);
   const mipmaps: { data: Uint8Array; width: number; height: number }[] = [{ data, width, height }];
   let w = width, h = height, src = data;
-  while (w > 1 || h > 1) {
+  while ((w > 1 || h > 1) && mipmaps.length < levels) {
     const w2 = Math.max(1, w >> 1), h2 = Math.max(1, h >> 1);
     const d = new Uint8Array(4 * w2 * h2);
     for (let y = 0; y < h2; y++) for (let x = 0; x < w2; x++) {
