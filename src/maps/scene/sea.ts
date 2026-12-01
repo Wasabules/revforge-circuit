@@ -154,11 +154,11 @@ void main() {
   if (depth < 4.5 && texel < 9.0) {
     vec4 f1 = texture2D(uNoise, p / 21.0 + vec2(0.012, -0.007) * uTime), f2 = texture2D(uNoise, vec2(p.y, -p.x) / 8.7 - vec2(0.02, 0.013) * uTime);
     float lap = 0.5 + 0.5 * sin(uTime * 0.55 + 9.0 * texture2D(uNoise, p / 190.0).r * 2.0 + depth * 2.4);
-    float near = 1.0 - smoothstep(0.15, 1.1 + 0.55 * lap, depth);
-    float lace = smoothstep(0.36, 0.72, f1.r * 0.55 + f2.g * 0.45 + 0.42 * near - 0.2 * (1.0 - near));
+    float near = 1.0 - smoothstep(0.1, 0.75 + 0.5 * lap, depth);
+    float lace = smoothstep(0.42, 0.66, f1.r * 0.5 + f2.g * 0.5 + 0.3 * near - 0.2 * (1.0 - near));
     float trail = smoothstep(0.62, 0.8, f1.g * 0.6 + f2.r * 0.4) * (1.0 - smoothstep(1.2, 4.2, depth)) * 0.55;
-    float foam = clamp(near * (0.35 + 0.85 * lace) + trail * lace, 0.0, 1.0) * (1.0 - smoothstep(3.0, 9.0, texel) * 0.5);
-    c = mix(c, uFoam * (uSkyLight * 0.9 + 0.3 * uSunTone * uSun.z), foam * 0.92);
+    float foam = clamp(near * (0.12 + 0.95 * lace) + trail * lace, 0.0, 1.0) * (1.0 - smoothstep(3.0, 9.0, texel) * 0.5);
+    c = mix(c, uFoam * (uSkyLight * 0.62 + 0.46 * uSunTone * uSun.z), foam * 0.92);
   }
   // La brume : elle finit par être le bas du ciel lui-même.
   float fog = 1.0 - exp(-uDensity * uDensity * vDepth * vDepth);

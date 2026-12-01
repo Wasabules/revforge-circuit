@@ -326,6 +326,7 @@ export function buildCorniche(): CornicheMap {
   const square = main.point(5385, 30), place = main.point(5378, 15), ends = [main.point(2), main.point(L - 2)];
   const relief = new Relief({
     shore, roads, free, bumps,
+    decks: [{ road: 0, s0: v0 + 4, s1: v1 - 4, under: 2.6 }, { road: 0, s0: WORKS.bridge[0] + 0.5, s1: WORKS.bridge[1] - 0.5, under: 2.2 }],
     soft: [{ x: square[0], y: square[1], r: 150, k: 0.2 }],
     flats: [{ x: place[0], y: place[1], z: 16.45, r: 13, w: 12 }, { x: ends[0][0], y: ends[0][1], z: ends[0][2], r: 16, w: 30 }, { x: ends[1][0], y: ends[1][1], z: ends[1][2], r: 16, w: 30 }],
     cut: CUT, fill: FILL,
@@ -350,7 +351,7 @@ export function buildCorniche(): CornicheMap {
     roads,
     pads: [...pads, ...areas.map(areaPad)],
     bounds: BOX,
-    base: (_x, _y, z, slope) => (slope > 0.9 || z < 1.4 ? 'gravel' : 'grass'),
+    base: (x, y, z, slope) => (slope > 0.9 || z < 1.4 || (z < 40 && Math.abs(x - place[0]) < 110 && Math.abs(y - place[1]) < 70) ? 'gravel' : 'grass'),
   });
 
   // ── Ce qui borde la route ──
@@ -596,7 +597,7 @@ export function buildCorniche(): CornicheMap {
   const built = finishMap('corniche', ground, {
     bounds: { x0: BOX.x0 + 60, x1: BOX.x1 - 60, y0: BOX.y0 + 60, y1: BOX.y1 - 60 },
     walls, posts, props,
-    spawns: [poseOn(ground, main, 62, -1.8), poseOn(ground, main, 52, 1.8), poseOn(ground, main, 1500, -1.8), poseOn(ground, main, b0 + 40, -11), poseOn(ground, main, 4380, -1.8), poseOn(ground, main, 5560, -1.6), poseOn(ground, main, 6830, -1.8), poseOn(ground, cape, 138, -1), poseOn(ground, main, 8420, -1.8), poseOn(ground, main, L - 66, 1.8, true)],
+    spawns: [poseOn(ground, main, 50, -1.8), poseOn(ground, main, 40, 1.8), poseOn(ground, main, 1500, -1.8), poseOn(ground, main, b0 + 40, -11), poseOn(ground, main, 4380, -1.8), poseOn(ground, main, 5560, -1.6), poseOn(ground, main, 6830, -1.8), poseOn(ground, cape, 138, -1), poseOn(ground, main, 8420, -1.8), poseOn(ground, main, L - 54, 1.8, true)],
     routes: [east, old, west],
     rescue: rescueOn(east),
     water: -0.3,

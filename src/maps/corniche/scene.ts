@@ -20,11 +20,12 @@ import { SeaLayer, bakeSeaFloor } from '../scene/sea.ts';
 import { Sky } from '../scene/sky.ts';
 import { SailLayer, isles, lighthouse, roadside } from './details.ts';
 import { ShrubLayer, type Shrub } from './flora.ts';
-import { ALONG, ROCK, backCountry, brow, buildLand, setStreets } from './land.ts';
+import { ALONG, ROCK, STEPS, backCountry, brow, buildLand, setStreets } from './land.ts';
 import { WORKS } from './layout.ts';
-import { BOX, PATCHES, PATCH_STEP, VIADUCT_JOINTS, type CornicheMap } from './map.ts';
+import { BOX, PATCHES, PATCH_STEP, VAULTS, VIADUCT_JOINTS, type CornicheMap } from './map.ts';
 import { across, stepAt } from './ribbons.ts';
 import { HUMPS, archBridge, buried, daylight, gallery, masonry, parapet, tunnel, viaduct } from './works.ts';
+import { shadeLand } from './shadows.ts';
 import { village } from './village.ts';
 
 /** L'abscisse de l'ancienne route dans le nuanceur : décalée, pour ne pas se confondre avec celle de la nouvelle. */
@@ -123,7 +124,7 @@ export async function cornicheScene(map: CornicheMap, options: MapSceneOptions):
     azimuth: -60, elevation: 47, sun: 0xfff1d8, sunPower: 4.2, glow: 0xffe9c8, glowPower: 0.32,
     zenith: 0x1c5fae, mid: 0x6fa9da, horizon: 0xc9dde6, bounce: 0x9a9788,
     clouds: { cover: 0.6, soft: 0.13, light: 0xffffff, dark: 0xb9c6d4, scale: 1.3, alpha: 0.85, high: 0.35 },
-    ambient: 0.9, fog: { color: 0xbfd3de, density: 0.00019 }, exposure: 1.0, cloudSpeed: 0.0025,
+    ambient: 0.9, fog: { color: 0xc7dae4, density: 0.00019 }, exposure: 1.0, cloudSpeed: 0.0025,
   }, options.shadows ?? q);
   const scene = new CornicheScene(sky, options, map);
   const { main, cape } = map;
@@ -149,6 +150,7 @@ export async function cornicheScene(map: CornicheMap, options: MapSceneOptions):
 
   // ── La terre ──
   const shade = bakeShade(BOX, 5, map.plants, sky.direction, map.blocks);
+  shadeLand(shade, map, BOX, 5, sky.direction);
   const material = groundMaterial({
     ambient: sky.ambient,
     palette: {
@@ -176,7 +178,19 @@ export async function cornicheScene(map: CornicheMap, options: MapSceneOptions):
     const r = k === 0 ? main : cape;
     return { left: Float32Array.from({ length: r.n }, (_, i) => r.widths(i * r.ds, 1).platform + 0.55), right: Float32Array.from({ length: r.n }, (_, i) => r.widths(i * r.ds, -1).platform + 0.55) };
   };
+  const dim = VAULTS.map((v) => {
+    const b = { x0: 1e9, x1: -1e9, y0: 1e9, y1: -1e9 };
+    for (let s = v.s0; s <= v.s1; s += 10) {
+      const p = main.point(s);
+      b.x0 = Math.min(b.x0, p[0] - 16);
+      b.x1 = Math.max(b.x1, p[0] + 16);
+      b.y0 = Math.min(b.y0, p[1] - 16);
+      b.y1 = Math.max(b.y1, p[1] + 16);
+    }
+    return b;
+  });
   const day = (x: number, y: number): number => {
+    if (!dim.some((b) => x > b.x0 && x < b.x1 && y > b.y0 && y < b.y1)) return 1;
     for (const b of ground.branches(x, y)) if (b.road === 0) return daylight(b.u * main.ds, b.d);
     return 1;
   };
@@ -191,7 +205,7 @@ export async function cornicheScene(map: CornicheMap, options: MapSceneOptions):
     for (let i = 0; i < a.count; i++) a.setX(i, a.getX(i) + OLD);
     land.add(t, [160, 420]);
   }
-  land.merge([420, 1100]);
+  land.merge(STEPS);
   for (const t of isles(material.terrain)) land.add(t, [1500]);
   land.gather(1100);
   land.add(brow(map, WORKS.tunnel[0], 1, 12.8, material.material), []);

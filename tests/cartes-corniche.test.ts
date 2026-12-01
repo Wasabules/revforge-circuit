@@ -2,7 +2,8 @@ import { beforeAll, describe, expect, test } from 'vitest';
 import * as THREE from 'three';
 import { VAULTS, buildCorniche, vaultAt, type CornicheMap } from '../src/maps/corniche/map.ts';
 import { HUMPS, WORKS } from '../src/maps/corniche/layout.ts';
-import { ribbonTiles, type RibbonExtent } from '../src/maps/scene/groundMesh.ts';
+import { ribbonTiles, type LodTile, type RibbonExtent } from '../src/maps/scene/groundMesh.ts';
+import { MORPH_SCALE, STEPS, buildLand, type LandLayer } from '../src/maps/corniche/land.ts';
 import { across, stepAt } from '../src/maps/corniche/ribbons.ts';
 import type { Road } from '../src/maps/kit/road.ts';
 import { alongRoad, callTime, continuity, drawnError, everywhere, holes, newSample, profile, rescueError, wallClearance, type GroundFn } from './cartes-outils.ts';
@@ -186,6 +187,12 @@ describe('la Corniche, son sol', () => {
       for (let i = 1; i < r.line.length; i++) expect(Math.hypot(r.line[i][0] - r.line[i - 1][0], r.line[i][1] - r.line[i - 1][1])).toBeLessThan(5);
       for (const p of r.line) expect(Math.abs(ground(p[0], p[1], newSample()).height - p[2])).toBeLessThan(0.05);
     }
+    // On part avant la première porte, pour chacun des trois.
+    for (const [k, spawn] of [[0, 0], [1, 7], [2, 9]] as const) {
+      const r = map.routes[k], g = r.line[r.gates[0]], p = map.spawns[spawn], d = Math.hypot(g[0] - p.position[0], g[1] - p.position[1]);
+      expect((g[0] - p.position[0]) * Math.cos(p.heading) + (g[1] - p.position[1]) * Math.sin(p.heading), `tracé ${k}`).toBeGreaterThan(5);
+      expect(d).toBeLessThan(40);
+    }
     const e = rescueError(map.rescue, east, everywhere(map.bounds, 500));
     expect(e.off).toBeLessThan(0.01);
     expect(e.turn).toBeLessThan(0.3);
@@ -210,6 +217,117 @@ describe('la Corniche, son dessin', () => {
     console.log(`corniche : chaussée dessinée à ${(road.worst * 1000).toFixed(1)} mm près, ${road.triangles} mailles`);
     expect(road.worst, `en ${road.at}`).toBeLessThan(0.01);
   });
+});
+
+describe('la Corniche, ses finesses', () => {
+  let land: LandLayer;
+  beforeAll(async () => {
+    const m = new THREE.MeshBasicMaterial();
+    land = await buildLand(map, { material: m, flank: m, breathe: async () => undefined });
+    land.merge(STEPS);
+  }, 60000);
+  const levels = (t: LodTile): THREE.BufferGeometry[] => (t as unknown as { levels: THREE.BufferGeometry[] }).levels;
+  test('avant de changer de finesse, une tuile y est déjà : ses sommets sont sur les mailles de la suivante', () => {
+    let tested = 0, worst = 0;
+    for (const { tile } of land.tiles.filter((_, i) => i % 5 === 0)) {
+      const L = levels(tile);
+      const move = L[0].getAttribute('aMorph'), n = L[0].getAttribute('aMorphN');
+      if (!move || L.length < 2) continue;
+      const P = L[0].getAttribute('position').array, coarse = L[1].index!.array;
+      // Les mailles de la finesse suivante, rangées par leur boîte.
+      const boxes: number[] = [];
+      for (let k = 0; k < coarse.length; k += 3) {
+        const v = [coarse[k], coarse[k + 1], coarse[k + 2]];
+        const x = v.map((i) => P[3 * i]), y = v.map((i) => P[3 * i + 1]), z = v.map((i) => P[3 * i + 2]);
+        boxes.push(Math.min(...x), Math.max(...x), Math.min(...y), Math.max(...y), Math.min(...z), Math.max(...z));
+      }
+      const fine = L[0].index!.array;
+      for (let k = 0; k < fine.length; k += 997) {
+        const o = fine[k];
+        if (n.array[4 * o + 3] > 90) continue;
+        const q = [0, 1, 2].map((j) => P[3 * o + j] + (move.array[4 * o + j] / 32767) * MORPH_SCALE);
+        let best = Infinity;
+        for (let t = 0; 3 * t < coarse.length; t++) {
+          const b = 6 * t;
+          if (q[0] < boxes[b] - 0.1 || q[0] > boxes[b + 1] + 0.1 || q[1] < boxes[b + 2] - 0.1 || q[1] > boxes[b + 3] + 0.1 || q[2] < boxes[b + 4] - 0.1 || q[2] > boxes[b + 5] + 0.1) continue;
+          const v = [0, 1, 2].map((j) => { const i = coarse[3 * t + j]; return new THREE.Vector3(P[3 * i], P[3 * i + 1], P[3 * i + 2]); });
+          const hit = new THREE.Triangle(v[0], v[1], v[2]).closestPointToPoint(new THREE.Vector3(q[0], q[1], q[2]), new THREE.Vector3());
+          best = Math.min(best, hit.distanceTo(new THREE.Vector3(q[0], q[1], q[2])));
+        }
+        // Une maille omise (sous l'eau, sur l'autre route) n'a rien où aller.
+        if (best === Infinity) continue;
+        tested++;
+        worst = Math.max(worst, best);
+      }
+    }
+    expect(tested).toBeGreaterThan(300);
+    expect(worst).toBeLessThan(0.02);
+  });
+  test('là où la pente laisse rouler, le bord de route dessiné est le sol', () => {
+    let worst = 0, tested = 0, at = [0, 0];
+    const s = newSample();
+    for (const { tile } of land.tiles) {
+      const g = levels(tile)[0], P = g.getAttribute('position').array, R = g.getAttribute('aRoad').array;
+      for (let i = 0; i < P.length / 3; i += 3) {
+        if (R[4 * i] === 0) continue;
+        const x = P[3 * i], y = P[3 * i + 1], z = P[3 * i + 2];
+        const b = map.groundModel.branches(x, y)[0];
+        if (!b || Math.abs(b.d) > b.platform + 14) continue;
+        ground(x, y, s);
+        map.relief.terrain.at(x, y);
+        const f = map.relief.terrain.f, slope = Math.max(Math.hypot(f[1], f[2]), Math.sqrt(1 - s.normal[2] ** 2) / s.normal[2]);
+        // Un sol roulable, jusqu'à 25° ; les jupes ne comptent pas.
+        if (slope > 0.46 || z < s.height - 4) continue;
+        tested++;
+        const d = Math.abs(z - s.height);
+        if (d > worst) {
+          worst = d;
+          at = [x, y];
+        }
+      }
+    }
+    console.log(`corniche : bord de route dessiné à ${(100 * worst).toFixed(0)} cm près, ${tested} points`);
+    expect(tested).toBeGreaterThan(3000);
+    expect(worst, `en ${at}`).toBeLessThan(0.25);
+  }, 60000);
+  test('rien n’est dessiné au-dessus de la chaussée, ni devant la bouche des tunnels', () => {
+    // Un rayon vertical au-dessus de la route ne rencontre, jusqu'à 4 m, ni terrain ni paroi (les rubans ne sont pas là).
+    const marks = new Map<string, number[]>();
+    for (const { tile } of land.tiles) {
+      const g = levels(tile)[0], P = g.getAttribute('position').array, idx = g.index!.array;
+      for (let k = 0; k < idx.length; k += 3) {
+        const v = [idx[k], idx[k + 1], idx[k + 2]].map((i) => [P[3 * i], P[3 * i + 1], P[3 * i + 2]]);
+        const x0 = Math.min(...v.map((p) => p[0])), x1 = Math.max(...v.map((p) => p[0])), y0 = Math.min(...v.map((p) => p[1])), y1 = Math.max(...v.map((p) => p[1]));
+        if (x1 - x0 > 60) continue;
+        for (let i = Math.floor(x0 / 8); i <= Math.floor(x1 / 8); i++) for (let j = Math.floor(y0 / 8); j <= Math.floor(y1 / 8); j++) {
+          const key = `${i},${j}`;
+          const list = marks.get(key);
+          const flat = v.flat();
+          if (list) list.push(...flat);
+          else marks.set(key, [...flat]);
+        }
+      }
+    }
+    let over = 0;
+    const where: string[] = [];
+    for (const [road, from, to] of [[map.main, 6, map.main.length - 6], [map.cape, 4, map.cape.length - 4]] as const) for (let s = from; s < to; s += 3) for (const t of [-0.9, 0, 0.9]) {
+      const [x, y, z] = road.point(s, t * road.widths(s, t > 0 ? 1 : -1).half);
+      const list = marks.get(`${Math.floor(x / 8)},${Math.floor(y / 8)}`) ?? [];
+      for (let k = 0; k < list.length; k += 9) {
+        const [ax, ay, az, bx, by, bz, cx, cy, cz] = list.slice(k, k + 9);
+        const d = (by - cy) * (ax - cx) + (cx - bx) * (ay - cy);
+        if (Math.abs(d) < 1e-9) continue;
+        const u = ((by - cy) * (x - cx) + (cx - bx) * (y - cy)) / d, v = ((cy - ay) * (x - cx) + (ax - cx) * (y - cy)) / d;
+        if (u < 0 || v < 0 || u + v > 1) continue;
+        const h = u * az + v * bz + (1 - u - v) * cz - z;
+        if (h > 0.05 && h < 4) {
+          over++;
+          where.push(`${road === map.main ? '' : 'cap '}${s.toFixed(0)}`);
+        }
+      }
+    }
+    expect(over, [...new Set(where)].slice(0, 30).join(' ')).toBe(0);
+  }, 60000);
 });
 
 describe('la Corniche, au volant', () => {

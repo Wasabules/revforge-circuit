@@ -67,7 +67,7 @@ export function masonry(d: Decor, w: Wall, seed: number, o: { dry?: boolean; dee
     const from = { i: 0 };
     for (let u = 0; u < s.total - 0.05; ) {
       const l = Math.min(s.total - u, 1.0 + 0.7 * ((k * 0.71) % 1));
-      const a = at(s, u + 0.012, from), b = at(s, u + l - 0.012, from);
+      const a = at(s, u, from), b = at(s, u + l, from);
       const c = STONE[(k * 2 + 1) % STONE.length], y = t + 0.06, zb = h - 0.17, zt = h + 0.015 * ((k * 0.43) % 1);
       const P = (q: typeof a, v: number, z: number): number[] => [q.x + q.nx * v, q.y + q.ny * v, q.z + z];
       d.face([P(a, -y, zb), P(b, -y, zb), P(b, -y, zt), P(a, -y, zt)], c);

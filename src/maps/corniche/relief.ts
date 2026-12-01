@@ -50,6 +50,8 @@ export interface ReliefSpec {
   /** Les routes, et les tronçons où le relief les ignore (ponts, tunnels) : [début, fin] par route. */
   roads: readonly Road[];
   free: readonly (readonly (readonly [number, number])[])[];
+  /** Sous un pont, on déblaie sans remblayer : la terre reste à tant de mètres sous le tablier. */
+  decks: readonly { road: number; s0: number; s1: number; under: number }[];
   bumps: readonly Bump[];
   /** Où la pente est douce (le village) : centre, rayon, part gardée. */
   soft: readonly { x: number; y: number; r: number; k: number }[];
@@ -179,7 +181,9 @@ export class Relief {
       const r2 = dx * dx + dy * dy;
       const R2 = b.r + b.w;
       if (r2 > R2 * R2) continue;
-      z += b.h * (1 - smooth(b.r, R2, Math.sqrt(r2)));
+      // Une butte a des arêtes et des replats ; un ravin reste lisse.
+      const r = Math.sqrt(r2) + (b.h > 0 ? 0.2 * b.w * noise2(x / 13, y / 13, 331) : 0);
+      z += b.h * (1 - smooth(b.r, R2, r)) * (b.h > 0 ? 0.86 + 0.4 * ridged(x / 24, y / 24, 2, 332) : 1);
     }
     for (const f of this.spec.flats) {
       const r = Math.hypot(x - f.x, y - f.y);
@@ -209,7 +213,7 @@ export class Relief {
   private bakeNatural(): Terrain {
     const cell = 8, { nx, ny } = grid(cell);
     const out = new Float32Array(nx * ny);
-    const near = this.near(420);
+    const near = this.near(330);
     const K = 4;
     const cx = Math.ceil((nx - 1) / K) + 1, cy = Math.ceil((ny - 1) / K) + 1;
     const far = new Float32Array(cx * cy);
@@ -238,17 +242,19 @@ export class Relief {
       out[j * nx + i] = 0.25 * (n.c[(b + 1) * w + a + 1] + n.c[(b + 1) * w + a1 + 1] + n.c[(b1 + 1) * w + a + 1] + n.c[(b1 + 1) * w + a1 + 1]);
     }
     const near = this.near(FINE);
-    const segs: number[] = [];
+    const segs: number[] = [], only: number[] = [];
     this.spec.roads.forEach((r, k) => {
       const step = 4;
       for (let i = 0; i < r.n; i += step) {
         const s = i * r.ds;
-        if (this.spec.free[k].some(([a, b]) => s > a && s < b)) continue;
+        const deck = this.spec.decks.find((d) => d.road === k && s > d.s0 && s < d.s1);
+        if (!deck && this.spec.free[k].some(([a, b]) => s > a && s < b)) continue;
         r.at(i);
         const a = r.point(s, r.c[CH.pl]);
         r.at(i);
         const b = r.point(s, -r.c[CH.pr]);
-        segs.push(a[0], a[1], a[2], b[0], b[1], b[2]);
+        segs.push(a[0], a[1], a[2] - (deck?.under ?? 0), b[0], b[1], b[2] - (deck?.under ?? 0));
+        only.push(deck ? 1 : 0);
       }
     });
     const S = Float64Array.from(segs), count = segs.length / 6;
@@ -276,14 +282,17 @@ export class Relief {
           const ex = ax + t * dx - x, ey = ay + t * dy - y;
           const d2 = ex * ex + ey * ey;
           if (d2 > REACH * REACH) continue;
-          const e = Math.sqrt(d2);
+          // Les coupes sont tous les 4 m : entre deux, on est encore sur la plateforme.
+          const e = Math.max(0, Math.sqrt(d2) - 2.1);
           const z = az + t * (S[q + 5] - az);
-          if (z - fill * e > lo) lo = z - fill * e;
+          if (only[list[m]] === 0 && z - fill * e > lo) lo = z - fill * e;
           if (z + cut * e < hi) hi = z + cut * e;
           if (d2 < e2) e2 = d2;
         }
         if (e2 < Infinity) {
           const near2 = Math.sqrt(e2);
+          // Sous un pont seulement : rien à remblayer.
+          if (lo === -Infinity) lo = -1e4;
           if (lo > hi) lo = hi = 0.5 * (lo + hi);
           const k = 1.4 * clamp(near2 / 12, 0.02, 1);
           const held = softMin(softMax(h, lo, k), hi, k);

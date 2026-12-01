@@ -167,6 +167,11 @@ function openSpans(map: CornicheMap, k: 0 | 1, side: 1 | -1): [number, number][]
   return out;
 }
 
+/** Où une tuile passe à la finesse suivante (m, de l'œil à son bord), et où ses sommets y sont déjà allés, en douceur : avant ce passage. */
+export const STEPS: readonly number[] = [420, 1100, 2300];
+const MORPH: readonly (readonly [number, number])[] = [[275, 362], [820, 1035]];
+export const MORPH_SCALE = 16;
+
 /**
  * La roche, dans la matière du sol : des bancs couchés, coupés de joints. Leur relief penche la normale (vers le haut, vers le côté), leur teinte change
  * d'un lit à l'autre ; sur une paroi, toutes les matières se projettent sur elle au lieu de couler. `glsl`, `areas` : les crochets de la matière.
@@ -178,7 +183,8 @@ vec3 gRockTone = vec3(1.0);
 `,
   areas: /* glsl */ `
   bool wall = max(an.x, an.y) > 0.62 * an.z;
-  float along = an.x > an.y ? gp.y : gp.x;
+  // Le long d'un flanc, l'abscisse de sa route : elle ne saute pas quand la paroi tourne. Ailleurs, l'axe le plus proche.
+  float along = s != 0.0 && e > 20.0 ? s : an.x > an.y ? gp.y : gp.x;
   if (wall && e > 20.0) {
     uv = vec2(along, vGround.z) / 2.4;
     uv2 = R * vec2(along, vGround.z) / 4.4 + 0.37;
@@ -202,18 +208,39 @@ vec3 gRockTone = vec3(1.0);
     float bank = floor(zt / 2.7 + 3.0 * (c0 - 0.5));
     float j0 = textureLod(uNoise, vec2(along / 13.0, bank * 0.37), lod).g, j1 = textureLod(uNoise, vec2((along + 0.35) / 13.0, bank * 0.37), lod).g;
     float close = 1.0 - smoothstep(0.25, 1.2, texel);
+    // De près, des lits minces, qui changent peu à peu le long de la paroi.
+    float thin = 0.0, thinTone = 0.5;
+    if (close > 0.0) {
+      float at2 = along / 46.0 + 0.11 * (n1.r - 0.5);
+      float f0 = textureLod(uNoise, vec2(zt / 4.7, at2), lod + 1.4).b, f1 = textureLod(uNoise, vec2((zt + 0.07) / 4.7, at2), lod + 1.4).b;
+      thin = (f0 - f1) * 4.2 * close;
+      thinTone = mix(0.5, f0, close);
+    }
     gRock = wMat[6];
-    gBed = clamp((b0 - b1) * 11.0, -0.85, 0.85);
+    gBed = clamp((b0 - b1) * 11.0 + thin, -0.9, 0.9);
     gJoint = clamp((j0 - j1) * 3.6, -0.4, 0.4);
     float fissure = (1.0 - smoothstep(0.0, 0.02, abs(j0 - 0.5))) * 0.3 * close;
-    gRockTone = mix(vec3(1.0), vec3(1.05, 0.87, 0.69), smoothstep(0.5, 0.68, c0 + 0.12 * (n2.g - 0.5))) * (0.82 + 0.42 * (b0 - 0.2)) * (1.0 - fissure);
+    gRockTone = mix(vec3(1.0), vec3(1.05, 0.87, 0.69), smoothstep(0.5, 0.68, c0 + 0.12 * (n2.g - 0.5))) * (0.82 + 0.42 * (b0 - 0.2)) * (0.8 + 0.4 * thinTone) * (1.0 - fissure);
     if (wall) {
       rock = vec2(along * 0.4, zt * 0.7);
       gWall = 1.0;
     }
   }`,
-  /** Ce que la matière de three en fait. */
+  /** Ce que la matière de three en fait. Et dans les sommets : le passage en douceur à la finesse suivante (voir `morphs`). */
   shade(s: THREE.WebGLProgramParametersWithUniforms): void {
+    s.vertexShader = s.vertexShader
+      .replace('void main() {', 'attribute vec4 aMorph;\nattribute vec4 aMorphN;\nvoid main() {')
+      .replace('#include <beginnormal_vertex>', `float morphK = 0.0;
+if (aMorphN.w < 0.75) {
+  float away = distance(position, vec3(cameraPosition.x, -cameraPosition.z, cameraPosition.y));
+  morphK = aMorphN.w < 0.4 ? smoothstep(${MORPH[0][0].toFixed(1)}, ${MORPH[0][1].toFixed(1)}, away) : smoothstep(${MORPH[1][0].toFixed(1)}, ${MORPH[1][1].toFixed(1)}, away);
+}
+vec3 objectNormal = mix(normal, aMorphN.xyz, morphK);`)
+      .replace('#include <project_vertex>', `transformed += aMorph.xyz * ${MORPH_SCALE.toFixed(1)} * morphK;
+vGround = transformed;
+vUp = objectNormal;
+vExtra.y += aMorph.w * morphK;
+#include <project_vertex>`);
     s.fragmentShader = s.fragmentShader.replace('#include <lights_fragment_begin>', `if (gRock > 0.0) {
   vec3 rockUp = normalize(cross(vEx, vEy));
   vec3 rockSide = normalize(cross(rockUp, normal) + 1e-4);
@@ -333,10 +360,76 @@ export class LandLayer implements Layer, ShadowSource {
   }
 }
 
+/** Ce que devient chaque sommet à la finesse suivante : par finesse, son déplacement et son ombre, sa normale. `null` : un sommet qui ne bouge pas. */
+type Morph = { move: Int16Array; normal: Int8Array };
+const morphOf = new WeakMap<LodTile, Morph[]>();
+
+/**
+ * Les cibles d'une tuile en grille. `rows` × `cols` sommets, la finesse l au pas 2^l ; `diagonal(r, c, pas)` : la maille est coupée de son premier à son
+ * dernier coin (sinon de l'autre côté). `extra` : des sommets de plus, chacun recopiant celui d'indice donné.
+ */
+function morphs(attributes: Record<string, THREE.BufferAttribute>, rows: number, cols: number, levels: number, diagonal: (r: number, c: number, step: number) => boolean, extra: readonly number[] = []): Morph[] {
+  const P = attributes.position.array, N = attributes.normal.array, E = attributes.aExtra.array, count = attributes.position.count;
+  const out: Morph[] = [];
+  const t = new Float64Array(7);
+  const add = (o: number, w: number): void => {
+    for (let k = 0; k < 3; k++) {
+      t[k] += w * P[3 * o + k];
+      t[3 + k] += w * N[4 * o + k];
+    }
+    t[6] += w * E[4 * o + 1];
+  };
+  for (let l = 0; l + 1 < levels && l < 2; l++) {
+    const J = 1 << l, K = 2 * J;
+    const move = new Int16Array(4 * count), normal = new Int8Array(4 * count);
+    for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) {
+      const o = r * cols + c;
+      const tag = l === 0 ? 32 : 64;
+      if ((r % J && r !== rows - 1) || c % J) {
+        normal[4 * o + 3] = 127;
+        continue;
+      }
+      const r0 = Math.min(r - (r % K), rows - 1), r1 = Math.min(rows - 1, r0 + K), c0 = c - (c % K), c1 = Math.min(cols - 1, c0 + K);
+      const u = r1 > r0 ? (r - r0) / (r1 - r0) : 0, v = c1 > c0 ? (c - c0) / (c1 - c0) : 0;
+      const a = r0 * cols + c0, b = r0 * cols + c1, p = r1 * cols + c0, q = r1 * cols + c1;
+      t.fill(0);
+      if (diagonal(r0, c0, K)) {
+        // a–q
+        if (u >= v) { add(a, 1 - u); add(p, u - v); add(q, v); } else { add(a, 1 - v); add(b, v - u); add(q, u); }
+      } else if (u + v <= 1) { add(a, 1 - u - v); add(p, u); add(b, v); } else { add(q, u + v - 1); add(b, 1 - u); add(p, 1 - v); }
+      for (let k = 0; k < 3; k++) {
+        move[4 * o + k] = Math.round((32767 * clamp(t[k] - P[3 * o + k], -MORPH_SCALE, MORPH_SCALE)) / MORPH_SCALE);
+        normal[4 * o + k] = Math.round((127 * t[3 + k]) / 32767);
+      }
+      move[4 * o + 3] = Math.round((32767 * clamp(t[6] - E[4 * o + 1], -255, 255)) / 255);
+      normal[4 * o + 3] = tag;
+    }
+    extra.forEach((from, i) => {
+      const o = rows * cols + i;
+      move.copyWithin(4 * o, 4 * from, 4 * from + 4);
+      normal.copyWithin(4 * o, 4 * from, 4 * from + 4);
+    });
+    out.push({ move, normal });
+  }
+  return out;
+}
+
+/** Donne ses cibles à une tuile. */
+function morphing(tile: LodTile, m: Morph[]): LodTile {
+  morphOf.set(tile, m);
+  const levels = levelsOf(tile);
+  m.forEach((t, l) => {
+    levels[l].setAttribute('aMorph', new THREE.BufferAttribute(t.move, 4, true));
+    levels[l].setAttribute('aMorphN', new THREE.BufferAttribute(t.normal, 4, true));
+  });
+  return tile;
+}
+const levelsOf = (t: LodTile): THREE.BufferGeometry[] => (t as unknown as { levels: THREE.BufferGeometry[] }).levels;
+
 /** La dernière finesse de plusieurs tuiles, avec les seuls sommets qu'elle lit. */
 function compact(tiles: readonly LodTile[]): THREE.BufferGeometry {
   const last = tiles.map((t) => {
-    const l = (t as unknown as { levels: THREE.BufferGeometry[] }).levels;
+    const l = levelsOf(t);
     return l[l.length - 1];
   });
   const maps = last.map((g) => {
@@ -376,11 +469,12 @@ function compact(tiles: readonly LodTile[]): THREE.BufferGeometry {
 
 /** Plusieurs tuiles de même matière en une seule, finesse par finesse. */
 function mergeTiles(list: readonly LodTile[]): LodTile {
-  const parts = list.map((t) => (t as unknown as { levels: THREE.BufferGeometry[] }).levels);
+  const parts = list.map(levelsOf);
   const levels = Math.max(...parts.map((p) => p.length));
   const attributes: Record<string, THREE.BufferAttribute> = {};
   const counts = parts.map((p) => p[0].getAttribute('position').count), total = counts.reduce((a, b) => a + b, 0);
   for (const name of Object.keys(parts[0][0].attributes)) {
+    if (name === 'aMorph' || name === 'aMorphN') continue;
     const first = parts[0][0].getAttribute(name) as THREE.BufferAttribute;
     const array = new (first.array.constructor as new (n: number) => THREE.TypedArray)(total * first.itemSize);
     let at = 0;
@@ -402,7 +496,21 @@ function mergeTiles(list: readonly LodTile[]): LodTile {
     });
     indices.push(idx);
   }
-  return new LodTile(attributes, indices, list[0].mesh.material as THREE.Material);
+  const merged = new LodTile(attributes, indices, list[0].mesh.material as THREE.Material);
+  const own = list.map((t) => morphOf.get(t));
+  const most = Math.max(...own.map((m) => m?.length ?? 0));
+  return morphing(merged, Array.from({ length: most }, (_, l) => {
+    const move = new Int16Array(4 * total), normal = new Int8Array(4 * total).fill(127);
+    let at = 0;
+    own.forEach((m, i) => {
+      if (m?.[l]) {
+        move.set(m[l].move, at);
+        normal.set(m[l].normal, at);
+      }
+      at += 4 * counts[i];
+    });
+    return { move, normal };
+  }));
 }
 
 const sample: GroundSample = { height: 0, normal: [0, 0, 1], surface: 'grass', grip: 1 };
@@ -470,6 +578,7 @@ export async function buildLand(map: CornicheMap, style: LandStyle): Promise<Lan
 }
 
 const weights = new Float32Array(8);
+const UP = [0, 0, 1];
 
 function flankTiles(map: CornicheMap, f: Flank, road0: 0 | 1, layer: LandLayer, material: THREE.Material): void {
   const { road, side, s, reach } = f;
@@ -480,7 +589,8 @@ function flankTiles(map: CornicheMap, f: Flank, road0: 0 | 1, layer: LandLayer, 
   // Près de l'autre route, c'est le terrain taillé par les deux qui compte ; sur elle, rien.
   const other = road0 === 0 ? map.cape : map.main;
   const near2: number[] = [];
-  for (let u = 0; u < other.length; u += 3) {
+  const from = road0 === 0 ? 0 : map.leave - 60, to = road0 === 0 ? other.length : map.join + 60;
+  for (let u = from; u < to; u += 3) {
     const q = other.point(u), z = other.widths(u, 1).platform;
     near2.push(q[0], q[1], z);
   }
@@ -517,12 +627,16 @@ function flankTiles(map: CornicheMap, f: Flank, road0: 0 | 1, layer: LandLayer, 
         const at = Math.min(a, R0);
         const x = x0 + nx * at, y = y0 + ny * at;
         const e = Math.max(0, at - cutAt);
-        const zn = natural.height(x, y), zt = terrain.height(x, y);
+        const zn = natural.height(x, y);
         const hi = foot + cut * e, lo = foot - fill * e;
         let z = zn > hi ? hi : zn < lo ? lo : zn;
         // Le raccord : à la plateforme, puis au terrain.
         z = mix(foot, z, smooth(a0, cutAt + 0.5, at));
-        z = mix(z, zt, smooth(R0 - 16, R0 - 3, at));
+        // Là où la pente laisse rouler, c'est le sol lui-même : seule une paroi s'en écarte.
+        terrain.at(x, y);
+        const zt = terrain.f[0], soft = smooth(1.05, 0.62, Math.sqrt(terrain.f[1] * terrain.f[1] + terrain.f[2] * terrain.f[2]));
+        if (soft > 0) z = mix(z, at < w.platform + 5.5 ? ground.height(x, y) : zt, soft);
+        if (at > R0 - 16) z = mix(z, zt, smooth(R0 - 16, R0 - 3, at));
         if (both) z = mix(ground.height(x, y) - 0.03, z, smooth(16, 44, toOther(x, y)));
         pa[n] = at;
         pz[n] = z;
@@ -595,12 +709,23 @@ function flankTiles(map: CornicheMap, f: Flank, road0: 0 | 1, layer: LandLayer, 
         weights[D] += 0.45 * near;
       }
       const wet = 0.42 * smooth(0.9, -0.3, Z[o]);
-      soup.vertex(X[o], Y[o], Z[o], n3, weights, 0, 0, 60, 0, 0, shade[o] * (1 - wet) * (0.9 + 0.1 * smooth(0, 2, A[o] - A[r * COLUMNS])));
+      soup.vertex(X[o], Y[o], Z[o], n3, weights, s[clamp(i0 + r - 1, 0, s.length - 1)] + 1, 0, 60, 0, 0, shade[o] * (1 - wet) * (0.9 + 0.1 * smooth(0, 2, A[o] - A[r * COLUMNS])));
     }
     const R = rows - 2;
+    // Au bout d'un flanc (un pont, un tunnel), une jupe : ce qu'on verrait entre lui et le terrain.
+    const hems: { row: number; first: number }[] = [];
+    const extra: number[] = [];
+    for (const row of [...(i0 === 0 ? [0] : []), ...(i1 === s.length - 1 ? [R - 1] : [])]) {
+      hems.push({ row, first: R * COLUMNS + extra.length });
+      for (let c = 0; c < COLUMNS; c++) extra.push(soup.lower(row * COLUMNS + c, 9) && row * COLUMNS + c);
+    }
     const indices: number[][] = [];
     for (const jump of [1, 2, 4]) {
       const idx: number[] = [];
+      for (const { row, first } of hems) for (let c = 0; c + jump < COLUMNS; c += jump) {
+        const a = row * COLUMNS + c, b = a + jump, p = first + c, q = p + jump;
+        idx.push(a, p, b, b, p, q, a, b, p, b, q, p);
+      }
       for (let r = 0; r + 1 < R; r += jump) {
         const e = Math.min(R - 1, r + jump);
         for (let c = 0; c + jump < COLUMNS; c += jump) {
@@ -616,7 +741,7 @@ function flankTiles(map: CornicheMap, f: Flank, road0: 0 | 1, layer: LandLayer, 
     }
     if (!indices[0].length) continue;
     const attributes = soup.attributes();
-    const tile = new LodTile(attributes, indices, material);
+    const tile = morphing(new LodTile(attributes, indices, material), morphs(attributes, R, COLUMNS, 3, () => false, extra));
     layer.along(road0, partOf(road, 0.5 * (s[i0] + s[i1])), tile);
     layer.cast(attributes, indices[1], tile);
   }
@@ -633,7 +758,7 @@ async function terrain(map: CornicheMap, layer: LandLayer, style: LandStyle): Pr
     const [x, y] = r.point(s);
     for (let j = 0; j < ty; j++) for (let i = 0; i < tx; i++) {
       const dx = Math.max(0, BOX.x0 + i * size - x, x - BOX.x0 - (i + 1) * size), dy = Math.max(0, BOX.y0 + j * size - y, y - BOX.y0 - (j + 1) * size);
-      if (dx * dx + dy * dy < 150 * 150) fine[j * tx + i] = 1;
+      if (dx * dx + dy * dy < 120 * 120) fine[j * tx + i] = 1;
     }
   }
   const make = (x0: number, y0: number, cell: number, cells: number, hidden: (x: number, y: number) => boolean, steps: readonly number[], levels: number, skirt: number): void => {
@@ -647,6 +772,19 @@ async function terrain(map: CornicheMap, layer: LandLayer, style: LandStyle): Pr
       const k = q < 0 ? 0 : mask.kind[q];
       const inside = q < 0 ? -99 : mask.inside[q];
       let nx: number, ny: number, nz: number, z: number;
+      const deep = inside < -2 ? land.height(x, y) : 0;
+      if (deep < -4) {
+        // Le fond : il ne se voit pas.
+        under[o] = inside;
+        kind[o] = k;
+        zs[o] = deep;
+        low = Math.min(low, deep);
+        high = Math.max(high, deep);
+        weights.fill(0);
+        weights[R] = 1;
+        soup.vertex(x, y, deep, UP, weights, 0, 0, 60, 0);
+        continue;
+      }
       if (k === 1 || k === 2 || inside < -2) {
         land.at(x, y);
         z = land.f[0];
@@ -707,12 +845,13 @@ async function terrain(map: CornicheMap, layer: LandLayer, style: LandStyle): Pr
       indices.push(idx);
     }
     if (!indices[0].length) return;
-    layer.add(new LodTile(soup.attributes(), indices, style.material), steps);
+    const attributes = soup.attributes();
+    layer.add(morphing(new LodTile(attributes, indices, style.material), morphs(attributes, row, row, cell === CELL ? indices.length : 1, (b, a, jump) => ((a + b) / jump) % 2 === 0, edge)), steps);
   };
   let done = 0;
   for (let j = 0; j < ty; j++) for (let i = 0; i < tx; i++) {
     if (!fine[j * tx + i]) continue;
-    make(BOX.x0 + i * size, BOX.y0 + j * size, CELL, TILE, () => false, [380, 950, 2100], 4, 6);
+    make(BOX.x0 + i * size, BOX.y0 + j * size, CELL, TILE, () => false, STEPS, 4, 6);
     if (++done % 12 === 0) await style.breathe();
   }
   // Le reste de la carte, par carrés d'un kilomètre ; troués là où le pas fin est passé.

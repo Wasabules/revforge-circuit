@@ -144,6 +144,11 @@ fixe y est dessiné par tranches, dans une carte de rechange, quand la boîte do
 copie. `MapScene.setShadows` change de niveau (`off`, `low`, `medium`, `high`) sans recompiler ni reconstruire. Les passages de finesse se fondent
 (`fade.ts`) : les panneaux d'un arbre se rétractent un à un, le bâti se trame, les rochers rentrent en terre, l'herbe lève.
 
+Deux champs facultatifs d'une carte : `water`, la hauteur sous laquelle une voiture est à l'eau (le jeu la repose), et `ceiling`, la voûte au-dessus d'un
+point (les caméras restent dessous). Le sol est une seule hauteur : sous un pont c'est le tablier, dans un tunnel la chaussée ; le décor dessine le reste
+(`src/maps/corniche`). La mer (`src/maps/scene/sea.ts`) est un plan jusqu'à l'horizon ; ce qui va plus loin que le plan du jeu passe par
+`src/maps/scene/deep.ts`, qui resserre sa profondeur devant celle du ciel.
+
 À l'arrêt, frein serré, en travers d'une pente, le pneu de la brique balance sans s'amortir : le jeu ajoute l'amortissement qui manque (`CarHost.settle`).
 Les murs ne se déforment pas et les voitures non plus. Le tactile est sommaire.
 
