@@ -181,7 +181,7 @@ export const MORPH_SCALE = 16;
  */
 export const ROCK = {
   glsl: /* glsl */ `
-float gRock = 0.0, gBed = 0.0, gJoint = 0.0, gWall = 0.0;
+float gRock = 0.0, gBed = 0.0, gJoint = 0.0, gWall = 0.0, gBounce = 0.0;
 vec3 gRockTone = vec3(1.0);
 `,
   /** `simple` : ni joints ni lits minces. */
@@ -254,7 +254,9 @@ vGround = transformed;
 vUp = objectNormal;
 vExtra.y += aMorph.w * morphK;
 #include <project_vertex>`);
-    s.fragmentShader = s.fragmentShader.replace('#include <lights_fragment_begin>', `if (gRock > 0.0) {
+    s.fragmentShader = s.fragmentShader.replace('#include <lights_fragment_begin>', `// Ce qu'un mur clair renvoie au sol.
+totalEmissiveRadiance += diffuseColor.rgb * gBounce * vec3(1.0, 0.93, 0.82);
+if (gRock > 0.0) {
   vec3 rockUp = normalize(cross(vEx, vEy));
   vec3 rockSide = normalize(cross(rockUp, normal) + 1e-4);
   // Sur une paroi, le grain de la matière se penche dans son plan à elle.
@@ -879,6 +881,13 @@ async function terrain(map: CornicheMap, layer: LandLayer, style: LandStyle): Pr
     for (let a = cells; a > 0; a--) edge.push(cells * row + a);
     for (let b = cells; b > 0; b--) edge.push(b * row);
     const skirts = edge.map((v) => soup.lower(v, skirt));
+    // Au bord d'un trou (là où passe le pas fin), les grandes mailles ont aussi leur jupe : sans elle, on voit le ciel entre deux finesses.
+    const hang = new Map<number, number>();
+    const hung = (v: number): number => {
+      let o = hang.get(v);
+      if (o === undefined) hang.set(v, (o = soup.lower(v, skirt)));
+      return o;
+    };
     const indices: number[][] = [];
     // Une tuile qui a la bouche d'un tunnel garde ses mailles fines : plus larges, elles la boucheraient.
     for (let l = 0, jump = 1; l < (mouth ? 1 : levels); l++, jump *= 2) {
@@ -898,6 +907,9 @@ async function terrain(map: CornicheMap, layer: LandLayer, style: LandStyle): Pr
           tri(v00, v10, v01);
           tri(v10, v11, v01);
         }
+        if (cell === CELL) continue;
+        const gap = (i: number, j: number): boolean => i >= 0 && j >= 0 && i < cells && j < cells && hidden(x0 + (i + 0.5 * jump) * cell, y0 + (j + 0.5 * jump) * cell);
+        for (const [i, j, p, q] of [[a, b - jump, v00, v10], [a + jump, b, v10, v11], [a, b + jump, v11, v01], [a - jump, b, v01, v00]] as const) if (gap(i, j) && !(zs[p] < -2 && zs[q] < -2)) idx.push(p, hung(p), q, q, hung(p), hung(q));
       }
       for (let k = 0; k < edge.length; k += jump) {
         const a = edge[k], b = edge[(k + jump) % edge.length];
@@ -913,7 +925,7 @@ async function terrain(map: CornicheMap, layer: LandLayer, style: LandStyle): Pr
   let done = 0;
   for (let j = 0; j < ty; j++) for (let i = 0; i < tx; i++) {
     if (!fine[j * tx + i]) continue;
-    make(BOX.x0 + i * size, BOX.y0 + j * size, CELL, TILE, () => false, stepsAt(style.near ?? 1), 4, 6);
+    make(BOX.x0 + i * size, BOX.y0 + j * size, CELL, TILE, () => false, stepsAt(style.near ?? 1), 4, 8);
     if (++done % 12 === 0) await style.breathe();
   }
   // Le reste de la carte, par carrés d'un kilomètre ; troués là où le pas fin est passé.
@@ -923,7 +935,7 @@ async function terrain(map: CornicheMap, layer: LandLayer, style: LandStyle): Pr
     return i >= 0 && j >= 0 && i < tx && j < ty && fine[j * tx + i] === 1;
   };
   for (let y = BOX.y0; y < BOX.y1; y += big) for (let x = BOX.x0; x < BOX.x1; x += big) {
-    make(x, y, wide, n, isFine, [1500], 2, 14);
+    make(x, y, wide, n, isFine, [1500], 2, 36);
     await style.breathe();
   }
 }
@@ -970,14 +982,16 @@ export function backCountry(map: CornicheMap, material: THREE.Material): THREE.M
   const coast = map.shore;
   const line: (readonly [number, number])[] = [coast[0], coast[1], coast[2], ...coast.filter((_, i) => i % 6 === 3), ...coast.slice(-5)];
   const inlandAt = (x: number, y: number): number => {
-    let best = 1e18, inland = 0;
+    let best = 1e18, inland = 0, lean = 0;
     for (let k = 0; k + 1 < line.length; k++) {
       const [ax, ay] = line[k], ex = line[k + 1][0] - ax, ey = line[k + 1][1] - ay;
       const t = clamp(((x - ax) * ex + (y - ay) * ey) / (ex * ex + ey * ey), 0, 1);
       const dx = x - ax - t * ex, dy = y - ay - t * ey, d = dx * dx + dy * dy;
-      if (d < best) {
-        best = d;
-        const cross = ex * (y - ay) - ey * (x - ax);
+      const cross = ex * (y - ay) - ey * (x - ax), off = Math.abs(cross) / Math.hypot(ex, ey);
+      // À égalité (un sommet de la côte), le segment que le point regarde le plus en face dit de quel côté il est.
+      if (d < best - 1e-6 || (d < best + 1e-6 && off > lean)) {
+        best = Math.min(best, d);
+        lean = off;
         // Passé le bout du trait, la côte continue tout droit : sans quoi la terre s'arrêterait net sur la ligne qui le prolonge.
         const past = (k === 0 && t === 0) || (k === line.length - 2 && t === 1);
         inland = past ? cross / Math.hypot(ex, ey) : Math.sign(cross || 1) * Math.sqrt(d);
@@ -1018,7 +1032,13 @@ export function backCountry(map: CornicheMap, material: THREE.Material): THREE.M
     cover(P[i], P[i + 1], Math.max(8, P[i + 2]), slope * 1.5, weights);
     soup.vertex(P[i], P[i + 1], P[i + 2], [nx, ny, nz], weights, 0, 0, 60, 0, 0, 0.9);
   }
+  // Une jupe au bord intérieur, sous les dernières mailles de la carte : sans elle, on verrait le ciel entre les deux.
+  const hem = Array.from({ length: around }, (_, k) => soup.lower(k, 45));
   const idx: number[] = [];
+  for (let k = 0; k < around; k++) {
+    const b = (k + 1) % around;
+    idx.push(k, b, hem[b], k, hem[b], hem[k]);
+  }
   for (let r = 0; r < rings; r++) for (let k = 0; k < around; k++) {
     const a = r * around + k, b = r * around + ((k + 1) % around), c = a + around, d = b + around;
     if (P[3 * a + 2] < -6 && P[3 * b + 2] < -6 && P[3 * c + 2] < -6 && P[3 * d + 2] < -6) continue;

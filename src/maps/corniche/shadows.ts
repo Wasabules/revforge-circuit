@@ -38,6 +38,6 @@ export function shadeLand(texture: THREE.DataTexture, map: CornicheMap, box: { x
     if (q.name === 'gallery' && d < 0) continue;
     const [x, y] = map.main.point(s, d);
     const i = Math.floor((x - box.x0) / cell), j = Math.floor((y - box.y0) / cell);
-    if (i >= 0 && j >= 0 && i < w && j < h) data[j * w + i] = Math.min(data[j * w + i], q.name === 'gallery' ? 150 : 14);
+    if (i >= 0 && j >= 0 && i < w && j < h) data[j * w + i] = Math.min(data[j * w + i], q.name === 'gallery' ? 215 : 14);
   }
 }

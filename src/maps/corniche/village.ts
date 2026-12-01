@@ -117,9 +117,21 @@ export function townhouse(d: Decor, at: V3, b: Block, o: { sink?: number; shop?:
       const blob = Array.from({ length: n }, (_, i) => { const t = (2 * Math.PI * i) / n, r = rng.range(0.72, 1.1); return [X + e * 0.012, Math.max(-w / 2 + 0.6, Math.min(w / 2 - 0.6, y + hw * r * Math.cos(t))), z + hh * r * Math.sin(t)]; });
       d.face(e > 0 ? blob : blob.reverse(), tone);
     }
+    // Par endroits, l'enduit tombé : un fond de mortier, des moellons de toutes tailles, plus près du ton du mur que de celui des chaînes.
     for (let k = 0; k < 2; k++) {
-      const y = rng.range(-w / 2 + 1.2, w / 2 - 1.2), z = rng.range(0.9, 2.2);
-      for (let i = 0; i < 7; i++) g(y + rng.range(-0.55, 0.3), y + rng.range(0.32, 0.6), z + i * 0.13, z + i * 0.13 + 0.11, 0.02, STONE[(i + k) % 5]);
+      const y = rng.range(-w / 2 + 1.4, w / 2 - 1.4), z = rng.range(1.0, 2.4), hw = rng.range(0.4, 0.7), hh = rng.range(0.3, 0.5);
+      const ring = Array.from({ length: 10 }, (_, i) => { const t = (2 * Math.PI * i) / 10, r = rng.range(0.8, 1.15); return [X + e * 0.015, Math.max(-w / 2 + 0.6, Math.min(w / 2 - 0.6, y + hw * r * Math.cos(t))), Math.max(0.8, z + hh * r * Math.sin(t))]; });
+      d.face(e > 0 ? ring : ring.reverse(), age(0.72));
+      for (let row = 0, zr = z - hh * 0.75; zr < z + hh * 0.6; row++) {
+        const tall = rng.range(0.1, 0.17), span = hw * Math.sqrt(Math.max(0, 1 - ((zr + tall / 2 - z) / hh) ** 2)) * 0.9;
+        for (let yy = y - span + rng.range(0, 0.1); yy < y + span - 0.08;) {
+          const long = Math.min(rng.range(0.14, 0.34), y + span - yy);
+          const tone = STONE[rng.next() < 0.5 ? 0 : (k + row) % 5].color;
+          g(yy, yy + long - 0.025, zr, zr + tall - 0.02, 0.022, paint(new THREE.Color(tone).lerp(new THREE.Color(wall.color), 0.45).multiplyScalar(rng.range(0.88, 1.02)).getHex(), 0.95));
+          yy += long;
+        }
+        zr += tall;
+      }
     }
     // Les fenêtres : une par étage, pas toujours à la même place.
     const side = rng.next() < 0.5 ? -1 : 1;

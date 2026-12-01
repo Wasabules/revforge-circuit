@@ -80,6 +80,8 @@ const PATCH_GLSL = /* glsl */ `
 const vec4 PATCH[${PATCHES.length}] = vec4[${PATCHES.length}](${PATCHES.map((q) => `vec4(${q.map(f).join(', ')})`).join(', ')});
 `;
 const AREAS = (map: CornicheMap): string => /* glsl */ `
+  // La galerie : son mur et sa voûte, clairs, éclairent la chaussée que le soleil n'atteint pas.
+  if (s < ${f(OLD - 100)}) gBounce = 0.24 * smoothstep(${f(WORKS.gallery[0] - 2)}, ${f(WORKS.gallery[0] + 12)}, s) * (1.0 - smoothstep(${f(WORKS.gallery[1] - 12)}, ${f(WORKS.gallery[1] + 2)}, s)) * (1.0 - smoothstep(4.0, 7.5, abs(d)));
   if (e < 0.0 && s < ${f(OLD - 100)}) {
     if (s > ${f(WORKS.patched[0])} && s < ${f(WORKS.patched[1])}) {
       // Les rustines : un enrobé plus noir, au bord net ; les joints, des coutures de bitume.
