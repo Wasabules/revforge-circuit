@@ -221,6 +221,10 @@ async function main(): Promise<void> {
       case 'lights': s.setLights(!s.lights); break;
       case 'slow': s.setSlow(!s.slow); break;
       case 'ghost': s.ghost = !s.ghost; break;
+      case 'auto':
+        s.setAuto(!s.auto);
+        s.hud.say(t(s.auto ? 'hud.auto' : 'hud.manual'));
+        break;
       case 'mute':
         muted = !muted;
         sound.setVolume(muted ? 0 : kept.volume);
@@ -328,6 +332,7 @@ async function main(): Promise<void> {
     },
     report: () => session?.report(),
     perf: () => session?.perf(),
+    auto: (on: boolean) => session?.setAuto(on),
     place: (x: number, y: number, heading: number, speed: number) => {
       client.send({ type: 'command', command: { name: 'place', x, y, heading, speed } });
       session?.rig.jump();

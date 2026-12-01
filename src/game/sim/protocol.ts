@@ -71,6 +71,7 @@ export type Command =
   | { name: 'rescue' }
   | { name: 'restart' }
   | { name: 'start'; spawn: number }
+  | { name: 'auto'; on: boolean }
   | { name: 'place'; x: number; y: number; heading: number; speed: number };
 
 /** Le meilleur tour gardé : son temps, et le temps à chaque point du tracé (pour l'écart continu). */

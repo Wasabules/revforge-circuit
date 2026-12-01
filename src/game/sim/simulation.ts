@@ -52,7 +52,9 @@ export class Simulation {
   start = 0;
   readonly input: PlayerInput = { keys: true, steer: 0, throttle: 0, brake: 0, handbrake: 0 };
   settings: PlayerSettings;
-  private readonly lines: (RacingLine | null)[];
+  private lines: (RacingLine | null)[] = [];
+  /** Le pilote automatique du joueur : pour regarder rouler sa voiture. */
+  private auto: RouteDriver | null = null;
   private throttle = 0;
   private brake = 0;
   private keySteer = 0;
@@ -186,6 +188,7 @@ export class Simulation {
     this.world.props.reset();
     if (!this.settings.manual) this.setReverse(false);
     const b = this.player.body.position;
+    this.auto?.reset(b[0], b[1]);
     this.chrono?.reset(b[0], b[1]);
   }
 
@@ -208,6 +211,7 @@ export class Simulation {
     s.roof = 0;
     s.rescues++;
     if (k === 0) {
+      this.auto?.reset(px, py);
       if (!this.settings.manual) this.setReverse(false);
       this.chrono?.jump(px, py);
     }
@@ -221,6 +225,16 @@ export class Simulation {
       case 'crank': this.crank(0); break;
       case 'rescue': this.rescue(0); break;
       case 'restart': this.restart(); break;
+      case 'auto': {
+        const r = this.map.routes[this.route];
+        if (!c.on || !r) this.auto = null;
+        else {
+          this.auto = new RouteDriver((this.lines[this.route] ??= racingLine(this.map, r, 1)), 0.9);
+          this.auto.reset(this.player.body.position[0], this.player.body.position[1]);
+          this.setReverse(false);
+        }
+        break;
+      }
       case 'start':
         this.start = c.spawn;
         this.restart();
@@ -262,6 +276,15 @@ export class Simulation {
 
   private drivePlayer(dt: number): void {
     const s = this.seats[0], car = s.car, c = car.controls, v = car.vehicle, i = this.input;
+    if (this.auto) {
+      this.auto.drive(car, this.world.cars, dt);
+      if (this.auto.lost) this.rescue(0);
+      if (this.auto.done) {
+        c.throttle = 0;
+        c.brake = 1;
+      }
+      return;
+    }
     if (i.keys) {
       this.throttle += clamp(i.throttle - this.throttle, -PEDAL_DOWN * dt, PEDAL_UP * dt);
       this.brake += clamp(i.brake - this.brake, -PEDAL_DOWN * dt, PEDAL_UP * dt);

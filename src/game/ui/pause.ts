@@ -21,7 +21,7 @@ interface PauseDeps {
 const KEYS: readonly [TextKey, readonly string[]][] = [
   ['key.throttle', ['ArrowUp', 'KeyW']], ['key.brake', ['ArrowDown', 'KeyS']], ['key.steer', ['ArrowLeft', 'ArrowRight', 'KeyA', 'KeyD']], ['key.handbrake', ['Space']],
   ['key.shift', ['KeyQ', 'KeyE']], ['key.reverse', ['KeyX']], ['key.gearbox', ['KeyG']], ['key.mode', ['KeyM']], ['key.camera', ['KeyC', 'KeyV']], ['key.physics', ['KeyF']],
-  ['key.rescue', ['KeyR']], ['key.restart', ['Backspace']], ['key.slow', ['KeyT']], ['key.lights', ['KeyL']], ['key.ghost', ['KeyB']], ['key.mute', ['KeyN']], ['key.crank', ['KeyI']], ['key.pause', ['Escape', 'KeyP']],
+  ['key.rescue', ['KeyR']], ['key.restart', ['Backspace']], ['key.slow', ['KeyT']], ['key.lights', ['KeyL']], ['key.ghost', ['KeyB']], ['key.mute', ['KeyN']], ['key.crank', ['KeyI']], ['key.auto', ['KeyY']], ['key.pause', ['Escape', 'KeyP']],
 ];
 const NAMES: Readonly<Record<string, string>> = { ArrowUp: '↑', ArrowDown: '↓', ArrowLeft: '←', ArrowRight: '→', Escape: 'Esc' };
 

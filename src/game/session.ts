@@ -100,6 +100,8 @@ export class Session {
   settings: PlayerSettings;
   forces = false;
   slow = false;
+  /** La voiture se conduit seule : pour la regarder. */
+  auto = false;
   paused = false;
   /** Les phares : d'eux-mêmes sur une carte sombre, ou à la main. */
   lights = false;
@@ -316,6 +318,10 @@ export class Session {
   setSlow(slow: boolean): void {
     this.slow = slow;
     this.client.send({ type: 'scale', scale: slow ? 0.25 : 1 });
+  }
+  setAuto(on: boolean): void {
+    this.auto = on;
+    this.client.send({ type: 'command', command: { name: 'auto', on } });
   }
   applySettings(settings: PlayerSettings): void {
     this.settings = settings;

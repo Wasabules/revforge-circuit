@@ -2,13 +2,13 @@
 // en a une) et l'écran tactile (deux pouces). Elles rendent une intention ; rien de la physique n'est ici.
 import type { PlayerInput } from './sim/protocol.ts';
 
-export type Action = 'shiftUp' | 'shiftDown' | 'reverse' | 'camera' | 'cameraBack' | 'physics' | 'rescue' | 'restart' | 'pause' | 'lights' | 'slow' | 'gearbox' | 'mode' | 'crank' | 'help' | 'ghost' | 'mute';
+export type Action = 'shiftUp' | 'shiftDown' | 'reverse' | 'camera' | 'cameraBack' | 'physics' | 'rescue' | 'restart' | 'pause' | 'lights' | 'slow' | 'gearbox' | 'mode' | 'crank' | 'help' | 'ghost' | 'mute' | 'auto';
 
 /** Les codes des touches : leur place sur le clavier, pas leur lettre (ZQSD et WASD sont les mêmes touches). */
 const HELD = { throttle: ['ArrowUp', 'KeyW'], brake: ['ArrowDown', 'KeyS'], left: ['ArrowLeft', 'KeyA'], right: ['ArrowRight', 'KeyD'], handbrake: ['Space'] } as const;
 const PRESSED: Readonly<Record<string, Action>> = {
   KeyE: 'shiftUp', KeyQ: 'shiftDown', KeyX: 'reverse', KeyC: 'camera', KeyV: 'cameraBack', KeyF: 'physics', KeyR: 'rescue', Backspace: 'restart', Escape: 'pause', KeyP: 'pause',
-  KeyL: 'lights', KeyT: 'slow', KeyG: 'gearbox', KeyM: 'mode', KeyI: 'crank', KeyH: 'help', KeyB: 'ghost', KeyN: 'mute',
+  KeyL: 'lights', KeyT: 'slow', KeyG: 'gearbox', KeyM: 'mode', KeyI: 'crank', KeyH: 'help', KeyB: 'ghost', KeyN: 'mute', KeyY: 'auto',
 };
 /** La manette standard : RB, LB, B, Y, X, Start, Back, croix. */
 const PAD: Readonly<Record<number, Action>> = { 5: 'shiftUp', 4: 'shiftDown', 1: 'reverse', 3: 'camera', 2: 'rescue', 9: 'pause', 8: 'restart', 12: 'lights', 13: 'slow', 14: 'mode', 15: 'physics' };

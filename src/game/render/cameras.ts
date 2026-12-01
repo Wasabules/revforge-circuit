@@ -71,27 +71,47 @@ export class CameraRig {
     if (map.routes[0]) this.placePosts(map.routes[0]);
   }
 
-  /** Les poteaux du bord de piste : tous les 130 m environ, à l'extérieur, un peu en hauteur. */
+  /**
+   * Les poteaux du bord de piste, tous les 130 m environ : du côté et à la distance d'où l'on voit le plus de route, ni derrière un mur, ni derrière
+   * un talus, ni au fond d'un ravin.
+   */
   private placePosts(route: Route): void {
     const { line, halfWidth, closed } = route;
-    let since = Infinity, side = 1;
-    for (let k = 0; k < line.length - (closed ? 0 : 1); k++) {
-      const p = line[k], q = line[(k + 1) % line.length];
+    const n = line.length;
+    let since = 100, side = 1;
+    for (let k = 0; k < n - (closed ? 0 : 1); k++) {
+      const p = line[k], q = line[(k + 1) % n];
       const l = Math.hypot(q[0] - p[0], q[1] - p[1]);
       since += l;
-      if (since < 130) continue;
+      if (since < 130 || l < 1e-6) continue;
       since = 0;
       side = -side;
       const nx = -(q[1] - p[1]) / l, ny = (q[0] - p[0]) / l;
-      for (const off of [7, 4.5, 2.5]) {
-        const d = side * (halfWidth[k] + off);
+      let best = 0.5, at: THREE.Vector3 | null = null;
+      for (const s of [side, -side]) for (const off of [6.5, 4, 2.2]) {
+        const d = s * (halfWidth[k] + off);
         const x = p[0] + nx * d, y = p[1] + ny * d;
-        const z = this.map.ground(x, y, this.sample).height + 2.2;
-        // Ce que la caméra verrait du tracé : pas depuis l'intérieur d'un mur ni de derrière lui.
-        if (off > 2.5 && this.statics.clearShare(x, y, z, p[0] - x, p[1] - y, p[2] + 0.8 - z, 0.2) < 0.95) continue;
-        this.posts.push(new THREE.Vector3(x, z, -y));
-        break;
+        const ground = this.map.ground(x, y, this.sample).height;
+        const z = Math.max(ground + 1.9, p[2] + 1.7);
+        // Trop au-dessus de son sol, la caméra flotterait.
+        if (z - ground > 6 || ground - p[2] > 5) continue;
+        let seen = 0, total = 0;
+        for (let o = -20; o <= 20; o += 4) {
+          const r = line[closed ? (k + o + n) % n : Math.max(0, Math.min(n - 1, k + o))];
+          total++;
+          const dx = r[0] - x, dy = r[1] - y, dz = r[2] + 0.7 - z;
+          if (this.statics.clearShare(x, y, z, dx, dy, dz, 0.1) < 0.97) continue;
+          let free = true;
+          for (let i = 1; i < 8 && free; i++) free = this.map.ground(x + (dx * i) / 8, y + (dy * i) / 8, this.sample).height < z + (dz * i) / 8 + 0.1;
+          if (free) seen++;
+        }
+        const score = seen / total + (s === side ? 0.04 : 0) + off * 0.008;
+        if (score > best) {
+          best = score;
+          at = new THREE.Vector3(x, z, -y);
+        }
       }
+      if (at) this.posts.push(at);
     }
   }
 
@@ -159,10 +179,12 @@ export class CameraRig {
       }
       const h = this.heading.to(heading, 0.28, dt) + wantYaw;
       const dist = this.distance.to(back, 0.5, dt);
-      // Le haut suit la route, pas la caisse : bosses et plongée passent dans la voiture, pas dans l'image.
-      const y = this.height.to(p.y, speed > 1 ? 0.22 : 0.35, dt);
+      // Le haut suit la route, pas la caisse : bosses et plongée passent dans la voiture, pas dans l'image. Sur une pente, la montée est anticipée :
+      // sans cela, un ressort resterait en dessous de toute la vitesse qu'il n'a pas vue.
       const climb = speed > 3 ? clamp(Math.atan2(vz, speed), -0.4, 0.4) : 0;
-      const slope = this.lookUp.to(climb, 0.5, dt);
+      const slope = this.lookUp.to(climb, 0.45, dt);
+      const lag = speed > 1 ? 0.2 : 0.35;
+      const y = this.height.to(p.y + Math.tan(slope) * speed * lag, lag, dt);
       const lift = ph.height * 0.55 + 0.86 + wantPitch * 2;
       cam.position.set(p.x - Math.cos(h) * dist * Math.cos(slope * 0.8), y + lift - Math.sin(slope) * dist * 0.75, p.z + Math.sin(h) * dist * Math.cos(slope * 0.8));
       this.target.set(p.x + Math.cos(h) * 3, y + ph.height * 0.42 + Math.sin(slope) * 3, p.z - Math.sin(h) * 3);
@@ -237,8 +259,17 @@ export class CameraRig {
       const c = Math.cos(heading), s = Math.sin(heading);
       const cx = view[w + WHEEL.center], cy = view[w + WHEEL.center + 1];
       const wx = p.x + c * cx - s * cy, wz = p.z - (s * cx + c * cy);
-      const y = this.height.to(p.y, 0.35, dt);
-      if (jumped) this.height.set(p.y);
+      // La hauteur est celle de la route sous les roues, adoucie : c'est la voiture qui bouge devant, pas l'image.
+      let road = 0, touching = 0;
+      for (let j = 0; j < 4; j++) if (view[wheelAt(k, j) + WHEEL.contact] > 0) {
+        road += view[wheelAt(k, j) + WHEEL.point + 2];
+        touching++;
+      }
+      const level = touching > 1 ? road / touching + ph.offset[2] : p.y;
+      if (jumped) this.height.set(level);
+      const climbing = speed > 3 ? clamp(Math.atan2(vz, speed), -0.4, 0.4) : 0;
+      if (jumped) this.lookUp.set(climbing);
+      const y = this.height.to(level + Math.tan(this.lookUp.to(climbing, 0.4, dt)) * speed * 0.12, 0.12, dt);
       // De trois quarts devant l'essieu (derrière, à l'arrière), à hauteur de moyeu : on voit l'amortisseur, les bras, le pneu qui s'écrase.
       const along = front ? 1.5 : -1.5, out = side * 0.62;
       cam.position.set(wx + c * along - s * out, y - ph.offset[2] + 0.5, wz - (s * along + c * out));
