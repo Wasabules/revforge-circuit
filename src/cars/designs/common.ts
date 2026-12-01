@@ -26,6 +26,9 @@ export function fin(at: V3, l: number, h: number, t = 0.006): Geo {
   return fixWinding(loft([prof.map(([u, v]) => [at[0] - u, at[1] - t, at[2] + v] as V3), prof.map(([u, v]) => [at[0] - u, at[1] + t, at[2] + v] as V3)], { caps: true, crease: 0.4 }));
 }
 
+/** La hauteur où commence une ailette : au bord du pare-chocs, arrondi dessous ; plus bas, elle pendrait dans le vide. */
+export const finFoot = (kit: BodyKit, x: number, below = -0.045): number => kit.lines.bottom(x) - below;
+
 export interface WindowSpec {
   /** Le cadre : largeur du joint noir, sa matière, son épaisseur sur la peau. */
   frame: number;

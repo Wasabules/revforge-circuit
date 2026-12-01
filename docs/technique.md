@@ -1,0 +1,148 @@
+# Revforge Circuit : notes techniques
+
+[English](technical.md)
+
+Le jeu, les voitures et les cartes, du côté du code. Pour jouer, voir le [README](../README.fr.md).
+
+Six voitures, une par carrosserie de Revforge, entièrement générées par du code (aucun fichier de modèle, aucune texture, aucune image) : des
+dessins originaux, sans marque ni modèle existant. Dimensions, voies, empattement, roues, garde au sol, débattements, sorties
+d'échappement et place du conducteur viennent de la bibliothèque (`RevforgeVehicle.mount`, les sources du son, le préréglage).
+
+## Lancer
+
+```bash
+npm ci
+npm run dev            # http://127.0.0.1:4190/ : le showroom ; /plateau.html : huit voitures ; /atelier.html : une voiture nue, pour dessiner
+npm run build          # vérifie les types, puis construit dist/
+npm run preview        # sert dist/ sur le port 4190
+npm test               # maillages, passages de roue, liaisons, dimensions, textes : sans navigateur
+npm run test:e2e       # fumée Playwright du showroom construit, muette, port 4190 (REVFORGE_CIRCUIT_PORT en choisit un autre) ; après npm run build
+npm run budget         # le tableau ci-dessous
+node scripts/mesure-plateau.mjs 8        # le temps d'une image à huit voitures (serveur lancé)
+node scripts/captures.mjs dossier        # les captures ; node scripts/film.mjs banc.mp4 supercar bumps frontAxle pour un film du banc (ffmpeg)
+```
+
+`scripts/site.sh` construit le site publié (le jeu à la racine, le showroom dans `showroom.html`, les licences). Seul `jeu.html` joue du son, après un geste. Aucune page ne charge quoi que ce soit d'ailleurs.
+
+## Le paquet de Revforge
+
+`vendor/revforge` contient le paquet npm construit (`index.js`, `index.d.ts`, `revforge.wasm`), `presets.json` et la révision d'où il vient
+(`SOURCE`). Le code l'importe par `#revforge` (`imports` de `package.json`), que Node, Vite et TypeScript lisent pareil. Pour le
+reconstruire depuis le dépôt d'à côté, dans une copie (rien n'est écrit chez lui) : `npm run paquet`, ou `scripts/paquet.sh dépôt révision`.
+
+## Comment une voiture est faite
+
+- `src/cars/kit` : courbes, volumes (champs fondus), maillages de base, la « soupe » (un maillage dont chaque sommet porte sa matière et son os).
+- `src/cars/body` : la carrosserie est un volume F(x, y, z) lisse (`shape.ts`, une caisse basse et un habitacle raccordés). Des nappes y sont
+  tendues (`sheets.ts`), puis découpées par des fonctions de l'espace (`panel.ts`) : portes, vitres, optiques, passages de roue. Les
+  normales viennent de F : les reflets passent d'une tôle à l'autre. `arch.ts` tire le passage de roue de la physique (le plus petit qui
+  laisse passer la roue sur tout son débattement et tout son braquage). `details.ts` : optiques, calandres, rétroviseurs, poignées…
+- `src/cars/designs` : les six dessins, un fichier chacun.
+- `src/cars/wheel`, `chassis`, `cabin` : roues, liaisons au sol (les trains de `core/src/chassis.cpp`), plateforme, habitacle.
+- `src/cars/chassis/rig.ts` : le squelette. Toute la mécanique est un seul maillage dont les os sont calculés à chaque image des états de la
+  physique. Ressorts, barres antiroulis, traverse de torsion, soufflets et flexibles sont portés par deux os : ils se compriment et se
+  vrillent sans calcul de plus.
+- `src/cars/car.ts` : la voiture dans three.js. Rien de `src/cars` ne touche au DOM.
+
+## L'interface pour le jeu
+
+```ts
+import { CarModel, DESIGNS, Garage, heatDiscs, loadLibrary, physicsFor, stateFromOutput } from './src/cars/index.ts';
+
+const library = await loadLibrary(wasmUrl);
+const garage = new Garage();                                   // partage les maillages entre voitures de même carrosserie
+const vehicle = library.createVehicle({ preset: 'v12' });
+const physics = physicsFor(library, vehicle, 'v12');           // montage, sorties d'échappement, transmission
+const car = new CarModel(physics, garage, { paint: DESIGNS[physics.body].paints[0], lod: 1 });
+scene.add(car.root);
+
+// à chaque image, après le pas de physique :
+out = vehicle.output(out);
+stateFromOutput(physics, out, car.state, { throttle, brake, reverse, orientation, position });   // la pose de la caisse du jeu
+heatDiscs(car.state, dt);                                      // facultatif : la lueur des disques
+car.setPose(position, orientation);                            // repère de Revforge (z vers le haut, quaternion w x y z)
+car.selectLod(camera, viewportHeight);
+car.update(car.state);
+
+car.exhaustOutlets[0];   // `exhaust_outlet_0` : un Object3D à la bouche, +x dans le sens du jet, `userData.radius` ; pour les flammes
+car.setGhost(1); car.setExplode(1); car.setPaint(spec); car.dispose();
+```
+
+`CarVisualState` (`src/cars/state.ts`) est tout ce que le dessin lit ; un rejeu ou un autre moteur physique peut la remplir lui-même.
+`CarOptions.shadowLod` (2) : l'ombre d'une voiture proche est portée par un niveau plus simple. La lueur des feux est émissive : un bloom
+dans le jeu la fera déborder.
+
+## Le budget
+
+Triangles et appels de dessin, une voiture seule (le flou des roues ajoute un appel au-delà de 20 km/h environ ; l'ombre d'une voiture proche, trois
+ou quatre) :
+
+| Voiture | Niveau | Triangles | Appels de dessin | Peinture | Garnitures | Mécanique | Verres | Habitacle et plateforme | Sommets | Mémoire |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| Citadine | 0 | 242 316 | 8 | 46812 | 57348 | 106864 | 8484 | 22808 | 197746 | 9.5 Mo |
+| Citadine | 1 | 57 236 | 8 | 6160 | 12936 | 26202 | 1812 | 10126 | 51906 | 2.3 Mo |
+| Citadine | 2 | 20 426 | 5 | 2082 | 7958 | 9852 | 534 | 0 | 18081 | 0.8 Mo |
+| Citadine | 3 | 5 108 | 5 | 1138 | 2572 | 1136 | 262 | 0 | 5597 | 0.2 Mo |
+| Compacte | 0 | 259 118 | 8 | 60642 | 67968 | 98248 | 9420 | 22840 | 219991 | 10.3 Mo |
+| Compacte | 1 | 62 197 | 8 | 8354 | 20737 | 21042 | 2008 | 10056 | 61192 | 2.6 Mo |
+| Compacte | 2 | 19 234 | 5 | 2850 | 7860 | 7964 | 560 | 0 | 17790 | 0.8 Mo |
+| Compacte | 3 | 5 226 | 5 | 1384 | 2450 | 1136 | 256 | 0 | 5457 | 0.2 Mo |
+| Coupé | 0 | 266 322 | 8 | 55012 | 68964 | 108704 | 8204 | 25438 | 225126 | 10.6 Mo |
+| Coupé | 1 | 62 210 | 8 | 8106 | 18468 | 23076 | 1704 | 10856 | 60551 | 2.6 Mo |
+| Coupé | 2 | 17 970 | 5 | 2518 | 7236 | 7804 | 412 | 0 | 16855 | 0.7 Mo |
+| Coupé | 3 | 5 424 | 5 | 1312 | 2788 | 1136 | 188 | 0 | 5711 | 0.2 Mo |
+| Supercar | 0 | 258 620 | 8 | 53068 | 69202 | 113176 | 6566 | 16608 | 225678 | 11.1 Mo |
+| Supercar | 1 | 65 084 | 8 | 7354 | 24038 | 24688 | 1322 | 7682 | 67247 | 2.9 Mo |
+| Supercar | 2 | 17 174 | 5 | 2402 | 6166 | 8236 | 370 | 0 | 16899 | 0.7 Mo |
+| Supercar | 3 | 5 712 | 5 | 1140 | 3268 | 1136 | 168 | 0 | 5835 | 0.2 Mo |
+| Fourgon | 0 | 266 964 | 7 | 60932 | 72936 | 105200 | 6098 | 21798 | 219055 | 10.3 Mo |
+| Fourgon | 1 | 62 566 | 7 | 6992 | 19178 | 26794 | 1398 | 8204 | 58471 | 2.6 Mo |
+| Fourgon | 2 | 21 062 | 4 | 3782 | 6954 | 9788 | 538 | 0 | 18736 | 0.8 Mo |
+| Fourgon | 3 | 6 094 | 4 | 1548 | 3184 | 1136 | 226 | 0 | 6313 | 0.2 Mo |
+| Rétro | 0 | 272 488 | 7 | 50588 | 76336 | 115832 | 7432 | 22300 | 223633 | 11.1 Mo |
+| Rétro | 1 | 66 704 | 7 | 6928 | 17288 | 31782 | 1598 | 9108 | 60738 | 2.7 Mo |
+| Rétro | 2 | 23 850 | 4 | 2264 | 9036 | 12124 | 426 | 0 | 21467 | 1.0 Mo |
+| Rétro | 3 | 6 776 | 4 | 980 | 4460 | 1136 | 200 | 0 | 7223 | 0.3 Mo |
+
+Le niveau se choisit à la hauteur de la voiture à l'écran (210, 85, 30 pixels). Huit voitures en poursuite, ombres comprises, en 1920 × 1080
+avec anticrénelage, sur un Intel UHD 630 (2018), la carte graphique attendue à chaque image : médiane de 14,5 à 16,6 ms en
+poursuite (107 appels, 0,7 million de triangles), 13 à 14 ms de la tribune ; 95 % des images sous 16 à 21 ms. Pendant que d'autres calculs chargeaient la
+machine (charge moyenne de 8 à 11 pour 12 fils), une mesure a donné 21 et 22 ms. La scène n'a qu'un sol et une lumière : le circuit prendra sa part.
+
+## Ce qui est simplifié
+
+- La brique véhicule fait coulisser la roue droit le long de l'axe de la caisse, et braque autour du centre de la roue. De vrais bras
+  décriraient un arc et le pivot serait incliné : les bras et biellettes dessinés s'allongent donc un peu (au plus 10 % pour un bras, 7 % pour une
+  biellette de direction, 14 % pour un arbre de roue, dont la tulipe le cache), bornés par `tests/liaisons.test.ts`. Les deux bouts de la crémaillère
+  suivent chacun leur roue ; l'écart est caché dans le carter.
+- Les pneus arrière de la supercar font 238 mm de large, pas 305 : la voie (1,70 m) et la largeur (1,95 m) de la physique n'en laissent pas plus.
+- Le dessus des passages de roue est haut sur les voitures à grand débattement : la roue y passe braquée à fond et suspension à fond, comme l'essai le demande.
+- La chaleur des disques est un ordre de grandeur, pour l'image.
+
+## Le jeu
+
+`jeu.html` : choisir une carte et une voiture, et rouler, avec le son. `src/game` ne contient que le jeu ; les cartes sont dans `src/maps`
+(le contrat est `src/maps/types.ts`), branchées par `src/game/maps.ts`. `?secours` ajoute une carte minuscule, `?worker=0` garde la physique dans la
+page, `?map=…&car=…&opponents=…&quality=…&lang=…` choisissent d'avance, `?go` part tout de suite.
+
+```bash
+npx vite build && npx vite preview --port 4232     # http://127.0.0.1:4232/jeu.html
+npm test -- tests/jeu-*                            # la physique, les chocs, le son, les caméras, le volant : sans navigateur
+npx playwright test -c playwright.jeu.config.ts    # la fumée sous Chromium et Firefox, muette
+```
+
+- `physics/` : la caisse (un solide, masse et inertie du montage) intégrée à 1/240 s en Euler semi-implicite sous `RevforgeVehicle.step` (`carHost.ts`) ; le
+  sol sous chaque roue, plan équivalent d'un disque enfoncé dans le profil (`wheelGround.ts`, exact sur un plan, sans saut sur une marche) ; les chocs par
+  impulsions (`solver.ts`, `shapes.ts`, `boxes.ts`, `statics.ts`), les objets renversables (`props.ts`), le monde (`world.ts`).
+- `sim/` : une partie (joueur, adversaires, chronomètre par portes), son instantané, et le worker où elle tourne ; `client.ts` interpole pour l'image.
+- `audio/` : un worklet de la bibliothèque par voiture écoutée (la sienne et les trois plus proches), nourri droit par le worker ; l'auditeur est la
+  caméra. Les flammes s'allument aux détonations que la bibliothèque signale. Aucun fichier de son.
+- `render/` : les voitures (maillages calculés dans des workers), caméras, fumée, poussière, marques, flammes, phares. `ui/` : accueil, tableau de bord, pause, textes.
+
+Les ombres d'une carte (`src/maps/scene/cascades.ts`, `sunShadows.ts`, `sunChunks.ts`) : trois boîtes emboîtées autour de l'œil et de la voiture, calées sur
+leurs pixels, choisies et fondues dans les nuanceurs de three (remplacés une fois ; une scène à une seule lumière portant ombre n'y change pas). Le décor
+fixe y est dessiné par tranches, dans une carte de rechange, quand la boîte doit avancer ; les voitures et ce qu'on renverse, à chaque image, par-dessus une
+copie. `MapScene.setShadows` change de niveau (`off`, `low`, `medium`, `high`) sans recompiler ni reconstruire. Les passages de finesse se fondent
+(`fade.ts`) : les panneaux d'un arbre se rétractent un à un, le bâti se trame, les rochers rentrent en terre, l'herbe lève.
+
+Les murs ne se déforment pas et les voitures non plus. Le tactile est sommaire.

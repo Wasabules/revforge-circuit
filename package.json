@@ -3,8 +3,9 @@
   "private": true,
   "version": "0.1.0",
   "type": "module",
-  "description": "Les voitures 3D de la démo de jeu de Revforge, et un showroom pour les regarder.",
+  "description": "A driving game where every tyre force and every sound is computed live by Revforge.",
   "license": "MIT",
+  "repository": "github:Wasabules/revforge-circuit",
   "scripts": {
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
