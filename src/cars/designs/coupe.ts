@@ -5,7 +5,7 @@ import { GLOW, LOOK } from '../kit/soup.ts';
 import type { V3 } from '../kit/vec.ts';
 import type { CarPhysics } from '../physics.ts';
 import { BodyKit, type Lod } from '../body/kit.ts';
-import { blade, columnsOf, contour, doorMirror, fixWinding, grille, handle, lamp, LENS, lightGuide, lightPanel, plate, projector, rowsOf, sharkFin, wipers } from '../body/details.ts';
+import { blade, contour, doorMirror, fixWinding, grille, handle, honeycomb, lamp, LENS, lightGuide, lightPanel, plate, projector, rowsOf, sharkFin, wipers } from '../body/details.ts';
 import { wheelCenterOf } from '../cabin/cabin.ts';
 import { BLACK, box2, dense, doorCut, fin, screen, sideWindows } from './common.ts';
 import { discRadius, type BuiltDesign, type Design } from './design.ts';
@@ -134,10 +134,12 @@ function build(p: CarPhysics, lod: Lod): BuiltDesign {
   nose = lamp(kit, nose, head, { depth: 0.08, rim: 0.005, bezel: { color: 0x0a0b0d, rough: 0.25, metal: 0.4 } });
   for (const [y, z, r] of [[0.6, 0.594, 0.026], [0.682, 0.598, 0.026]] as const) projector(kit, E(y, z), 0.034, r, { ring: LOOK.darkAlloy });
   lightGuide(kit, dense([[0.553, 0.58], [0.553, 0.618], [0.66, 0.632], [0.76, 0.641]], 5).map(([y, z]) => E(y, z)), 0.012, 0.0045, 0xf7faff, GLOW.drl);
-  const mouthPoly = polygon([[0, 0.36], [0.5, 0.36], [0.54, 0.42], [0.5, 0.555], [0, 0.585], [-0.5, 0.555], [-0.54, 0.42], [-0.5, 0.36]], 0.025);
-  nose = grille(kit, nose, (_x, y, z) => mouthPoly(y, z), { depth: 0.09, lines: [...rowsOf(0, 0.55, 0.38, 0.58, 0.03), ...columnsOf(0.0, 0.5, 0.34, 0.6, 0.125)], spot: E, look: LOOK.piano, bar: [0.008, 0.018], recess: 0.026, frame: { look: LOOK.piano, width: 0.014, h: 0.004 } });
-  const lowPoly = polygon([[0, 0.19], [0.46, 0.19], [0.52, 0.28], [0.48, 0.315], [0, 0.315], [-0.48, 0.315], [-0.52, 0.28], [-0.46, 0.19]], 0.02);
-  nose = grille(kit, nose, (_x, y, z) => lowPoly(y, z), { depth: 0.05, lines: rowsOf(0, 0.54, 0.215, 0.31, 0.028), spot: E, look: LOOK.piano, bar: [0.006, 0.012], recess: 0.016 });
+  // Une fente étroite d'un phare à l'autre, barrée d'une aile chromée, et une large bouche basse.
+  const slotPoly = polygon([[0, 0.465], [0.46, 0.47], [0.52, 0.505], [0.49, 0.565], [0, 0.585], [-0.49, 0.565], [-0.52, 0.505], [-0.46, 0.47]], 0.02);
+  nose = grille(kit, nose, (_x, y, z) => slotPoly(y, z), { depth: 0.08, lines: honeycomb(0, 0.53, 0.45, 0.6, 0.018), spot: E, look: LOOK.blackPlastic, bar: [0.004, 0.014], recess: 0.028, frame: { look: LOOK.piano, width: 0.012, h: 0.004 } });
+  kit.out.trim.addBoth(blade(dense([[0, 0.528], [0.3, 0.527], [0.49, 0.522]], 8).map(([y, z]) => E(y, z)), [[-0.03, -0.009], [-0.008, -0.009], [-0.004, 0], [-0.008, 0.009], [-0.03, 0.009]]), LOOK.satin);
+  const lowPoly = polygon([[0, 0.195], [0.44, 0.195], [0.56, 0.3], [0.52, 0.375], [0, 0.38], [-0.52, 0.375], [-0.56, 0.3], [-0.44, 0.195]], 0.025);
+  nose = grille(kit, nose, (_x, y, z) => lowPoly(y, z), { depth: 0.06, lines: rowsOf(0, 0.57, 0.225, 0.37, 0.034), spot: E, look: LOOK.piano, bar: [0.008, 0.016], recess: 0.02 });
   const ductPoly = polygon([[0.64, 0.22], [0.78, 0.24], [0.86, 0.43], [0.76, 0.46], [0.66, 0.36]], 0.02);
   nose = grille(kit, nose, (x, y, z) => ductPoly(y + 0.2 * (xf - x - 0.1), z), { depth: 0.04, lines: [dense([[0.7, 0.2], [0.76, 0.34], [0.84, 0.48]], 8)], spot: E, look: LOOK.piano, bar: [0.012, 0.012], recess: 0.012 });
   const [lip, n2] = kit.split(nose, (_x, _y, z) => z - 0.178, 0.001);
@@ -147,7 +149,7 @@ function build(p: CarPhysics, lod: Lod): BuiltDesign {
   kit.paint(wing);
   const chin = contour(kit, 0.165, 1, fa + p.tyreRadius[0] + 0.1);
   kit.out.trim.addBoth(blade(chin, [[-0.08, -0.01], [0.042, -0.01], [0.048, -0.004], [0.042, 0.003], [-0.08, 0.008]], 0.12, 6), LOOK.piano);
-  plate(kit, [E(0, 0.335).p[0] + 0.006, 0, 0.337], [1, 0, 0.0], 0.46, 0.1);
+  plate(kit, [E(0, 0.3).p[0] + 0.012, 0, 0.3], [1, 0, 0.0], 0.46, 0.1);
 
   // ── L'arrière : un bandeau de feux, un large diffuseur ──
   const T = (y: number, z: number) => kit.onEnd(y, z, -1);
@@ -157,8 +159,8 @@ function build(p: CarPhysics, lod: Lod): BuiltDesign {
   const band: Field = (x, y, z) => bandPoly(wrapR(x, y), z);
   const inBand = kit.keep(tail, (x, y, z) => band(x, y, z) + 0.01);
   tail = lamp(kit, tail, band, { depth: 0.05, lens: LENS.smoke, far: { color: 0x4a0810, rough: 0.1, metal: 0.1 }, rim: 0.005, bezel: { color: 0x0a0a0b, rough: 0.35, metal: 0.2 } });
-  lightPanel(kit, kit.keep(inBand, (_x, _y, z) => Math.abs(z - 0.808) - 0.007), 0.012, 0xff2416, GLOW.tail);
-  for (const c of [0.6, 0.7, 0.8]) lightPanel(kit, kit.keep(inBand, (x, y, z) => box2(c, 0.772, 0.04, 0.016, 0.008)(wrapR(x, y), z)), 0.016, 0xff2a1a, GLOW.stop);
+  lightPanel(kit, kit.keep(inBand, (_x, _y, z) => Math.abs(z - 0.808) - 0.007), 0.012, 0xff0602, GLOW.tail);
+  for (const c of [0.6, 0.7, 0.8]) lightPanel(kit, kit.keep(inBand, (x, y, z) => box2(c, 0.772, 0.04, 0.016, 0.008)(wrapR(x, y), z)), 0.016, 0xff0804, GLOW.stop);
   lightPanel(kit, kit.keep(inBand, (x, y, z) => box2(0.48, 0.772, 0.05, 0.014, 0.008)(wrapR(x, y), z)), 0.016, 0xf4f6f8, GLOW.reverse);
   const trunk = polygon([[0, 0.845], [0.5, 0.848], [0.56, 0.86], [0.58, 1.2], [-0.58, 1.2], [-0.56, 0.86], [-0.5, 0.848]], 0.02);
   void trunk;

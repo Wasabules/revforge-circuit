@@ -165,9 +165,9 @@ function build(p: CarPhysics, lod: Lod): BuiltDesign {
   const inTail = kit.keep(tail, (x, y, z) => tl(x, y, z) + 0.008);
   tail = lamp(kit, tail, tl, { depth: 0.035, lens: LENS.red, rim: 0.007, far: { color: 0x7a0912, rough: 0.1, metal: 0.1 }, bezel: { color: 0x1a0406, rough: 0.35, metal: 0.2 } });
   const cell = (c: number, w: number): Field => (_x, y, z) => box2(c, 0.715, w, 0.06, 0.006)(y, z);
-  lightPanel(kit, kit.keep(inTail, (_x, y, z) => smax(cell(0.645, 0.075)(0, y, z), -(z - 0.715), 0)), 0.012, 0xff2416, GLOW.tail);
-  lightPanel(kit, kit.keep(inTail, (_x, y, z) => smax(cell(0.645, 0.075)(0, y, z), z - 0.71, 0)), 0.012, 0xff2a1a, GLOW.stop);
-  lightPanel(kit, kit.keep(inTail, cell(0.515, 0.045)), 0.006, 0xff9010, GLOW.indicator);
+  lightPanel(kit, kit.keep(inTail, (_x, y, z) => smax(cell(0.645, 0.075)(0, y, z), -(z - 0.715), 0)), 0.012, 0xff0602, GLOW.tail);
+  lightPanel(kit, kit.keep(inTail, (_x, y, z) => smax(cell(0.645, 0.075)(0, y, z), z - 0.71, 0)), 0.012, 0xff0804, GLOW.stop);
+  lightPanel(kit, kit.keep(inTail, cell(0.515, 0.045)), 0.006, 0xff6a00, GLOW.indicator);
   lightPanel(kit, kit.keep(inTail, cell(0.39, 0.07)), 0.006, 0xf0f2f4, GLOW.reverse);
   // Les côtes du feu.
   if (lod === 0) for (const z of [0.665, 0.69, 0.715, 0.74, 0.765]) {
@@ -182,10 +182,9 @@ function build(p: CarPhysics, lod: Lod): BuiltDesign {
   const trunk: Field = (_x, y, z) => smax(Math.abs(y) - 0.625, 0.6 - z, 0.02);
   const [lid, t2] = kit.split(t1, trunk, 0.002);
   kit.paint(lid);
-  const outlets = p.outlets;
-  void outlets;
-  const [apronR, t3] = kit.split(t2, (_x, _y, z) => z - 0.27, 0.0008);
-  kit.trim(apronR, rubber, 0.003);
+  // Le bas de caisse arrière, en plastique, percé par la sortie.
+  const [apronR, t3] = kit.split(t2, (_x, _y, z) => z - 0.365, 0.0012);
+  kit.pierced(apronR, rubber, 0.003, 0.016, 0.05);
   kit.paint(t3);
   bumperAt(-1, ra - kit.arches[1].radius - 0.035);
 

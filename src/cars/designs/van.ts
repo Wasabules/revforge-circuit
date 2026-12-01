@@ -88,6 +88,7 @@ function build(p: CarPhysics, lod: Lod): BuiltDesign {
       fan: 0.2,
     },
     lod,
+    1.3,
   );
   const raw: Look = { ...CLADDING, color: 0x232528 };
 
@@ -156,9 +157,9 @@ function build(p: CarPhysics, lod: Lod): BuiltDesign {
   const inLamp = kit.keep(tail, (x, y, z) => lampShape(x, y, z) + 0.01);
   tail = lamp(kit, tail, lampShape, { depth: 0.04, lens: LENS.red, rim: 0.005, far: { color: 0x7a0912, rough: 0.1, metal: 0.1 }, bezel: { color: 0x1a0406, rough: 0.35, metal: 0.2 } });
   const seg = (z0: number, h: number): Field => (_x, y, z) => box2(0.795, z0, 0.034, h, 0.012)(y + 0.12 * Math.max(z - 1.0, 0), z);
-  lightPanel(kit, kit.keep(inLamp, seg(1.12, 0.075)), 0.016, 0xff2416, GLOW.tail);
-  lightPanel(kit, kit.keep(inLamp, seg(0.98, 0.05)), 0.016, 0xff2a1a, GLOW.stop);
-  lightPanel(kit, kit.keep(inLamp, seg(0.885, 0.034)), 0.016, 0xff9010, GLOW.indicator);
+  lightPanel(kit, kit.keep(inLamp, seg(1.12, 0.075)), 0.016, 0xff0602, GLOW.tail);
+  lightPanel(kit, kit.keep(inLamp, seg(0.98, 0.05)), 0.016, 0xff0804, GLOW.stop);
+  lightPanel(kit, kit.keep(inLamp, seg(0.885, 0.034)), 0.016, 0xff6a00, GLOW.indicator);
   lightPanel(kit, kit.keep(inLamp, seg(0.8, 0.034)), 0.016, 0xf4f6f8, GLOW.reverse);
   const [bump, t1] = kit.split(tail, (x, _y, z) => smin(z - 0.56, kit.archDist[1](x, z) - 0.045, 0.03), 0.0015);
   kit.pierced(bump, raw, 0.01, 0.018, 0.05, 0.005);
@@ -180,7 +181,7 @@ function build(p: CarPhysics, lod: Lod): BuiltDesign {
   }
   kit.out.trim.add(roundBox(0.03, 0.05, 0.14, 0.01, 1), LOOK.blackPlastic, { m: translation([T(0.05, 1.12).p[0] - 0.012, 0.06, 1.12]) });
   // Le troisième feu.
-  kit.out.trim.add(roundBox(0.02, 0.22, 0.03, 0.006, 1), { color: 0xff2a1a, rough: 0.3, metal: 0, glow: GLOW.stop }, { m: translation([T(0, H - 0.09).p[0] - 0.002, 0, H - 0.088]) });
+  kit.out.trim.add(roundBox(0.02, 0.22, 0.03, 0.006, 1), { color: 0xff0804, rough: 0.3, metal: 0, glow: GLOW.stop }, { m: translation([T(0, H - 0.09).p[0] - 0.002, 0, H - 0.088]) });
 
   // ── Le dessus ──
   const cowl: Fn = (y) => fa - 0.04 - 0.19 * (y / 0.8) ** 2;

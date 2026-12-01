@@ -149,8 +149,8 @@ function build(p: CarPhysics, lod: Lod): BuiltDesign {
   const inLamp = kit.keep(tail, (x, y, z) => lampShape(x, y, z) + 0.01);
   tail = lamp(kit, tail, lampShape, { depth: 0.04, lens: LENS.red, rim: 0.005, far: { color: 0x7a0912, rough: 0.1, metal: 0.1 }, bezel: { color: 0x1a0406, rough: 0.35, metal: 0.2 } });
   const seg = (z0: number, h: number): Field => (_x, y, z) => box2(0.655, z0, 0.03, h, 0.022)(y + 0.1 * (z - 0.88), z);
-  lightPanel(kit, kit.keep(inLamp, seg(0.945, 0.045)), 0.014, 0xff2416, GLOW.tail);
-  lightPanel(kit, kit.keep(inLamp, seg(0.86, 0.03)), 0.014, 0xff2a1a, GLOW.stop);
+  lightPanel(kit, kit.keep(inLamp, seg(0.945, 0.045)), 0.014, 0xff0602, GLOW.tail);
+  lightPanel(kit, kit.keep(inLamp, seg(0.86, 0.03)), 0.014, 0xff0804, GLOW.stop);
   lightPanel(kit, kit.keep(inLamp, seg(0.788, 0.028)), 0.014, 0xf4f6f8, GLOW.reverse);
   const [hatch, t1] = kit.split(tail, (_x, y, z) => gate(y, z), 0.002);
   const h1 = pane(kit, hatch, (_x, y, z) => glassPoly(y, z), 0.025);

@@ -168,8 +168,8 @@ function build(p: CarPhysics, lod: Lod): BuiltDesign {
   const tl: Field = (x, y, z) => lampPoly(wrapR(x, y), z);
   const inTail = kit.keep(tail, (x, y, z) => tl(x, y, z) + 0.009);
   tail = lamp(kit, tail, tl, { depth: 0.04, lens: LENS.darkRed, far: { color: 0x6a0710, rough: 0.1, metal: 0.1 }, rim: 0.004, bezel: { color: 0x0a0a0b, rough: 0.35, metal: 0.2 } });
-  lightPanel(kit, kit.keep(inTail, (x, y, z) => Math.abs(z - (0.748 - 0.03 * (wrapR(x, y) - 0.5))) - 0.006), 0.01, 0xff2416, GLOW.tail);
-  lightPanel(kit, kit.keep(inTail, (x, y, z) => smax(Math.abs(z - (0.725 - 0.06 * (wrapR(x, y) - 0.6))) - 0.009, Math.abs(wrapR(x, y) - 0.78) - 0.14, 0.004)), 0.014, 0xff2a1a, GLOW.stop);
+  lightPanel(kit, kit.keep(inTail, (x, y, z) => Math.abs(z - (0.748 - 0.03 * (wrapR(x, y) - 0.5))) - 0.006), 0.01, 0xff0602, GLOW.tail);
+  lightPanel(kit, kit.keep(inTail, (x, y, z) => smax(Math.abs(z - (0.725 - 0.06 * (wrapR(x, y) - 0.6))) - 0.009, Math.abs(wrapR(x, y) - 0.78) - 0.14, 0.004)), 0.014, 0xff0804, GLOW.stop);
   lightPanel(kit, kit.keep(inTail, (x, y, z) => smax(Math.abs(z - 0.713) - 0.008, Math.abs(wrapR(x, y) - 0.94) - 0.025, 0.004)), 0.014, 0xf4f6f8, GLOW.reverse);
   // La poupe grillagée, percée par les sorties.
   const meshPoly = polygon([[0, 0.42], [0.74, 0.42], [0.82, 0.5], [0.8, 0.62], [0.5, 0.69], [0, 0.7], [-0.5, 0.69], [-0.8, 0.62], [-0.82, 0.5], [-0.74, 0.42]], 0.03);

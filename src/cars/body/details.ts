@@ -8,9 +8,9 @@ import { offset, toGeo, type Panel } from './panel.ts';
 
 export const LENS = {
   clear: { color: 0xffffff, rough: 0.03, metal: 0.16 },
-  smoke: { color: 0x15171a, rough: 0.03, metal: 0.5 },
-  red: { color: 0x9c0510, rough: 0.04, metal: 0.72 },
-  darkRed: { color: 0x3d0206, rough: 0.04, metal: 0.82 },
+  smoke: { color: 0x15171a, rough: 0.03, metal: 0.4 },
+  red: { color: 0x8c0410, rough: 0.04, metal: 0.5 },
+  darkRed: { color: 0x3d0206, rough: 0.04, metal: 0.6 },
   amber: { color: 0xd26a08, rough: 0.04, metal: 0.75 },
 } satisfies Record<string, Look>;
 

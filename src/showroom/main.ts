@@ -14,7 +14,7 @@ setLang(params.get('lang') === 'en' ? 'en' : params.get('lang') === 'fr' ? 'fr' 
 // ── La scène ──
 const canvas = document.getElementById('stage') as HTMLCanvasElement;
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, preserveDrawingBuffer: params.has('shot'), powerPreference: 'high-performance' });
-renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMapping = THREE.NeutralToneMapping;
 renderer.toneMappingExposure = 1.02;
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFShadowMap;
@@ -98,7 +98,7 @@ function goTo(v: ViewName, now = false): void {
   const az = (q.az * Math.PI) / 180, el = (q.el * Math.PI) / 180;
   // Sur un écran étroit, on recule pour que la voiture tienne en largeur.
   const aspect = innerWidth / innerHeight;
-  const d = q.d * Math.max(1, 1.55 / Math.max(aspect, 0.4));
+  const d = q.d * (aspect > 1.2 ? Math.max(1, 1.6 / aspect) : 0.95 / Math.max(aspect, 0.4));
   const target = new THREE.Vector3(q.at[0], q.at[2] + lift, -q.at[1]);
   const to = new THREE.Vector3(target.x + d * Math.cos(el) * Math.cos(az), target.y + d * Math.sin(el), target.z - d * Math.cos(el) * Math.sin(az));
   if (now) {
@@ -279,7 +279,7 @@ function resize(): void {
   renderer.setSize(innerWidth, innerHeight, false);
   camera.aspect = innerWidth / innerHeight;
   // La voiture se centre dans la place que laissent le volet et les textes.
-  const pad = innerWidth > 820 ? 150 : 0, low = innerWidth > 820 ? 46 : innerHeight * 0.17;
+  const pad = innerWidth > 820 ? 150 : 0, low = innerWidth > 820 ? 46 : innerHeight * 0.06;
   camera.setViewOffset(innerWidth, innerHeight, params.has('bare') ? 0 : pad, params.has('bare') ? 0 : low, innerWidth, innerHeight);
   camera.updateProjectionMatrix();
 }

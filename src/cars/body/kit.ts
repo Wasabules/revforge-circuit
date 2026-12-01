@@ -59,11 +59,13 @@ export class BodyKit {
     readonly shape: ShapeSpec,
     lines: Omit<SheetLines, 'step' | 'frontCorner' | 'rearCorner'>,
     readonly lod: Lod,
+    /** Une grande carrosserie plate se contente d'un pas plus large. */
+    stepScale = 1,
   ) {
     // L'aile couvre le pneu : sa tôle reste dehors du flanc, d'un peu plus que le retour.
     for (const f of shape.lower.flares ?? []) f.target = physics.width / 2 - 0.0015;
     this.F = buildField(shape);
-    const step = STEPS[lod];
+    const step = STEPS[lod] * (lod <= 1 ? stepScale : 1);
     // De loin, les rangées n'ont plus à suivre les arêtes : les normales suffisent.
     const thin = (r: Fn[]): Fn[] => (lod <= 0 ? r : lod === 1 ? r.filter((_, k) => k % 2 === 0) : lod === 2 ? r.filter((_, k) => k % 4 === 0) : []);
     this.lines = { ...lines, rows: thin(lines.rows), frontRows: thin(lines.frontRows), rearRows: thin(lines.rearRows), step, frontCorner: corner(lines.edge, lines.frontEdge, physics.axleX[0] + 0.5), rearCorner: corner(lines.edge, lines.rearEdge, physics.axleX[1] - 0.2) };

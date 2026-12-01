@@ -329,14 +329,14 @@ export class CarModel {
     const g = this.glow.value;
     g[GLOW.head] = state.lights ? 5 : 0.02;
     g[GLOW.drl] = state.lights ? 3.2 : 0.03;
-    g[GLOW.tail] = state.lights ? 1.1 : 0.01;
-    g[GLOW.stop] = state.brake > 0.02 ? 6 : 0.0;
+    g[GLOW.tail] = state.lights ? 0.3 : 0.01;
+    g[GLOW.stop] = state.brake > 0.02 ? 1.05 : 0.0;
     // De loin, un feu n'est plus qu'une tache : veilleuse et stop s'y ajoutent.
     g[GLOW.farTail] = g[GLOW.tail] * 0.7 + g[GLOW.stop];
     g[GLOW.farHead] = state.lights ? 2.2 : 0.02;
     g[GLOW.reverse] = state.reverse ? 4 : 0;
     g[GLOW.indicator] = state.indicatorLeft || state.indicatorRight ? 4 : 0;
-    g[GLOW.dash] = state.lights ? 0.55 : 0.1;
+    g[GLOW.dash] = state.lights ? 0.3 : 0.06;
     // Les disques : une lueur par essieu suffit à l'œil (le plus chaud des deux).
     g[GLOW.heat] = Math.max(...state.wheels.map((w) => w.heat));
     for (let i = 0; i < 4; i++) {
@@ -350,7 +350,7 @@ export class CarModel {
   setGhost(a: number): void {
     this.ghostAmount = a;
     const { paint, accent, trim, inner, glass, lens } = this.materials;
-    const o = 1 - 0.9 * a;
+    const o = 1 - 0.93 * a;
     for (const m of [paint, accent, trim, inner]) {
       const was = m.transparent;
       m.transparent = a > 0.01;

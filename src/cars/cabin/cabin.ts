@@ -336,8 +336,6 @@ function driver(kit: BodyKit, c: CabinSpec, soup: Soup, wheelBone: number, bone:
     torso.push(ring);
   }
   soup.add(fixWinding(loft(torso, { caps: true, crease: 2 })), suit, { bone });
-  // Les harnais.
-  if (fine) for (const s of [1, -1]) soup.add(tube([add(neck, [-0.03, s * 0.09, -0.03]), add(lerp3(hip, neck, 0.75), [0.125, s * 0.075, 0]), add(lerp3(hip, neck, 0.3), [0.135, s * 0.03, 0])], 0.014, 5), { color: 0xa01218, rough: 0.8, metal: 0 }, { bone });
   // Les jambes.
   for (const s of [1, -1]) {
     const knee: V3 = [c.wheelCenter[0] + 0.02, seat[1] + s * 0.17, Math.min(c.wheelCenter[2] - 0.16, hip[2] + 0.16)];

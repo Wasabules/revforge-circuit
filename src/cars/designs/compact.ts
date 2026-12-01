@@ -178,8 +178,8 @@ function build(p: CarPhysics, lod: Lod): BuiltDesign {
   const tl: Field = (x, y, z) => tailPoly(wrapR(x, y), z);
   const inTail = kit.keep(t1, (x, y, z) => tl(x, y, z) + 0.012);
   tail = lamp(kit, t1, tl, { depth: 0.05, lens: LENS.darkRed, far: { color: 0x6a0710, rough: 0.1, metal: 0.1 }, rim: 0.004, bezel: { color: 0x100304, rough: 0.3, metal: 0.3 } });
-  lightPanel(kit, kit.band(inTail, (x, y, z) => Math.abs(z - (0.932 + 0.05 * (wrapR(x, y) - 0.3))) - 0.006, -1, 0), 0.014, 0xff2416, GLOW.tail);
-  lightPanel(kit, kit.keep(inTail, (x, y, z) => smax(Math.abs(z - (0.9 + 0.03 * (wrapR(x, y) - 0.6))) - 0.013, Math.abs(wrapR(x, y) - 0.78) - 0.14, 0.005)), 0.02, 0xff2a1a, GLOW.stop);
+  lightPanel(kit, kit.band(inTail, (x, y, z) => Math.abs(z - (0.932 + 0.05 * (wrapR(x, y) - 0.3))) - 0.006, -1, 0), 0.014, 0xff0602, GLOW.tail);
+  lightPanel(kit, kit.keep(inTail, (x, y, z) => smax(Math.abs(z - (0.9 + 0.03 * (wrapR(x, y) - 0.6))) - 0.013, Math.abs(wrapR(x, y) - 0.78) - 0.14, 0.005)), 0.02, 0xff0804, GLOW.stop);
   lightPanel(kit, kit.keep(inTail, (x, y, z) => smax(Math.abs(z - 0.975) - 0.009, Math.abs(wrapR(x, y) - 0.8) - 0.1, 0.005)), 0.018, 0xf4f6f8, GLOW.reverse);
   const gatePoly = polygon([[0, 0.64], [0.5, 0.64], [0.6, 0.72], [0.625, 0.95], [0.6, 1.04], [0.5, 1.44], [-0.5, 1.44], [-0.6, 1.04], [-0.625, 0.95], [-0.6, 0.72], [-0.5, 0.64]], 0.04);
   const [gate, t2] = kit.split(tail, (_x, y, z) => gatePoly(y, z), 0.002);

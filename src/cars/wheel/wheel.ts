@@ -81,7 +81,7 @@ export function tyreGeo(w: WheelSpec, lod: Lod): Geo {
     list.splice(i + 1, 0, { r: r - dir * 0.0022, a: at(r - dir * 0.0022), block: 0 }, { r, a: at(r) + side * up, block: 0 }, { r: r + dir * 0.0022, a: at(r + dir * 0.0022), block: 0 });
   }
   // Les pavés d'épaule : des encoches franches, décalées d'un côté à l'autre.
-  const blocks = w.tread === 'van' ? 30 : 34;
+  const blocks = w.tread === 'van' ? 24 : 28;
   const turns: { a: number; cut: boolean }[] = [];
   if (lod === 0) {
     for (let k = 0; k < blocks; k++) for (const [f, cut] of [[0.01, false], [0.76, false], [0.78, true], [0.99, true]] as const) turns.push({ a: (2 * Math.PI * (k + f)) / blocks, cut });
