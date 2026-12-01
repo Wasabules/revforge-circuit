@@ -1,0 +1,95 @@
+// Le contrat entre une carte et le jeu. Deux moitiés : le sol et les murs (`GameMap`, sans DOM ni three.js : la physique les lit, au besoin dans
+// un worker, et les essais sous Node), et le décor (`MapScene`, three.js). Les deux viennent de la même description : ce qu'on voit est ce sur
+// quoi on roule.
+//
+// Repère : celui de Revforge, x et y au sol, z vers le haut, en mètres ; cap en radians, 0 vers +x, positif vers la gauche.
+import type { Group, PerspectiveCamera, Scene, WebGLRenderer } from 'three';
+import type { GroundName } from '#revforge';
+import type { V3 } from '../cars/kit/vec.ts';
+
+export type MapId = 'circuit' | 'col' | 'aerodrome' | 'essais' | 'foret' | 'ville' | 'port' | 'lac';
+
+/** Le sol à la verticale d'un point. Réutilisé d'un appel à l'autre : `ground` n'alloue pas. */
+export interface GroundSample {
+  height: number;
+  /** Unitaire, vers le haut. */
+  normal: V3;
+  surface: GroundName;
+  /** Ce que la carte ajoute au revêtement (mouillé, glace) : 1, rien. */
+  grip: number;
+}
+
+export interface Pose {
+  position: V3;
+  heading: number;
+}
+
+/** Un mur, un rail, une glissière : une ligne brisée à hauteur constante au-dessus de ses points, d'épaisseur `thickness`. */
+export interface Wall {
+  points: V3[];
+  closed: boolean;
+  height: number;
+  thickness: number;
+  kind: 'concrete' | 'rail' | 'tyres' | 'building' | 'rock' | 'fence';
+}
+
+/** Un objet rond qu'on ne traverse pas : un arbre, un poteau. */
+export interface Post {
+  at: V3;
+  radius: number;
+  height: number;
+}
+
+/** Un objet qu'on renverse : le jeu lui donne sa physique, le décor dessine `kind` à sa pose. */
+export interface Prop {
+  pose: Pose;
+  kind: 'cone' | 'barrel' | 'tyre' | 'board';
+}
+
+/** Le tracé à suivre, pour le chronomètre, le retour sur la piste et la mini-carte. */
+export interface Route {
+  /** Le tracé moyen, un point tous les 2 à 5 m. */
+  line: V3[];
+  closed: boolean;
+  /** Demi-largeur roulable à chaque point. */
+  halfWidth: Float32Array;
+  /** Les portes du chronomètre : des indices de `line`, la première étant le départ ; l'arrivée est la dernière (ouvert) ou la première (fermé). */
+  gates: number[];
+}
+
+export interface GameMap {
+  id: MapId;
+  /** Le sol, partout : jamais de trou. Pur, déterministe, sans allocation ; appelé des milliers de fois par seconde. */
+  ground(x: number, y: number, out: GroundSample): GroundSample;
+  bounds: { x0: number; x1: number; y0: number; y1: number };
+  walls: Wall[];
+  posts: Post[];
+  props: Prop[];
+  /** La première est celle où l'on apparaît. */
+  spawns: Pose[];
+  routes: Route[];
+  /** Où reposer une voiture perdue : sur le tracé, dans son sens. */
+  rescue(x: number, y: number): Pose;
+}
+
+export interface MapScene {
+  root: Group;
+  /** La pose d'un objet renversable (indice dans `props`). */
+  setProp(index: number, position: V3, quaternion: readonly [number, number, number, number]): void;
+  /** À chaque image. */
+  update(camera: PerspectiveCamera, seconds: number): void;
+  /** Pose le ciel, le brouillard, le soleil et l'exposition de la carte. `focus` : où l'ombre portée doit être fine. */
+  light(scene: Scene, renderer: WebGLRenderer, focus: V3): void;
+  dispose(): void;
+}
+
+export interface MapSceneOptions {
+  quality: 'low' | 'medium' | 'high';
+}
+
+/** Ce qu'exporte le registre (`src/maps/index.ts`) : le sol d'abord, le décor à la demande. */
+export interface MapEntry {
+  id: MapId;
+  load(): Promise<GameMap>;
+  loadScene(map: GameMap, options: MapSceneOptions): Promise<MapScene>;
+}
