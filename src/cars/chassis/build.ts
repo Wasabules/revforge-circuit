@@ -30,6 +30,8 @@ export interface Chassis {
   knuckles: number[];
   hubs: number[];
   steeringWheel: number;
+  /** L'os qui porte le conducteur : il reste avec le volant dans la vue éclatée. */
+  driver: number;
 }
 
 const MIRROR: M4 = (() => {
@@ -95,7 +97,10 @@ export function buildChassis(p: CarPhysics, spec: ChassisSpec, lod: Lod): Chassi
     }
   }
   const steeringWheel = wheelBone(rig, spec);
-  return { rig, knuckles, hubs, steeringWheel };
+  const driver = rig.bone('conducteur', [0, 0, 0.9], (_s, out) => {
+    out.set(identity());
+  });
+  return { rig, knuckles, hubs, steeringWheel, driver };
 }
 
 /** Le volant tourne autour de sa colonne ; sa soupe est posée par l'habitacle. */

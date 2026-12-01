@@ -153,7 +153,7 @@ function build(p: CarPhysics, lod: Lod): BuiltDesign {
   nose = grille(kit, nose, slot, { depth: 0.05, lines: honeycomb(0, 0.42, 0.67, 0.74, 0.016), spot: spotE, look: LOOK.piano, bar: [0.004, 0.01], recess: 0.012 });
   const mouthPoly = polygon([[0, 0.25], [0.36, 0.25], [0.48, 0.36], [0.41, 0.53], [0, 0.545], [-0.41, 0.53], [-0.48, 0.36], [-0.36, 0.25]], 0.03);
   const mouth: Field = (_x, y, z) => mouthPoly(y, z);
-  nose = grille(kit, nose, mouth, { depth: 0.07, lines: honeycomb(0, 0.5, 0.23, 0.56, 0.029), spot: spotE, look: LOOK.piano, bar: [0.006, 0.016], recess: 0.02, frame: { look: LOOK.piano, width: 0.012, h: 0.004 } });
+  nose = grille(kit, nose, mouth, { depth: 0.07, lines: honeycomb(0, 0.5, 0.23, 0.56, 0.029), spot: spotE, look: LOOK.blackPlastic, bar: [0.006, 0.016], recess: 0.02, frame: { look: LOOK.piano, width: 0.012, h: 0.004 } });
   const ductPoly = polygon([[0.6, 0.27], [0.78, 0.29], [0.84, 0.48], [0.73, 0.46], [0.62, 0.37]], 0.02);
   const duct: Field = (x, y, z) => ductPoly(y + 0.2 * (xf - x - 0.1), z);
   nose = grille(kit, nose, duct, { depth: 0.035, lines: [[[0.55, 0.335], [0.65, 0.34], [0.75, 0.35], [0.85, 0.365]], [[0.6, 0.4], [0.7, 0.405], [0.8, 0.415], [0.86, 0.425]]].map((l) => dense(l as [number, number][], 5)), spot: spotE, look: LOOK.piano, bar: [0.014, 0.008], recess: 0.016 });
@@ -163,7 +163,7 @@ function build(p: CarPhysics, lod: Lod): BuiltDesign {
   kit.paint(bump);
   kit.paint(wing);
   const chin = contour(kit, 0.2, 1, fa + p.tyreRadius[0] + 0.1);
-  kit.out.trim.addBoth(blade(chin, [[-0.06, -0.012], [0.03, -0.012], [0.036, -0.006], [0.03, 0.002], [-0.06, 0.006]], 0.15), LOOK.piano);
+  kit.out.trim.addBoth(blade(chin, [[-0.06, -0.012], [0.03, -0.012], [0.036, -0.006], [0.03, 0.002], [-0.06, 0.006]], 0.15, 6), LOOK.piano);
   plate(kit, spotE(0, 0.615).p.map((v, k) => v + (k === 0 ? 0.004 : 0)) as V3, [1, 0, 0.06]);
 
   // ── L'arrière ──

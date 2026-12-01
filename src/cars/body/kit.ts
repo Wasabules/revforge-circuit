@@ -13,7 +13,7 @@ import { corner, endSheet, sideSheet, topAt, topSheet, type SheetLines } from '.
 
 /** Le niveau de détail : 0 de près, 3 au loin. */
 export type Lod = 0 | 1 | 2 | 3;
-export const STEPS: readonly number[] = [0.034, 0.075, 0.15, 0.3];
+export const STEPS: readonly number[] = [0.03, 0.075, 0.15, 0.3];
 
 /** Les soupes d'une carrosserie, une par matériau et par groupe qui bouge ensemble. */
 export interface BodySoups {
@@ -204,7 +204,7 @@ export class BodyKit {
     for (const a of this.arches) {
       const N = this.lod === 0 ? 40 : this.lod === 1 ? 20 : this.lod === 2 ? 10 : 7;
       const zc = a.wheelZ + a.raise;
-      const bottom = this.lines.bottom(a.x) + 0.01;
+      const bottom = this.lines.bottom(a.x) + 0.035;
       // Le tour de l'ouverture, du bas avant au bas arrière.
       const outline = (r: number, z0: number): [number, number][] => {
         const q: [number, number][] = [];
@@ -217,7 +217,9 @@ export class BodyKit {
         return q;
       };
       const open = outline(a.radius, zc);
-      const wide = outline(a.linerRadius, a.wheelZ + a.linerRaise);
+      // La doublure, partout au-delà de l'ouverture : on ne voit pas derrière elle.
+      const beyond = outline(a.radius + 0.01, zc);
+      const wide = outline(a.linerRadius, a.wheelZ + a.linerRaise).map((q, k) => (Math.hypot(q[0] - a.x, q[1] - a.wheelZ) > Math.hypot(beyond[k][0] - a.x, beyond[k][1] - a.wheelZ) ? q : beyond[k]));
       const skin = open.map(([x, z]) => this.onSide(x, Math.max(z, bottom)).p[1]);
       const at = (o: [number, number][], y: (k: number) => number): V3[] => o.map(([x, z], k) => [x, y(k), z]);
       // Le retour, sans jamais atteindre le flanc du pneu.

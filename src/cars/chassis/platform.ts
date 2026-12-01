@@ -17,8 +17,7 @@ export interface PlatformSpec {
   tips: Look;
   tipShape: 'round' | 'slash' | 'small';
   tipLength?: number;
-  /** Le haut du tablier (z), et ce que le nez laisse de hauteur (z) ; un nez bas n'a pas de radiateur devant. */
-  fireZ?: number;
+  /** Ce que le nez laisse de hauteur (z) ; un nez bas n'a pas de radiateur devant. */
   noseZ?: number;
   /** Fond plat et extracteur d'une voiture basse. */
   flat?: boolean;
@@ -34,9 +33,9 @@ export function buildPlatform(p: CarPhysics, s: PlatformSpec, lod: Lod): Soup {
   // ── Le plancher : un contour en plan qui contourne les roues ──
   const under: Look = LOOK.underbody;
   const plan: [number, number][] = [
-    [fa + p.tyreRadius[0] * 0.6, innerF - 0.12], [fa + 0.15, innerF - 0.06], [fa - 0.3, innerF - 0.06], [fa - p.tyreRadius[0] - 0.12, hw - 0.13], [ra + p.tyreRadius[1] + 0.1, hw - 0.13], [ra + 0.3, innerR], [ra - 0.3, innerR], [ra - p.tyreRadius[1] - 0.08, 0.55], [p.rear + 0.16, 0.52],
+    [fa + p.tyreRadius[0] * 0.6, innerF - 0.12], [fa + 0.15, innerF - 0.06], [fa - 0.3, innerF - 0.06], [fa - p.tyreRadius[0] - 0.12, hw - 0.13], [ra + p.tyreRadius[1] + 0.24, hw - 0.13], [ra + p.tyreRadius[1] + 0.12, innerR],
   ];
-  const rise = (x: number): number => (x < ra + 0.35 && !s.flat ? 0.12 * Math.min(1, (ra + 0.35 - x) / 0.3) : x > fa - 0.2 ? 0.02 : 0);
+  const rise = (x: number): number => (x > fa - 0.2 ? 0.02 : 0);
   const rings: V3[][] = [];
   const n = fine ? 48 : 20;
   for (let k = 0; k <= n; k++) {
@@ -55,23 +54,31 @@ export function buildPlatform(p: CarPhysics, s: PlatformSpec, lod: Lod): Soup {
   const g = emptyGeo();
   for (const y of [1, -1]) {
     appendGeo(g, beam([fa - 0.35, y * (innerF - 0.1), z + 0.06], [p.front - 0.3, y * (innerF - 0.1), Math.min(z + 0.24, (s.noseZ ?? 0.62) - 0.12)], 0.07, 0.1));
-    appendGeo(g, beam([fa - p.tyreRadius[0] - 0.15, y * (hw - 0.16), z + 0.05], [ra + p.tyreRadius[1] + 0.12, y * (hw - 0.16), z + 0.05], 0.1, 0.09));
-    appendGeo(g, beam([ra + 0.35, y * (innerR - 0.08), z + 0.12], [p.rear + 0.2, y * (innerR - 0.08), z + 0.2], 0.07, 0.09));
+    appendGeo(g, beam([fa - p.tyreRadius[0] - 0.24, y * (hw - 0.17), z + 0.05], [ra + p.tyreRadius[1] + 0.24, y * (hw - 0.17), z + 0.05], 0.1, 0.09));
+    appendGeo(g, beam([ra + p.tyreRadius[1] + 0.2, y * (innerR - 0.06), z + 0.06], [ra + 0.12, y * (innerR - 0.06), z + 0.24], 0.06, 0.08));
+    appendGeo(g, beam([ra + 0.12, y * (innerR - 0.06), z + 0.24], [p.rear + 0.2, y * (innerR - 0.06), z + 0.24], 0.06, 0.08));
   }
   appendGeo(g, beam([p.front - 0.3, innerF, Math.min(z + 0.26, (s.noseZ ?? 0.62) - 0.12)], [p.front - 0.3, -innerF, Math.min(z + 0.26, (s.noseZ ?? 0.62) - 0.12)], 0.08, 0.06));
-  appendGeo(g, beam([p.rear + 0.2, innerR - 0.06, z + 0.22], [p.rear + 0.2, -innerR + 0.06, z + 0.22], 0.1, 0.06));
+  appendGeo(g, beam([p.rear + 0.2, innerR - 0.04, z + 0.24], [p.rear + 0.2, -innerR + 0.04, z + 0.24], 0.1, 0.06));
   soup.add(g, LOOK.greyPlastic);
-  // Le tablier.
-  const fireZ = s.fireZ ?? s.bonnetZ - 0.12;
-  soup.add(roundBox(0.02, 2 * innerF + 0.16, fireZ - z - 0.04, 0.01, 1), LOOK.cavity, { m: translation([s.cowlX - 0.06, 0, (fireZ + z) / 2 + 0.02]) });
   engine(p, s, soup, fine);
   exhaust(p, s, soup, lod);
-  // Le radiateur et son ventilateur.
-  const rx = p.front - 0.27;
+  // Le radiateur : deux boîtes à eau, le faisceau et ses ailettes, le ventilateur derrière.
+  const rx = p.front - 0.24;
   const noseZ = s.noseZ ?? 0.62;
-  const tall = Math.min(0.36, noseZ - z - 0.2);
-  if (tall > 0.2) soup.add(roundBox(0.035, 0.66, tall, 0.006, 1), { color: 0x2a2c2f, rough: 0.5, metal: 0.6 }, { m: translation([rx, 0, noseZ - 0.03 - tall / 2]) });
-  if (fine && tall > 0.3) soup.add(revolve([[0.15, -0.02], [0.15, 0.02], [0.14, 0.02], [0.14, -0.02]], 28, { crease: 0.4 }), LOOK.blackPlastic, { m: chain(translation([rx - 0.05, 0, noseZ - 0.03 - tall / 2]), rotZ(Math.PI / 2)) });
+  const tall = Math.min(0.3, noseZ - z - 0.22);
+  if (tall > 0.16) {
+    const cz = noseZ - 0.06 - tall / 2, wide = 0.56;
+    soup.add(roundBox(0.022, wide, tall, 0.004, 1), { color: 0x3a3d40, rough: 0.5, metal: 0.7 }, { m: translation([rx, 0, cz]) });
+    for (const y of [1, -1]) soup.add(roundBox(0.045, 0.045, tall + 0.02, 0.012, 1), LOOK.blackPlastic, { m: translation([rx, y * (wide / 2 + 0.02), cz]) });
+    if (fine) {
+      const rows = Math.floor(tall / 0.018);
+      for (let k = 0; k < rows; k++) soup.add(roundBox(0.027, wide, 0.004, 0.001, 1), { color: 0x9a9da0, rough: 0.4, metal: 0.9 }, { m: translation([rx, 0, cz - tall / 2 + 0.009 + 0.018 * k]) });
+      const r = Math.min(tall * 0.46, 0.14);
+      soup.add(revolve([[r, -0.015], [r, 0.015], [r - 0.008, 0.015], [r - 0.008, -0.015]], 32, { crease: 0.4 }), LOOK.blackPlastic, { m: chain(translation([rx - 0.045, 0, cz]), rotZ(Math.PI / 2)) });
+      for (let k = 0; k < 7; k++) soup.add(roundBox(r * 0.95, 0.005, 0.04, 0.002, 1), LOOK.blackPlastic, { m: chain(translation([rx - 0.045, 0, cz]), rotX((2 * Math.PI * k) / 7), rotZ(Math.PI / 2), translation([r * 0.48, 0, 0]), rotX(0.5)) });
+    }
+  }
   // Le réservoir.
   if (p.placement === 'front') soup.add(roundBox(0.42, 0.72, 0.16, 0.05, 2), LOOK.blackPlastic, { m: translation([ra + 0.52, 0.05, z + 0.1]) });
   return soup;

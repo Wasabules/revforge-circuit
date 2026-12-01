@@ -70,6 +70,16 @@ export function tyreGeo(w: WheelSpec, lod: Lod): Geo {
   const out: typeof prof = [];
   const left = prof.filter((q) => q.a < 0 && q.r < w.radius - 0.02), right = prof.filter((q) => q.a > 0 && q.r < w.radius - 0.02);
   out.push(...left, ...dense.filter((q) => q.r >= w.radius - 0.02), ...right);
+  // Les filets du flanc : deux bourrelets fins et le cordon qui protège la jante.
+  for (const list of [out]) for (const side of [-1, 1]) for (const [share, up] of [[0.4, 0.0012], [0.58, 0.0012], [0.84, 0.0026]] as const) {
+    const r = w.radius - share * (w.radius - w.rim);
+    const i = list.findIndex((q, k) => k + 1 < list.length && Math.sign(q.a) === side && Math.sign(list[k + 1].a) === side && (q.r - r) * (list[k + 1].r - r) <= 0);
+    if (i < 0) continue;
+    const p = list[i], q = list[i + 1];
+    const at = (rr: number): number => p.a + ((q.a - p.a) * (rr - p.r)) / (q.r - p.r || 1);
+    const dir = Math.sign(q.r - p.r);
+    list.splice(i + 1, 0, { r: r - dir * 0.0022, a: at(r - dir * 0.0022), block: 0 }, { r, a: at(r) + side * up, block: 0 }, { r: r + dir * 0.0022, a: at(r + dir * 0.0022), block: 0 });
+  }
   // Les pavés d'épaule : des encoches franches, décalées d'un côté à l'autre.
   const blocks = w.tread === 'van' ? 30 : 34;
   const turns: { a: number; cut: boolean }[] = [];

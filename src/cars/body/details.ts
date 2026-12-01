@@ -1,6 +1,6 @@
 // Les détails d'une carrosserie, posés sur sa peau : optiques, calandres, rétroviseurs, poignées, essuie-glaces, lames, plaques.
 import type { Field } from '../kit/field.ts';
-import { appendGeo, creased, emptyGeo, ellipsoid, loft, prism, revolve, roundBox, transformed, tube, type Geo } from '../kit/geo.ts';
+import { appendGeo, creased, ellipsoid, loft, prism, revolve, roundBox, transformed, tube, type Geo } from '../kit/geo.ts';
 import { GLOW, LOOK, type Look } from '../kit/soup.ts';
 import { add, aim, basis, chain, cross, dot, norm, point, rotX, rotZ, scale, sub, translation, type M4, type V3 } from '../kit/vec.ts';
 import { flipped, type BodyKit, type Spot } from './kit.ts';
@@ -245,17 +245,18 @@ export function doorMirror(kit: BodyKit, o: MirrorSpec): void {
       p.push(x, sq(Math.cos(b)) * r * size[1] * (1 - 0.1 * Math.sin(b)), sq(Math.sin(b)) * r * size[2]);
     }
   }
+  // Le bas (sous un angle de 12°) est en plastique noir : la coupe suit une ligne du maillage.
+  const low: number[] = [];
+  const first = Math.round(seg * 0.53), last = Math.round(seg * 0.97);
   for (let j = 0; j < rings; j++) for (let k = 0; k < seg; k++) {
     const k1 = (k + 1) % seg;
-    t.push(j * seg + k, (j + 1) * seg + k, (j + 1) * seg + k1, j * seg + k, (j + 1) * seg + k1, j * seg + k1);
+    (k >= first && k < last ? low : t).push(j * seg + k, (j + 1) * seg + k, (j + 1) * seg + k1, j * seg + k, (j + 1) * seg + k1, j * seg + k1);
   }
   const m = chain(translation(c), rotZ(-0.12));
-  const shell = fixOut(creased(p, t, 2.5), [0, 0, 0]);
-  const top = split3(shell, (q) => q[2] + 0.25 * size[2] + 0.12 * q[0]);
   const look: Look = { color: 0xffffff, rough: 0.4, metal: 0 };
   const target = o.cap === 'black' ? kit.out.trim : o.cap === 'accent' ? kit.out.accent : kit.out.paint;
-  target.addBoth(top.above, o.cap === 'black' ? LOOK.piano : look, { m });
-  kit.out.trim.addBoth(top.below, LOOK.blackPlastic, { m });
+  target.addBoth(fixOut(creased(p, t, 2.5), [0, 0, 0]), o.cap === 'black' ? LOOK.piano : look, { m });
+  kit.out.trim.addBoth(fixOut(creased(p, low, 2.5), [0, 0, 0]), LOOK.blackPlastic, { m });
   // Le bord et le miroir.
   const rim: V3[] = [];
   for (let k = 0; k < seg; k++) {
@@ -288,23 +289,6 @@ function fixOutward(g: Geo, sign: number): Geo {
   for (let k = 0; k < g.n.length; k += 3) s += g.n[k];
   return s * sign < 0 ? flipped(g) : g;
 }
-function split3(g: Geo, f: (q: V3) => number): { above: Geo; below: Geo } {
-  const above = emptyGeo(), below = emptyGeo();
-  for (let k = 0; k < g.i.length; k += 3) {
-    let s = 0;
-    for (let e = 0; e < 3; e++) s += f([g.p[3 * g.i[k + e]], g.p[3 * g.i[k + e] + 1], g.p[3 * g.i[k + e] + 2]]);
-    const into = s >= 0 ? above : below;
-    const base = into.p.length / 3;
-    for (let e = 0; e < 3; e++) {
-      const v = 3 * g.i[k + e];
-      into.p.push(g.p[v], g.p[v + 1], g.p[v + 2]);
-      into.n.push(g.n[v], g.n[v + 1], g.n[v + 2]);
-    }
-    into.i.push(base, base + 1, base + 2);
-  }
-  return { above, below };
-}
-
 /** Un essuie-glace posé sur le pare-brise : bras et balai. */
 export function wiper(kit: BodyKit, pivot: [number, number], tip: [number, number], blade: [[number, number], [number, number]]): void {
   if (kit.lod >= 1) return;
@@ -355,13 +339,15 @@ export function contour(kit: BodyKit, z: number, sign: 1 | -1, xEnd: number, n =
 }
 
 /** Une lame qui ceinture le bas (avant, arrière ou côté) : une section (débord, hauteur) balayée le long d'un contour. */
-export function blade(path: Spot[], section: [number, number][], flank = 1): Geo {
-  const rings = path.map((s) => {
+export function blade(path: Spot[], section: [number, number][], flank = 1, taper = 0): Geo {
+  const rings = path.map((s, i) => {
+    // `taper` : les dernières stations rentrent sous la peau, sans bout carré.
+    const end = taper > 0 ? Math.min(1, (path.length - 1 - i) / taper) : 1;
     const l = Math.hypot(s.n[0], s.n[1]) || 1;
     const o: V3 = [s.n[0] / l, s.n[1] / l, 0];
     // `flank` : la part du débord qui reste sur les flancs (un pare-chocs dépasse devant, pas sur les côtés).
     const k = flank + (1 - flank) * Math.min(1, Math.abs(o[0]) * 1.2) ** 2;
-    return section.map(([u, v]) => [s.p[0] + o[0] * (u > 0 ? u * k : u), s.p[1] + o[1] * (u > 0 ? u * k : u), s.p[2] + v] as V3);
+    return section.map(([u, v]) => [s.p[0] + o[0] * (u > 0 ? u * k * end - 0.012 * (1 - end) : u), s.p[1] + o[1] * (u > 0 ? u * k * end - 0.012 * (1 - end) : u), s.p[2] + v] as V3);
   });
   return fixWinding(loft(rings, { caps: true, crease: 0.5 }));
 }

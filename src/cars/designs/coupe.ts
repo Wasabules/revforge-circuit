@@ -146,7 +146,7 @@ function build(p: CarPhysics, lod: Lod): BuiltDesign {
   kit.paint(bump);
   kit.paint(wing);
   const chin = contour(kit, 0.165, 1, fa + p.tyreRadius[0] + 0.1);
-  kit.out.trim.addBoth(blade(chin, [[-0.08, -0.01], [0.042, -0.01], [0.048, -0.004], [0.042, 0.003], [-0.08, 0.008]], 0.12), LOOK.piano);
+  kit.out.trim.addBoth(blade(chin, [[-0.08, -0.01], [0.042, -0.01], [0.048, -0.004], [0.042, 0.003], [-0.08, 0.008]], 0.12, 6), LOOK.piano);
   plate(kit, [E(0, 0.335).p[0] + 0.006, 0, 0.337], [1, 0, 0.0], 0.46, 0.1);
 
   // ── L'arrière : un bandeau de feux, un large diffuseur ──
@@ -208,7 +208,7 @@ function build(p: CarPhysics, lod: Lod): BuiltDesign {
 
   const wheelCenter = wheelCenterOf(p.seat, 0.52, 0.335);
   const wheel = (a: 0 | 1) => ({
-    radius: p.tyreRadius[a], width: p.tyreWidth[a], rim: p.rimRadius[a], style: 'flow' as const, face: { color: 0x3b3e43, rough: 0.3, metal: 0.9 }, body: { color: 0x2b2d31, rough: 0.35, metal: 0.85 }, lip: { color: 0x3b3e43, rough: 0.3, metal: 0.9 },
+    radius: p.tyreRadius[a], width: p.tyreWidth[a], rim: p.rimRadius[a], style: 'flow' as const, face: { color: 0x74797f, rough: 0.28, metal: 0.95 }, body: { color: 0x4a4e53, rough: 0.35, metal: 0.9 }, lip: { color: 0x8b9096, rough: 0.2, metal: 1 },
     bolts: 5, et: a === 0 ? 0.026 : 0.012, dish: a === 0 ? 0.01 : 0.02, tread: 'sport' as const, disc: { radius: discRadius(p.rimRadius[a], a === 0 ? 0.8 : 0.74), thickness: a === 0 ? 0.03 : 0.022, drilled: true, slotted: false, vented: true, hat: LOOK.darkAlloy },
   });
   return {

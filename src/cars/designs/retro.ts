@@ -36,8 +36,8 @@ function build(p: CarPhysics, lod: Lod): BuiltDesign {
         leanPow: 1.5,
         creases: [{ z: line, depth: soft([[nf, 0.008], [fa, 0.012], [ra, 0.012], [nr, 0.008]], 0.1), width: 0.05, soft: 0.0025 }],
         flares: [
-          { x: fa, z: p.wheelZ[0] + 0.02, r: 0.36, width: 0.13 },
-          { x: ra, z: p.wheelZ[1] + 0.02, r: 0.345, width: 0.13 },
+          { x: fa, z: p.wheelZ[0] + 0.02, r: 0.36, width: 0.18 },
+          { x: ra, z: p.wheelZ[1] + 0.02, r: 0.345, width: 0.18 },
         ],
         rocker: { z: constant(0.27), slope: 0.5, soft: 0.02 },
         deck: spline([[xf, 0.8], [nf - 0.1, 0.815], [fa, 0.865], [0.75, 0.9], [0, 0.915], [-1.1, 0.925], [-1.5, 0.925], [xr, 0.915]]),
@@ -98,7 +98,7 @@ function build(p: CarPhysics, lod: Lod): BuiltDesign {
   const dlo: Field = (x, _y, z) => smax(smax(belt(x) + 0.016 - z, z - (kit.edgeZ(x) - 0.03), 0.02), dloPoly(x, z - 0.92), 0.02);
   side = sideWindows(kit, side, dlo, { frame: 0.011, posts: [(x, z) => Math.abs(x + 0.42 - 0.05 * (z - 1.1)) - 0.028, (x, z) => Math.abs(x - 0.3 - 0.12 * (z - 1.0)) - 0.01], chrome: 0.011, look: rubber, postLook: rubber, recess: 0.008 });
   // La baguette et le bas de caisse.
-  const strip: Field = (x, _y, z) => smax(Math.abs(z - 0.505) - 0.024, smax(-(kit.archDist[0](x, z) - 0.03), -(kit.archDist[1](x, z) - 0.03), 0.01), 0.01);
+  const strip: Field = (x, _y, z) => smax(smax(Math.abs(z - 0.505) - 0.024, Math.max(x - fa, ra - x), 0.01), smax(-(kit.archDist[0](x, z) - 0.03), -(kit.archDist[1](x, z) - 0.03), 0.01), 0.01);
   const [rub, s1] = kit.split(side, strip, 0.0005);
   kit.trim(rub, rubber, 0.011, 0.004);
   if (lod === 0) {
@@ -231,7 +231,7 @@ function build(p: CarPhysics, lod: Lod): BuiltDesign {
       wheels: [wheel(0), wheel(1)], look: { caliper: LOOK.castIron, spring: { color: 0x1c1d20, rough: 0.4, metal: 0.3 }, arm: LOOK.darkSteel, damper: { color: 0x9c8a1a, rough: 0.4, metal: 0.2 } },
       towerZ: [0.76, 0.7], wheelCenter, columnTilt: 0.42, caliperSpan: [0.9, 0.7],
     },
-    platform: { floorZ: 0.23, cowlX: cowl(0), bonnetZ: 0.83, fireZ: 0.78, noseZ: 0.72, engine: { layout: 'inline', transverse: false, cover: LOOK.satin, intake: LOOK.alloy }, tips: LOOK.chrome, tipShape: 'small', tipLength: 0.24 },
+    platform: { floorZ: 0.23, cowlX: cowl(0), bonnetZ: 0.83, noseZ: 0.72, engine: { layout: 'inline', transverse: false, cover: LOOK.satin, intake: LOOK.alloy }, tips: LOOK.chrome, tipShape: 'small', tipLength: 0.24 },
   };
 }
 

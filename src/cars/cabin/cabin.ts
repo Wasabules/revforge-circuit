@@ -7,7 +7,7 @@ import { GLOW, LOOK, Soup, type Look } from '../kit/soup.ts';
 import { add, chain, lerp3, point, rotX, rotY, rotZ, scale, translation, type M4, type V3 } from '../kit/vec.ts';
 import type { BodyKit } from '../body/kit.ts';
 import { fixWinding } from '../body/details.ts';
-import { drape, keep, offset, split as splitPanel, toGeo } from '../body/panel.ts';
+import { drape, gradient, keep, offset, split as splitPanel, toGeo } from '../body/panel.ts';
 import { sideSheet, topSheet } from '../body/sheets.ts';
 
 export interface CabinSpec {
@@ -112,7 +112,7 @@ function towardX(g: Geo): Geo {
   return { p: g.p, n: g.n.map((v) => -v), i };
 }
 
-export function buildCabin(kit: BodyKit, c: CabinSpec, rigSoup: Soup, wheelBone: number, columnFrame: M4): void {
+export function buildCabin(kit: BodyKit, c: CabinSpec, rigSoup: Soup, wheelBone: number, driverBone: number, columnFrame: M4): void {
   const { physics: p, lod } = kit;
   const soup = kit.out.cabin;
   const fine = lod === 0;
@@ -128,13 +128,13 @@ export function buildCabin(kit: BodyKit, c: CabinSpec, rigSoup: Soup, wheelBone:
     inner = keep(inner, kit.F, (x, y, z) => 0.012 - c.dlo(x, y, z));
     const low = keep(inner, kit.F, (x, _y, z) => z - c.belt(x) - 0.01), high = keep(inner, kit.F, (x, _y, z) => c.belt(x) + 0.01 - z);
     // Les épaules (la tôle presque à plat, hors de l'habitacle) n'ont pas de garniture.
-    const upright = (g: typeof low): typeof low => {
-      const t: number[] = [];
-      for (let k = 0; k < g.t.length; k += 3) if ((g.n[3 * g.t[k] + 2] + g.n[3 * g.t[k + 1] + 2] + g.n[3 * g.t[k + 2] + 2]) / 3 < 0.36) t.push(g.t[k], g.t[k + 1], g.t[k + 2]);
-      return { ...g, t };
+    const n: number[] = [0, 0, 0];
+    const flat: Field = (x, y, z) => {
+      gradient(kit.F, x, y, z, n, 0);
+      return n[2] - 0.36;
     };
-    soup.addBoth(toGeo(offset(upright(low), -0.07, true)), c.main);
-    soup.addBoth(toGeo(offset(upright(high), -0.036, true)), c.headliner);
+    soup.addBoth(toGeo(offset(keep(low, kit.F, flat), -0.07, true)), c.main);
+    soup.addBoth(toGeo(offset(keep(high, kit.F, flat), -0.036, true)), c.headliner);
     if (c.roof && lod <= 1) {
       const roof = topSheet(kit.F, (x) => kit.lines.edge(x) + 0.01, c.roof[0], c.roof[1], 0.12);
       soup.addBoth(toGeo(offset(roof, -0.03, true)), c.headliner);
@@ -159,10 +159,15 @@ export function buildCabin(kit: BodyKit, c: CabinSpec, rigSoup: Soup, wheelBone:
     soup.add(upward(loft(rings, { closed: false, crease: 1 })), look);
   };
   slabAt(c.cowlX - 0.1, c.backX + 0.02, c.floorZ, c.floorZ, { ...LOOK.fabric, color: 0x161719 });
+  // Le tablier, sous le pied du pare-brise.
+  if (lod <= 1) {
+    const top = c.dashTop - 0.08, w = Math.min(half(c.cowlX - 0.1), kit.onSide(c.cowlX - 0.1, top).p[1] - 0.12);
+    soup.add(roundBox(0.02, 2 * w, top - c.floorZ, 0.008, 1), LOOK.cavity, { m: translation([c.cowlX - 0.1, 0, (top + c.floorZ) / 2]) });
+  }
   // ── Les sièges ──
   if (lod <= 2) {
     const s = seatGeo(c.seats, fine);
-    const hip: V3 = [seat[0] + 0.23, seat[1], seat[2] - 0.6];
+    const hip: V3 = [seat[0] + 0.165, seat[1], seat[2] - 0.6];
     for (const y of [hip[1], -hip[1]]) {
       const m = translation([hip[0], y, Math.max(hip[2], c.floorZ + 0.19)]);
       soup.add(s.main, c.main, { m });
@@ -204,7 +209,7 @@ export function buildCabin(kit: BodyKit, c: CabinSpec, rigSoup: Soup, wheelBone:
   // ── Le volant, sur son os ──
   if (lod <= 1) steeringWheel(c, rigSoup, wheelBone, columnFrame, fine);
   // ── Le conducteur ──
-  if (lod <= 2) driver(kit, c, soup, rigSoup, wheelBone, columnFrame);
+  if (lod <= 2) driver(kit, c, rigSoup, wheelBone, driverBone, columnFrame);
 }
 
 const scaleM = (x: number, y: number, z: number): M4 => Float64Array.of(x, 0, 0, 0, 0, y, 0, 0, 0, 0, z, 0, 0, 0, 0, 1);
@@ -298,7 +303,7 @@ function steeringWheel(c: CabinSpec, soup: Soup, bone: number, m: M4, fine: bool
 }
 
 /** Le conducteur : casque, buste, bras jusqu'au volant (les mains suivent le volant), jambes. */
-function driver(kit: BodyKit, c: CabinSpec, soup: Soup, rigSoup: Soup, wheelBone: number, column: M4): void {
+function driver(kit: BodyKit, c: CabinSpec, soup: Soup, wheelBone: number, bone: number, column: M4): void {
   const seat = kit.physics.seat;
   const fine = kit.lod === 0;
   const suit: Look = { color: c.driver.suit, rough: 0.85, metal: 0, ao: 0.9 };
@@ -313,8 +318,8 @@ function driver(kit: BodyKit, c: CabinSpec, soup: Soup, rigSoup: Soup, wheelBone
     return { o: [0, 0, 0], d: [Math.cos(a) * Math.cos(b), Math.sin(a) * Math.cos(b), Math.sin(b)], s1: 0.3 };
   });
   const [visor, shell] = splitPanel(skin, ball, (x, y, z) => Math.max(Math.abs(z - 0.012) - 0.043 + 0.8 * y * y, 0.02 - x), 0.0008);
-  soup.add(toGeo(shell), { color: c.driver.helmet, rough: 0.18, metal: 0 }, { m: translation(head) });
-  soup.add(toGeo(visor), { color: 0x030405, rough: 0.06, metal: 0.3 }, { m: translation(head) });
+  soup.add(toGeo(shell), { color: c.driver.helmet, rough: 0.18, metal: 0 }, { m: translation(head), bone });
+  soup.add(toGeo(visor), { color: 0x030405, rough: 0.06, metal: 0.3 }, { m: translation(head), bone });
   const hip: V3 = [seat[0] + 0.21, seat[1], Math.max(seat[2] - 0.6, c.floorZ + 0.19) + 0.02];
   const neck: V3 = add(head, [-0.03, 0, -0.14]);
   // Le buste.
@@ -330,15 +335,15 @@ function driver(kit: BodyKit, c: CabinSpec, soup: Soup, rigSoup: Soup, wheelBone
     }
     torso.push(ring);
   }
-  soup.add(fixWinding(loft(torso, { caps: true, crease: 2 })), suit);
+  soup.add(fixWinding(loft(torso, { caps: true, crease: 2 })), suit, { bone });
   // Les harnais.
-  if (fine) for (const s of [1, -1]) soup.add(tube([add(neck, [-0.03, s * 0.09, -0.03]), add(lerp3(hip, neck, 0.75), [0.125, s * 0.075, 0]), add(lerp3(hip, neck, 0.3), [0.135, s * 0.03, 0])], 0.014, 5), { color: 0xa01218, rough: 0.8, metal: 0 });
+  if (fine) for (const s of [1, -1]) soup.add(tube([add(neck, [-0.03, s * 0.09, -0.03]), add(lerp3(hip, neck, 0.75), [0.125, s * 0.075, 0]), add(lerp3(hip, neck, 0.3), [0.135, s * 0.03, 0])], 0.014, 5), { color: 0xa01218, rough: 0.8, metal: 0 }, { bone });
   // Les jambes.
   for (const s of [1, -1]) {
     const knee: V3 = [c.wheelCenter[0] + 0.02, seat[1] + s * 0.17, Math.min(c.wheelCenter[2] - 0.16, hip[2] + 0.16)];
     const foot: V3 = [c.wheelCenter[0] + 0.34, seat[1] + s * 0.09, c.floorZ + 0.09];
-    soup.add(tube([add(hip, [0, s * 0.08, 0]), lerp3(add(hip, [0, s * 0.09, 0]), knee, 0.5), knee, lerp3(knee, foot, 0.5), foot], (t) => 0.085 - 0.035 * t, fine ? 10 : 6, { crease: 2 }), suit);
-    soup.add(ellipsoid(0.11, 0.045, 0.045, 10, 6), dark, { m: translation(add(foot, [0.04, 0, -0.02])) });
+    soup.add(tube([add(hip, [0, s * 0.08, 0]), lerp3(add(hip, [0, s * 0.09, 0]), knee, 0.5), knee, lerp3(knee, foot, 0.5), foot], (t) => 0.085 - 0.035 * t, fine ? 10 : 6, { crease: 2 }), suit, { bone });
+    soup.add(ellipsoid(0.11, 0.045, 0.045, 10, 6), dark, { m: translation(add(foot, [0.04, 0, -0.02])), bone });
   }
   // Les bras : de l'épaule au volant ; l'avant-bras suit la main, qui suit le volant.
   for (const s of [1, -1]) {
@@ -346,13 +351,13 @@ function driver(kit: BodyKit, c: CabinSpec, soup: Soup, rigSoup: Soup, wheelBone
     const hand = point(column, [0.02, (column[5] * s > 0 ? 1 : -1) * c.wheelRadius, 0.005]);
     const elbow: V3 = add(lerp3(shoulder, hand, 0.48), [-0.02, s * 0.05, -0.12]);
     const path = [shoulder, lerp3(shoulder, elbow, 0.6), elbow, lerp3(elbow, hand, 0.5), hand];
-    rigSoup.add(tube(path, (t) => 0.06 - 0.026 * t, fine ? 10 : 6, { crease: 2 }), suit, { bone: 0, bone2: wheelBone, weight: (q) => {
+    soup.add(tube(path, (t) => 0.06 - 0.026 * t, fine ? 10 : 6, { crease: 2 }), suit, { bone, bone2: wheelBone, weight: (q) => {
       const d = Math.hypot(q[0] - hand[0], q[1] - hand[1], q[2] - hand[2]);
       const l = Math.hypot(shoulder[0] - hand[0], shoulder[1] - hand[1], shoulder[2] - hand[2]);
       const t = Math.max(0, Math.min(1, 1 - d / l));
       return t * t;
     } });
-    rigSoup.add(ellipsoid(0.045, 0.035, 0.05, 10, 8), dark, { m: translation(hand), bone: wheelBone });
+    soup.add(ellipsoid(0.045, 0.035, 0.05, 10, 8), dark, { m: translation(hand), bone: wheelBone });
   }
 }
 

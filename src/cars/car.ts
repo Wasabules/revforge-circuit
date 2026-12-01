@@ -65,7 +65,7 @@ function toGeometry(s: Soup, skinned = false): THREE.BufferGeometry {
 export function buildSoups(p: CarPhysics, lod: Lod): { soups: Partial<Record<MeshName, Soup>>; chassis: Chassis } {
   const d = DESIGNS[p.body].build(p, lod);
   const chassis = buildChassis(p, d.chassis, lod);
-  buildCabin(d.kit, d.cabin, chassis.rig.soup, chassis.steeringWheel, columnFrame(d.chassis));
+  buildCabin(d.kit, d.cabin, chassis.rig.soup, chassis.steeringWheel, chassis.driver, columnFrame(d.chassis));
   const platform = buildPlatform(p, d.platform, lod);
   const out = d.kit.out;
   const soups: Partial<Record<MeshName, Soup>> = { paint: out.paint, accent: out.accent, trim: out.trim, glass: out.glass, lens: out.lens, rig: chassis.rig.soup };
@@ -374,8 +374,8 @@ export class CarModel {
   setExplode(a: number): void {
     this.explodeAmount = a;
     for (const l of this.levels.values()) {
-      l.groups.shell.position.z = 1.15 * a * (0.6 + 0.4 * this.physics.height);
-      l.groups.cabin.position.z = 0.62 * a;
+      l.groups.shell.position.z = 1.75 * a * (0.6 + 0.4 * this.physics.height);
+      l.groups.cabin.position.z = 0.9 * a;
     }
     this.update(this.state);
   }
