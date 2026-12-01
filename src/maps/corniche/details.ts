@@ -1,7 +1,7 @@
 // Le bord de la route : bornes, panneaux, chevrons, fils téléphoniques, le belvédère, la fourche ; au large, les îles, le phare et les voiles.
 import * as THREE from 'three';
 import type { V3 } from '../../cars/kit/vec.ts';
-import { clamp, fbm, hash2, noise2, ridged, smooth } from '../kit/num.ts';
+import { fbm, hash2, ridged, smooth } from '../kit/num.ts';
 import type { Road } from '../kit/road.ts';
 import { clearance } from '../kit/scatter.ts';
 import type { Layer } from '../scene/base.ts';
@@ -354,5 +354,3 @@ export class SailLayer implements Layer {
     this.object.dispose();
   }
 }
-void noise2;
-void clamp;

@@ -6,13 +6,10 @@ import type { Wall } from '../types.ts';
 import { Decor, paint, type Paint } from '../scene/decor.ts';
 import { VAULTS, VIADUCT_JOINTS, VIADUCT_PIERS, vaultAt, type CornicheMap, type Vault } from './map.ts';
 import { WORKS } from './layout.ts';
-import { HUMPS } from './layout.ts';
 
 /** Les pierres du pays : un calcaire clair, un peu roux. */
 export const STONE = [0xc4b8a1, 0xb9ac94, 0xcdc2ac, 0xb2a48c, 0xbfb29b].map((c) => paint(c, 0.95));
-export const RENDER = paint(0xcfc5b2, 0.92);
 const CONCRETE = paint(0xbdb7aa, 0.9), CONCRETE_DARK = paint(0xa39d90, 0.92);
-const SHADOW = paint(0x3a352d, 1);
 
 interface Strip {
   p: V3[];
@@ -391,7 +388,6 @@ export function gallery(d: Decor, map: CornicheMap): void {
     d.fine = false;
     d.world();
   }
-  void SHADOW;
 }
 
 /** La part de jour sur la chaussée d'un tronçon couvert (1 : dehors) : les lampes en éclairent des flaques. */
@@ -411,5 +407,3 @@ export function buried(s: number): number {
   for (const v of VAULTS) t = Math.max(t, (v.name === 'tunnel' ? 1 : 0.35) * Math.min(smooth(v.s0 - 16, v.s0 + 26, s), smooth(v.s1 + 16, v.s1 - 26, s)));
   return t;
 }
-export { HUMPS };
-void hash2;

@@ -21,10 +21,10 @@ import { Sky } from '../scene/sky.ts';
 import { SailLayer, isles, lighthouse, roadside } from './details.ts';
 import { ShrubLayer, type Shrub } from './flora.ts';
 import { ALONG, ROCK, STEPS, backCountry, brow, buildLand, setStreets } from './land.ts';
-import { WORKS } from './layout.ts';
+import { HUMPS, WORKS } from './layout.ts';
 import { BOX, PATCHES, PATCH_STEP, VAULTS, VIADUCT_JOINTS, type CornicheMap } from './map.ts';
 import { across, stepAt } from './ribbons.ts';
-import { HUMPS, archBridge, buried, daylight, gallery, masonry, parapet, tunnel, viaduct } from './works.ts';
+import { archBridge, buried, daylight, gallery, masonry, parapet, tunnel, viaduct } from './works.ts';
 import { shadeLand } from './shadows.ts';
 import { village } from './village.ts';
 

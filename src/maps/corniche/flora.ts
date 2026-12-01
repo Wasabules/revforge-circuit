@@ -1,7 +1,7 @@
 // La garrigue de près : agaves, figuiers de Barbarie, genêts et coussins gris, semés par la carte, instanciés. Au bout de leur portée, ils rentrent en
 // terre (la même règle que les rochers) : rien ne surgit.
 import * as THREE from 'three';
-import { Rng, hash2 } from '../kit/num.ts';
+import { Rng } from '../kit/num.ts';
 import type { Layer } from '../scene/base.ts';
 import { toLight, touches, type CascadeSize, type LightAxes, type Spot } from '../scene/cascades.ts';
 import { casterMaterial, decorMaterial } from '../scene/decor.ts';
@@ -72,13 +72,13 @@ function agave(): THREE.BufferGeometry {
 function bushy(seed: number, leaf: readonly number[], dots: number | null, share: number, flat: number): THREE.BufferGeometry {
   const m = new Mesh(), rng = new Rng(seed);
   const lumps = Array.from({ length: 6 }, (_, k) => [0.42 * Math.cos(k * 2.4) * Math.sqrt(k / 5), 0.42 * Math.sin(k * 2.4) * Math.sqrt(k / 5), (0.34 + 0.22 * rng.next()) * flat, 0.36 + 0.14 * rng.next()]);
-  for (let k = 0; k < 150; k++) {
+  for (let k = 0; k < 118; k++) {
     const l = lumps[k % lumps.length];
     const zz = rng.range(-0.25, 1), a = rng.next() * 6.283, rr = Math.sqrt(Math.max(0, 1 - zz * zz)), n = [Math.cos(a) * rr, Math.sin(a) * rr, zz];
     const rad = l[3] * rng.range(0.8, 1.05);
     const c = [l[0] + n[0] * rad, l[1] + n[1] * rad, Math.max(0.02, l[2] + n[2] * rad * flat)];
     const flower = dots !== null && n[2] > 0.05 && rng.next() < share;
-    const color = flower ? dots! : leaf[rng.int(leaf.length)], s = flower ? 0.07 : rng.range(0.1, 0.17);
+    const color = flower ? dots! : leaf[rng.int(leaf.length)], s = flower ? 0.07 : rng.range(0.115, 0.19);
     const t = [-n[1] + rng.range(-0.4, 0.4), n[0] + rng.range(-0.4, 0.4), rng.range(-0.5, 0.5)], q = Math.hypot(...t) || 1;
     const u = t.map((v) => (v / q) * s), v = [n[1] * u[2] - n[2] * u[1], n[2] * u[0] - n[0] * u[2], n[0] * u[1] - n[1] * u[0]];
     const ao = 0.35 + 0.65 * Math.min(1, c[2] / 0.7), light = rng.range(0.82, 1.15);
@@ -203,4 +203,3 @@ export class ShrubLayer implements Layer, ShadowSource {
     this.casterMaterial.dispose();
   }
 }
-void hash2;

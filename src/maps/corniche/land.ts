@@ -872,8 +872,7 @@ export function brow(map: CornicheMap, s0: number, dir: 1 | -1, high: number, ma
     const u = -0.2 + i * 1.6, d = -half + (2 * half * j) / (nd - 1), o = i * nd + j;
     const [x, y] = map.main.point(s0 + dir * u, d);
     const t = map.relief.terrain.height(x, y);
-    const [lean, light] = strata(x, y, road + high + 2 * u);
-    void light;
+    const [lean] = strata(x, y, road + high + 2 * u);
     X[o] = x;
     Y[o] = y;
     Z[o] = Math.min(t - 0.3, road + high - 0.2 + u * (2.1 + 0.5 * lean) + 0.4 * Math.max(0, Math.abs(d) - 13));

@@ -1,7 +1,6 @@
 // La Corniche : une route côtière de neuf kilomètres, ouverte aux deux bouts, à flanc de falaise autour d'une grande baie. Des calanques, une
 // galerie à arcades, une faille, un viaduc courbe, un village, un tunnel sous un cap que l'ancienne route contourne, de longues accélérations.
 // Le sol est une seule hauteur : sous un pont, c'est le tablier ; dans un tunnel, la chaussée. Le décor dessine ce qu'il y a dessous et dessus.
-import { areaPad, type AreaSpec } from '../kit/areas.ts';
 import { blockWall, finishMap, poseOn, propAt, rescueOn, wallAlong, wallThrough, type Block, type BuiltMap } from '../kit/build.ts';
 import { Ground, type Pad, type PadState } from '../kit/ground.ts';
 import { Rng, clamp, fbm, hash2, mix, noise2, plateau, smooth } from '../kit/num.ts';
@@ -144,7 +143,6 @@ export interface CornicheMap extends BuiltMap {
   /** Où le relief ignore la route : ponts et tunnels. */
   free: readonly (readonly (readonly [number, number])[])[];
   shore: readonly (readonly [number, number])[];
-  areas: readonly AreaSpec[];
 }
 
 /** La raideur du déblai : une paroi. */
@@ -345,11 +343,10 @@ export function buildCorniche(): CornicheMap {
     const edge = k % 3 !== 0;
     pads.push(edge ? new PatchPad(main, s, side * 2.9, 1.6 + 2.2 * hash2(k, 3, 47), 0.35, 1.75, -0.025 - 0.019 * hash2(k, 4, 47)) : new PatchPad(main, s, side * (0.6 + 1.4 * hash2(k, 5, 47)), 0.3, 1.0, 1.45, 0.02 + 0.012 * hash2(k, 6, 47)));
   }
-  const areas: AreaSpec[] = [];
   const ground = new Ground({
     terrain: relief.terrain,
     roads,
-    pads: [...pads, ...areas.map(areaPad)],
+    pads,
     bounds: BOX,
     base: (x, y, z, slope) => (slope > 0.9 || z < 1.4 || (z < 40 && Math.abs(x - place[0]) < 110 && Math.abs(y - place[1]) < 70) ? 'gravel' : 'grass'),
   });
@@ -616,7 +613,7 @@ export function buildCorniche(): CornicheMap {
       return Infinity;
     },
   });
-  return { ...built, main, cape, relief, leave, join, guards, blocks, plants, rocks, faces, turn, straight, free, shore, areas };
+  return { ...built, main, cape, relief, leave, join, guards, blocks, plants, rocks, faces, turn, straight, free, shore };
 }
 
 /** Un tracé fait de morceaux de routes mis bout à bout ; les portes : [morceau, abscisse]. */
