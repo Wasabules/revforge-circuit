@@ -21,26 +21,55 @@ export interface AreaSpec {
   wet?: boolean;
 }
 
-/** La distance signée au bord d'une forme (négative dedans). */
-export function shapeDistance(s: Shape, x: number, y: number): number {
-  const dx = x - s.x, dy = y - s.y;
-  if (s.kind === 'disc') return Math.sqrt(dx * dx + dy * dy) - s.r;
-  if (s.kind === 'ring') return Math.abs(Math.sqrt(dx * dx + dy * dy) - s.r) - s.half;
-  const a = s.a ?? 0, r = s.r ?? 0;
-  const c = Math.cos(a), q = Math.sin(a);
-  const u = Math.abs(dx * c + dy * q) - s.hx + r, v = Math.abs(-dx * q + dy * c) - s.hy + r;
-  const ou = u > 0 ? u : 0, ov = v > 0 ? v : 0;
-  const inner = u > v ? u : v;
-  return Math.sqrt(ou * ou + ov * ov) + (inner < 0 ? inner : 0) - r;
+/** Les formes d'une aire, prêtes à lire : sinus et cosinus compris. */
+const compiled = new WeakMap<AreaSpec, Float64Array>();
+function compile(a: AreaSpec): Float64Array {
+  const known = compiled.get(a);
+  if (known) return known;
+  // [sorte, x, y, hx ou r, hy ou demi-largeur, arrondi, cos, sin]
+  const t = new Float64Array(8 * a.shapes.length);
+  a.shapes.forEach((s, i) => {
+    const o = 8 * i;
+    t[o] = s.kind === 'rect' ? 0 : s.kind === 'disc' ? 1 : 2;
+    t[o + 1] = s.x;
+    t[o + 2] = s.y;
+    if (s.kind === 'rect') {
+      t[o + 3] = s.hx;
+      t[o + 4] = s.hy;
+      t[o + 5] = s.r ?? 0;
+      t[o + 6] = Math.cos(s.a ?? 0);
+      t[o + 7] = Math.sin(s.a ?? 0);
+    } else {
+      t[o + 3] = s.r;
+      if (s.kind === 'ring') t[o + 4] = s.half;
+    }
+  });
+  compiled.set(a, t);
+  return t;
 }
 
-/** La réunion des formes d'une aire. */
+/** La distance signée au bord d'une aire, réunion de ses formes (négative dedans). */
 export function areaDistance(a: AreaSpec, x: number, y: number): number {
+  return distanceIn(compile(a), a.fillet ?? 0, x, y);
+}
+
+function distanceIn(t: Float64Array, k: number, x: number, y: number): number {
   let d = 1e9;
-  const k = a.fillet ?? 0;
-  for (let i = 0; i < a.shapes.length; i++) {
-    const e = shapeDistance(a.shapes[i], x, y);
+  for (let o = 0; o < t.length; o += 8) {
+    const dx = x - t[o + 1], dy = y - t[o + 2];
+    let e: number;
+    if (t[o] === 0) {
+      const r = t[o + 5];
+      const p = dx * t[o + 6] + dy * t[o + 7], q = dy * t[o + 6] - dx * t[o + 7];
+      const u = (p < 0 ? -p : p) - t[o + 3] + r, v = (q < 0 ? -q : q) - t[o + 4] + r;
+      if (u > 0 && v > 0) e = Math.sqrt(u * u + v * v) - r;
+      else e = (u > v ? u : v) - r;
+    } else {
+      const l = Math.sqrt(dx * dx + dy * dy) - t[o + 3];
+      e = t[o] === 1 ? l : (l < 0 ? -l : l) - t[o + 4];
+    }
     if (k > 0 && d < 1e8) {
+      if (e - d >= k) continue;
       const h = clamp(0.5 + (0.5 * (d - e)) / k, 0, 1);
       d = d + (e - d) * h - k * h * (1 - h);
     } else if (e < d) d = e;
@@ -63,10 +92,11 @@ const boxOf = (a: AreaSpec, margin: number): Pad['box'] => {
 
 /** L'aire, pour le sol : dedans, son revêtement et son adhérence. */
 export function areaPad(a: AreaSpec): Pad {
+  const t = compile(a), k = a.fillet ?? 0;
   return {
     box: boxOf(a, (a.fillet ?? 0) * 0.5),
     apply(x: number, y: number, s: PadState): void {
-      if (areaDistance(a, x, y) > 0) return;
+      if (distanceIn(t, k, x, y) > 0) return;
       s.surface = a.surface;
       s.grip = a.grip ?? 1;
     },

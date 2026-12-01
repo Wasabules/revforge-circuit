@@ -11,37 +11,70 @@ const sample: GroundSample = { height: 0, normal: [0, 0, 1], surface: 'grass', g
 
 /** Les sommets d'un sol : position, normale, huit poids, repère de route, et le reste (gomme, occlusion). */
 export class GroundSoup {
-  pos: number[] = [];
-  nor: number[] = [];
-  matA: number[] = [];
-  matB: number[] = [];
-  road: number[] = [];
-  extra: number[] = [];
-  get count(): number {
-    return this.pos.length / 3;
+  private pos = new Float32Array(3 * 2048);
+  private nor = new Int16Array(4 * 2048);
+  private matA = new Uint8Array(4 * 2048);
+  private matB = new Uint8Array(4 * 2048);
+  private road = new Float32Array(4 * 2048);
+  private extra = new Uint8Array(4 * 2048);
+  count = 0;
+  private grow(): void {
+    const n = 2 * (this.pos.length / 3);
+    const f = (a: Float32Array, k: number): Float32Array<ArrayBuffer> => { const b = new Float32Array(k * n); b.set(a); return b; };
+    const u = (a: Uint8Array): Uint8Array<ArrayBuffer> => { const b = new Uint8Array(4 * n); b.set(a); return b; };
+    const i = new Int16Array(4 * n);
+    i.set(this.nor);
+    this.pos = f(this.pos, 3);
+    this.nor = i;
+    this.matA = u(this.matA);
+    this.matB = u(this.matB);
+    this.road = f(this.road, 4);
+    this.extra = u(this.extra);
   }
   vertex(x: number, y: number, z: number, n: ArrayLike<number>, w: ArrayLike<number>, s: number, d: number, e: number, line: number, gum = 0, ao = 1, mark = 0): number {
-    const at = this.count;
-    this.pos.push(x, y, z);
-    this.nor.push(n[0], n[1], n[2]);
-    for (let k = 0; k < 4; k++) this.matA.push(w[k]);
-    for (let k = 4; k < 8; k++) this.matB.push(w[k]);
-    this.road.push(s, d, e, line);
-    this.extra.push(gum, ao, mark, 0);
+    const at = this.count++;
+    if (3 * at >= this.pos.length) this.grow();
+    const { pos, nor, matA, matB, road, extra } = this;
+    const o = 3 * at, q = 4 * at;
+    pos[o] = x;
+    pos[o + 1] = y;
+    pos[o + 2] = z;
+    for (let k = 0; k < 3; k++) nor[q + k] = Math.round(32767 * clamp(n[k], -1, 1));
+    for (let k = 0; k < 4; k++) {
+      matA[q + k] = Math.round(255 * clamp(w[k], 0, 1));
+      matB[q + k] = Math.round(255 * clamp(w[k + 4], 0, 1));
+    }
+    road[q] = s;
+    road[q + 1] = d;
+    road[q + 2] = e;
+    road[q + 3] = line;
+    extra[q] = Math.round(255 * clamp(gum, 0, 1));
+    extra[q + 1] = Math.round(255 * clamp(ao, 0, 1));
+    extra[q + 2] = Math.round(255 * clamp(mark, 0, 1));
+    return at;
+  }
+  /** Recopie un sommet, abaissé. */
+  lower(v: number, by: number): number {
+    const at = this.count++;
+    if (3 * at >= this.pos.length) this.grow();
+    this.pos.copyWithin(3 * at, 3 * v, 3 * v + 3);
+    this.pos[3 * at + 2] -= by;
+    this.nor.copyWithin(4 * at, 4 * v, 4 * v + 4);
+    this.matA.copyWithin(4 * at, 4 * v, 4 * v + 4);
+    this.matB.copyWithin(4 * at, 4 * v, 4 * v + 4);
+    this.road.copyWithin(4 * at, 4 * v, 4 * v + 4);
+    this.extra.copyWithin(4 * at, 4 * v, 4 * v + 4);
     return at;
   }
   attributes(): Record<string, THREE.BufferAttribute> {
-    const u8 = (a: number[]): THREE.BufferAttribute => new THREE.BufferAttribute(Uint8Array.from(a, (v) => Math.round(255 * clamp(v, 0, 1))), 4, true);
     const n = this.count;
-    const nor = new Int16Array(4 * n);
-    for (let i = 0; i < n; i++) for (let k = 0; k < 3; k++) nor[4 * i + k] = Math.round(32767 * clamp(this.nor[3 * i + k], -1, 1));
     return {
-      position: new THREE.BufferAttribute(new Float32Array(this.pos), 3),
-      normal: new THREE.BufferAttribute(nor, 4, true),
-      aMatA: u8(this.matA),
-      aMatB: u8(this.matB),
-      aRoad: new THREE.BufferAttribute(new Float32Array(this.road), 4),
-      aExtra: u8(this.extra),
+      position: new THREE.BufferAttribute(this.pos.slice(0, 3 * n), 3),
+      normal: new THREE.BufferAttribute(this.nor.slice(0, 4 * n), 4, true),
+      aMatA: new THREE.BufferAttribute(this.matA.slice(0, 4 * n), 4, true),
+      aMatB: new THREE.BufferAttribute(this.matB.slice(0, 4 * n), 4, true),
+      aRoad: new THREE.BufferAttribute(this.road.slice(0, 4 * n), 4),
+      aExtra: new THREE.BufferAttribute(this.extra.slice(0, 4 * n), 4, true),
     };
   }
 }
@@ -73,6 +106,8 @@ export class LodTile {
     this.mesh = new THREE.Mesh(this.levels[0], material);
     this.mesh.matrixAutoUpdate = false;
     this.mesh.receiveShadow = true;
+    // Le sol se dessine après ce qui le cache (arbres, bâti, voitures) : c'est la matière la plus chère.
+    this.mesh.renderOrder = 5;
   }
   /** `distance` : de l'œil au bord de la tuile ; `steps` : où passer à la finesse suivante. */
   select(distance: number, steps: readonly number[]): void {
@@ -391,10 +426,7 @@ export function terrainTiles(ground: Ground, extents: readonly RibbonExtent[], b
     for (let b = 0; b < tile; b++) edge.push(b * row + tile);
     for (let a = tile; a > 0; a--) edge.push(tile * row + a);
     for (let b = tile; b > 0; b--) edge.push(b * row);
-    for (const v of edge) {
-      const w = [0, 1, 2, 3].map((k) => soup.matA[4 * v + k]).concat([0, 1, 2, 3].map((k) => soup.matB[4 * v + k]));
-      skirt.push(soup.vertex(soup.pos[3 * v], soup.pos[3 * v + 1], soup.pos[3 * v + 2] - cell * 0.6, [soup.nor[3 * v], soup.nor[3 * v + 1], soup.nor[3 * v + 2]], w, 0, 0, 60, 0, 0, soup.extra[4 * v + 1], soup.extra[4 * v + 2]));
-    }
+    for (const v of edge) skirt.push(soup.lower(v, cell * 0.6));
     const indices: number[][] = [];
     for (let jump = 1; jump <= 8; jump *= 2) {
       const idx: number[] = [];
@@ -473,6 +505,7 @@ export function farLand(ground: Ground, box: { x0: number; x1: number; y0: numbe
   g.computeBoundingSphere();
   const mesh = new THREE.Mesh(g, material);
   mesh.matrixAutoUpdate = false;
+  mesh.renderOrder = 6;
   return mesh;
 }
 

@@ -4,7 +4,7 @@ import type { MapSceneOptions } from '../types.ts';
 import { areasGlsl } from '../kit/areas.ts';
 import { fbm, smooth } from '../kit/num.ts';
 import type { Look } from '../kit/road.ts';
-import { BaseScene } from '../scene/base.ts';
+import { BaseScene, breathe } from '../scene/base.ts';
 import { controlTower, flag, truck } from '../scene/buildings.ts';
 import { Decor, paint } from '../scene/decor.ts';
 import { GRASS_KINDS, GrassLayer } from '../scene/grass.ts';
@@ -21,14 +21,14 @@ import { AREAS, COBBLES, GROUNDS_BOX, HUMPS, HUMPS_X, LANES, RAMPS, RING, WASHBO
 /** La finesse de chaque piste : pas le long, pas en travers, matière. */
 export const STRIPS: readonly (readonly [number, number, Look])[] = [[0.15, 0.15, 'concrete'], [0.0875, 1.2, 'concrete'], [0.35, 0.3, 'asphalt'], [0.15, 2, 'asphalt']];
 
-export function essaisScene(map: EssaisMap, options: MapSceneOptions): BaseScene {
+export async function essaisScene(map: EssaisMap, options: MapSceneOptions): Promise<BaseScene> {
   const q = options.quality;
   const sky = new Sky({
     azimuth: -112, elevation: 50, sun: 0xfff6e6, sunPower: 3.6, glow: 0xfff0d8, glowPower: 0.35,
     zenith: 0x1a5cae, mid: 0x78b0e2, horizon: 0xd4e4ee, bounce: 0x74756a,
     clouds: { cover: 0.5, soft: 0.1, light: 0xffffff, dark: 0xa7b5c6, scale: 1.35, alpha: 1, high: 0.25 },
     ambient: 0.85, fog: { color: 0xcbdde9, density: 0.00034 }, exposure: 1, shadow: { size: 120, map: q === 'low' ? 1024 : q === 'high' ? 4096 : 2048 },
-  }, true);
+  }, q !== 'low');
   const scene = new BaseScene(sky, options);
   const ground = map.groundModel;
   const at = (x: number, y: number): V3 => [x, y, ground.height(x, y)];
@@ -113,13 +113,15 @@ export function essaisScene(map: EssaisMap, options: MapSceneOptions): BaseScene
   scene.add({ object: fence.finish().object, dispose: () => fence.dispose() });
   scene.add(d.build({ far: 1400, near: q === 'low' ? 100 : 200, shadows: q !== 'low' }));
 
+  await breathe();
+
   // ── Le sol ──
   const G = lookIndex('grass'), M = lookIndex('meadow'), D = lookIndex('dirt');
   const inner = (x: number, y: number): number => Math.hypot(Math.max(0, Math.abs(x) - RING.straight - 60), y) - RING.radius - 30;
   const cover = (x: number, y: number, _z: number, slope: number, out: Float32Array): void => {
     out.fill(0);
     const wild = smooth(-0.2, 0.35, fbm(x / 90, y / 90, 2, 77)) * (0.35 + 0.65 * smooth(6, 50, inner(x, y)));
-    const wood = smooth(0.15, 0.35, fbm(x / 190 + 2, y / 190, 3, 502) + 0.5 * smooth(60, 320, inner(x, y))) * smooth(20, 40, inner(x, y));
+    const wood = smooth(0.15, 0.35, fbm(x / 190 + 2, y / 190, 3, 502) + 0.62 * smooth(44, 130, inner(x, y)) * (y > 0 ? 0.2 + 0.8 * smooth(130, 300, Math.abs(x) + 70 * fbm(x / 70, y / 70, 2, 507) + 0.35 * (y - 300)) : 1)) * smooth(20, 40, inner(x, y));
     out[D] = Math.max(0.7 * wood, inner(x, y) > 0 ? 0.5 * smooth(0.6, 0.95, slope) : 0);
     out[M] = (1 - out[D]) * wild;
     out[G] = (1 - out[D]) * (1 - wild);
@@ -192,6 +194,7 @@ vec3 paintTone(float s, float d, float e) { return vec3(0.78, 0.78, 0.75); }
   const ribbons: LodTile[] = [];
   ground.roads.forEach((_, i) => ribbons.push(...ribbonTiles(ground, i, extents[i], { ground: cover, gum: () => (i === 0 ? 0.12 : 0.3), line: i === 0 ? () => -2.6 : undefined }, material.material)));
   const strips = map.lanes.map((l, i) => fineStrip(ground, l.box, ...STRIPS[i], material.fine, l.spec.fade));
+  await breathe();
   scene.addGround(
     material,
     terrainTiles(ground, extents, GROUNDS_BOX, { ground: cover, cell: 4, tile: 64 }, material.terrain),
@@ -203,6 +206,7 @@ vec3 paintTone(float s, float d, float e) { return vec3(0.78, 0.78, 0.75); }
       radius: 7000, rings: 36, around: 240,
     }, material.terrain),
   );
+  await breathe();
   const leaf = new PlantLayer(map.plants, { near: q === 'low' ? 24 : q === 'high' ? 70 : 42, middle: q === 'low' ? 60 : q === 'high' ? 170 : 105, far: 1700, sun: sky.direction, sunColor: 0xfff4dc, shadows: q !== 'low', ambient: sky.ambient });
   scene.add(leaf);
   if (q !== 'low') {

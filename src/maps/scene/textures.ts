@@ -99,7 +99,7 @@ export const DETAIL = { asphalt: 0, concrete: 1, gravel: 2, dirt: 3, grass: 4, r
 
 let detailCache: THREE.DataArrayTexture | null = null;
 /** Le détail du sol ; partagé entre les cartes, jamais libéré (4 Mo). */
-export function detailTexture(anisotropy = 4): THREE.DataArrayTexture {
+export function detailTexture(anisotropy = 3): THREE.DataArrayTexture {
   if (detailCache) return detailCache;
   const size = 512, n = size * size, layers = 6;
   const data = new Uint8Array(4 * n * layers);
@@ -225,7 +225,6 @@ export function noiseTexture(): THREE.DataTexture {
   t.minFilter = THREE.LinearMipmapLinearFilter;
   t.magFilter = THREE.LinearFilter;
   t.generateMipmaps = true;
-  t.anisotropy = 4;
   t.needsUpdate = true;
   noiseCache = t;
   return t;

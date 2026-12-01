@@ -219,7 +219,7 @@ export function buildEssais(): EssaisMap {
     box, spacing: 9, seed: 501, clear: 7,
     blocked: (x, y) => (inner(x, y) < 26 && !(inner(x, y) < -24 && Math.abs(x) > 296 && Math.abs(y) < 120)) || (x > -150 && x < 130 && y > 190 && y < 300),
     pick: (x, y, rng) => {
-      const w = fbm(x / 190 + 2, y / 190, 3, 502) + 0.5 * smooth(60, 320, inner(x, y));
+      const w = fbm(x / 190 + 2, y / 190, 3, 502) + 0.62 * smooth(44, 130, inner(x, y)) * (y > 0 ? 0.2 + 0.8 * smooth(130, 300, Math.abs(x) + 70 * fbm(x / 70, y / 70, 2, 507) + 0.35 * (y - 300)) : 1);
       const u = rng.next();
       // Deux bosquets, dans les ronds-points des virages.
       if (inner(x, y) < 0) return fbm(x / 60, y / 60, 2, 505) > 0.12 && u < 0.5 ? { species: u < 0.2 ? 'birch' : u < 0.36 ? 'oak' : 'bush', scale: rng.range(0.6, 1) } : null;

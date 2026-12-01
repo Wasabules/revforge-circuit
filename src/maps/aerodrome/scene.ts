@@ -4,7 +4,7 @@ import type { MapSceneOptions } from '../types.ts';
 import { areaDistance, areasGlsl, textGlsl } from '../kit/areas.ts';
 import { strokes } from '../kit/glyphs.ts';
 import { Rng, fbm, hash2, smooth } from '../kit/num.ts';
-import { BaseScene } from '../scene/base.ts';
+import { BaseScene, breathe } from '../scene/base.ts';
 import { controlTower, flag, hangar, house, lightPlane, tent, truck, type HouseStyle } from '../scene/buildings.ts';
 import { Decor, paint } from '../scene/decor.ts';
 import { CELL } from '../scene/foliage.ts';
@@ -20,14 +20,14 @@ import { AREAS, BUILDINGS, DRAG, FIELD, PAVED, SKIDPAD, type AerodromeMap } from
 
 const BRICK: HouseStyle = { walls: [0x9a6a52, 0xa5755c, 0xb9b2a4], roofs: [0x5d5f61, 0x6b4d42], shutters: [0x4f5a5f, 0x3c4a42] };
 
-export function aerodromeScene(map: AerodromeMap, options: MapSceneOptions): BaseScene {
+export async function aerodromeScene(map: AerodromeMap, options: MapSceneOptions): Promise<BaseScene> {
   const q = options.quality;
   const sky = new Sky({
     azimuth: 222, elevation: 44, sun: 0xfff6e8, sunPower: 1.55, glow: 0xfff3e0, glowPower: 0.3,
     zenith: 0xa9b7c4, mid: 0xc3ccd3, horizon: 0xdfe2e2, bounce: 0x7b7a6c,
     clouds: { cover: 0.36, soft: 0.34, light: 0xf2f4f5, dark: 0xb4bcc4, scale: 0.85, alpha: 0.9, high: 0.2 },
     ambient: 1.2, fog: { color: 0xd3d8da, density: 0.00062 }, exposure: 0.98, disc: 0, shadow: { size: 110, map: q === 'low' ? 1024 : q === 'high' ? 4096 : 2048, radius: 5 }, cloudSpeed: 0.006,
-  }, true);
+  }, q !== 'low');
   const scene = new BaseScene(sky, options);
   const ground = map.groundModel;
   const at = (x: number, y: number): V3 => [x, y, ground.height(x, y)];
@@ -121,6 +121,8 @@ export function aerodromeScene(map: AerodromeMap, options: MapSceneOptions): Bas
   fence.posts(d, loop, 0, 2.2, 6);
   scene.add({ object: fence.finish().object, dispose: () => fence.dispose() });
   scene.add(d.build({ far: 1700, near: q === 'low' ? 110 : 230, shadows: q !== 'low' }));
+
+  await breathe();
 
   // ── Le sol ──
   const G = lookIndex('grass'), M = lookIndex('meadow'), D = lookIndex('dirt'), H = lookIndex('rock');
@@ -251,6 +253,7 @@ vec3 paintTone(float s, float d, float e) {
 `,
   });
   void PAVED;
+  await breathe();
   scene.addGround(
     material,
     terrainTiles(ground, [], FIELD, { ground: cover, cell: 8, tile: 32 }, material.material),
@@ -263,6 +266,7 @@ vec3 paintTone(float s, float d, float e) {
     }, ao: (x, y) => 1 - 0.45 * smooth(0.0, 0.16, fbm(x / 420 + 2, y / 420, 3, 302) + 0.16 * smooth(1800, 4500, Math.hypot(x, y))), radius: 7500, rings: 34, around: 240 }, material.terrain),
   );
 
+  await breathe();
   const leaf = new PlantLayer(map.plants, { near: q === 'low' ? 20 : q === 'high' ? 60 : 36, middle: q === 'low' ? 60 : q === 'high' ? 160 : 100, far: 2000, sun: sky.direction, sunColor: 0xffffff, translucency: 0.5, shadows: q !== 'low', ambient: sky.ambient, tints: { bush: 0xe9e0a8 } });
   scene.add(leaf);
   if (q !== 'low') {

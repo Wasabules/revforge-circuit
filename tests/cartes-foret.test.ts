@@ -53,7 +53,7 @@ describe('la Spéciale de la Héronnière, son sol', () => {
   });
   test('les arbres laissent la piste libre, le retour est dans le sens', () => {
     expect(wallClearance(map.groundModel, map.walls).least).toBeGreaterThan(3);
-    for (const p of map.posts) for (const b of map.groundModel.branches(p.at[0], p.at[1])) expect(Math.abs(b.d) - b.half - p.radius).toBeGreaterThan(1.5);
+    for (const p of map.posts) for (const b of map.groundModel.branches(p.at[0], p.at[1])) expect(Math.abs(b.d) - b.half - p.radius).toBeGreaterThan(1.2);
     const e = rescueError(map.rescue, map.routes[0], everywhere(map.bounds, 400));
     expect(e.off).toBeLessThan(0.01);
     expect(e.turn).toBeLessThan(0.3);

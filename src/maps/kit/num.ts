@@ -57,9 +57,14 @@ export function hash2(x: number, y: number, seed = 0): number {
   return ((h ^ (h >>> 15)) >>> 0) / 4294967296;
 }
 
+// Les directions du bruit : une table, plutôt qu'un sinus par case.
+const DIR_X = Float64Array.from({ length: 256 }, (_, i) => Math.cos((i / 128) * Math.PI)), DIR_Y = Float64Array.from({ length: 256 }, (_, i) => Math.sin((i / 128) * Math.PI));
 const grad = (ix: number, iy: number, seed: number, dx: number, dy: number): number => {
-  const a = hash2(ix, iy, seed) * 6.283185307179586;
-  return Math.cos(a) * dx + Math.sin(a) * dy;
+  let h = Math.imul(ix, 374761393) ^ Math.imul(iy, 668265263) ^ Math.imul(seed, 2147483647 - 59);
+  h = Math.imul(h ^ (h >>> 13), 1274126177);
+  h = Math.imul(h ^ (h >>> 16), 2246822519);
+  h = (h ^ (h >>> 15)) >>> 24;
+  return DIR_X[h] * dx + DIR_Y[h] * dy;
 };
 
 /** Un bruit de gradient, de −1 à 1 environ, dérivée seconde continue. */

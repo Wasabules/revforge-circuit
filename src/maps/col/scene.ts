@@ -3,7 +3,7 @@ import type { V3 } from '../../cars/kit/vec.ts';
 import type { MapSceneOptions } from '../types.ts';
 import { Rng, fbm, hash2, ridged, smooth } from '../kit/num.ts';
 import { clearance } from '../kit/scatter.ts';
-import { BaseScene } from '../scene/base.ts';
+import { BaseScene, breathe } from '../scene/base.ts';
 import { MOUNTAIN, church, flag, house } from '../scene/buildings.ts';
 import { Decor, paint } from '../scene/decor.ts';
 import { CELL } from '../scene/foliage.ts';
@@ -18,14 +18,14 @@ import { bakeShade, type ShadeBlock } from '../scene/shade.ts';
 import { Sky } from '../scene/sky.ts';
 import { COL, mountain, type ColMap } from './map.ts';
 
-export function colScene(map: ColMap, options: MapSceneOptions): BaseScene {
+export async function colScene(map: ColMap, options: MapSceneOptions): Promise<BaseScene> {
   const q = options.quality;
   const sky = new Sky({
     azimuth: 206, elevation: 21, sun: 0xffd0a0, sunPower: 4.1, glow: 0xffb46c, glowPower: 0.62,
     zenith: 0x2c5d9c, mid: 0x92acc0, horizon: 0xecd6b6, bounce: 0x7d7160,
     clouds: { cover: 0.5, soft: 0.2, light: 0xfff0dc, dark: 0xa0a6b4, scale: 1.1, alpha: 0.85, high: 0.45 },
     ambient: 0.95, fog: { color: 0xd6c9ba, density: 0.00021 }, exposure: 1.12, shadow: { size: 120, map: q === 'low' ? 1024 : q === 'high' ? 4096 : 2048 }, cloudSpeed: 0.003,
-  }, true);
+  }, q !== 'low');
   const scene = new BaseScene(sky, options);
   const { road, hairpins, zones } = map;
   const L = road.length;
@@ -36,8 +36,12 @@ export function colScene(map: ColMap, options: MapSceneOptions): BaseScene {
   };
   const at = (x: number, y: number): V3 => [x, y, ground.height(x, y)];
 
-  const d = new Decor(240);
-  const blocks: ShadeBlock[] = [];
+  const d = new Decor(300);
+  const blocks: ShadeBlock[] = map.blocks;
+  for (const b of map.blocks) {
+    if (b.kind === 'church') church(d, at(b.x, b.y), b.heading, MOUNTAIN);
+    else house(d, at(b.x, b.y), b.heading, { l: b.l, w: b.w, h: b.h, style: MOUNTAIN, seed: b.seed, sink: 3.5 });
+  }
   map.walls.forEach((w, i) => {
     if (w.kind === 'concrete') stoneWall(d, w, i * 13);
     else if (w.kind === 'rail') rail(d, w, { side: map.guards[i].side > 0 ? -1 : 1, rows: 1, z0: 0.42, post: 4 });
@@ -86,30 +90,8 @@ export function colScene(map: ColMap, options: MapSceneOptions): BaseScene {
     d.fine = false;
   }
   d.world();
-  // Le départ : un hameau, son église ; des chalets d'alpage ; le refuge et le panneau du col.
+  // Le panneau du col, celui de la vallée.
   {
-    const v = new Rng(12);
-    const p0 = road.point(20, 0);
-    church(d, at(p0[0] + 36, p0[1] + 46), 0.4, MOUNTAIN);
-    let n = 0;
-    for (let k = 0; k < 40 && n < 13; k++) {
-      const x = p0[0] + v.range(-70, 210), y = p0[1] + v.range(-70, 84);
-      if (clearance(ground, x, y) < 7.5 || Math.hypot(x - p0[0] - 36, y - p0[1] - 46) < 26) continue;
-      if (blocks.some((b) => Math.hypot(b.x - x, b.y - y) < 18)) continue;
-      const a = v.range(-0.4, 0.4) + (v.next() < 0.5 ? 0 : 1.57);
-      house(d, at(x, y), a, { l: v.range(9, 14), w: v.range(7, 9), h: v.pick([3.4, 5.6]), style: MOUNTAIN, seed: k + 2, sink: 3 });
-      blocks.push({ x, y, heading: a, l: 11, w: 8, h: 7 });
-      n++;
-    }
-    for (const [s, off] of [[zones.alp + 260, 46], [zones.alp + 420, -54], [zones.alp + 640, 60], [zones.alp + 900, -44], [L - 520, 70]] as const) {
-      const p = place(s, off);
-      if (clearance(ground, p[0], p[1]) < 10) continue;
-      house(d, p, v.range(0, 3.1), { l: v.range(8, 12), w: 6.5, h: 2.9, style: MOUNTAIN, seed: Math.round(s), sink: 3.5 });
-      blocks.push({ x: p[0], y: p[1], heading: 0, l: 10, w: 7, h: 5 });
-    }
-    const r = place(L - 70, 26);
-    house(d, r, road.heading(L - 70) + 0.1, { l: 20, w: 10, h: 5.8, style: MOUNTAIN, seed: 5, sink: 3 });
-    blocks.push({ x: r[0], y: r[1], heading: road.heading(L - 70), l: 20, w: 10, h: 9 });
     flag(d, place(L - 92, 14), 2.6, 7, [0x22406b, 0xeceae2, 0xa8332b]);
     const c = place(L - 96, -7.6);
     board(d, c, road.heading(L - 96), { w: 4.2, h: 1.5, z: 0.8, face: paint(0x5a3f2a, 0.9), back: paint(0x4a3524, 0.9), draw: (b) => {
@@ -142,6 +124,8 @@ export function colScene(map: ColMap, options: MapSceneOptions): BaseScene {
     d.world();
   }
   scene.add(d.build({ far: 1000, near: q === 'low' ? 80 : 150, shadows: q !== 'low' }));
+
+  await breathe();
 
   // ── Le sol ──
   const G = lookIndex('grass'), M = lookIndex('meadow'), D = lookIndex('dirt'), R = lookIndex('rock'), SNOW = lookIndex('concrete'), S = lookIndex('gravel');
@@ -182,10 +166,11 @@ vec3 paintTone(float s, float d, float e) { return vec3(0.74, 0.73, 0.68); }
 `,
   });
   const extent = ribbonExtent(ground, 0, 7);
+  await breathe();
   scene.addGround(
     material,
     terrainTiles(ground, [extent], COL, { ground: cover, cell: 4, tile: 64 }, material.terrain),
-    ribbonTiles(ground, 0, extent, { ground: cover, tile: 120, gum: (s) => (hairpins.some((h) => s > h.s0 - 30 && s < h.s1 + 14) ? 0.5 : 0.14) }, material.material),
+    ribbonTiles(ground, 0, extent, { ground: cover, tile: 160, gum: (s) => (hairpins.some((h) => s > h.s0 - 30 && s < h.s1 + 14) ? 0.5 : 0.14) }, material.material),
     farLand(ground, COL, {
       height: (x, y) => {
         const r = Math.hypot(x - 160, y - 640);
@@ -206,6 +191,7 @@ vec3 paintTone(float s, float d, float e) { return vec3(0.74, 0.73, 0.68); }
     }, material.terrain),
   );
 
+  await breathe();
   const leaf = new PlantLayer(map.plants, { near: q === 'low' ? 20 : q === 'high' ? 60 : 34, middle: q === 'low' ? 50 : q === 'high' ? 140 : 88, far: 1500, sun: sky.direction, sunColor: 0xffc590, shadows: q !== 'low', ambient: sky.ambient, tints: { larch: 0xf2e0b4 } });
   scene.add(leaf);
   scene.add(new RockLayer(map.rocks, { color: 0x938b7f, reach: q === 'low' ? 120 : 280, shadows: q !== 'low' }));

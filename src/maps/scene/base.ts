@@ -6,6 +6,9 @@ import type { LodTile } from './groundMesh.ts';
 import type { GroundMaterial } from './groundMaterial.ts';
 import type { Sky } from './sky.ts';
 
+/** Rend la main à la page entre deux étapes d'une construction. */
+export const breathe = (): Promise<void> => new Promise((r) => setTimeout(r, 0));
+
 export interface Layer {
   object?: THREE.Object3D;
   /** `eye` : l'œil dans le repère de la carte. */
@@ -85,9 +88,7 @@ export class BaseScene implements MapScene {
     this.root.removeFromParent();
     for (const t of [...this.terrain, ...this.ribbons]) t.dispose();
     for (const l of this.layers) l.dispose?.();
-    this.ground?.material.dispose();
-    this.ground?.terrain.dispose();
-    this.ground?.fine.dispose();
+    this.ground?.dispose();
     this.sky.dispose();
     this.root.traverse((o) => {
       if (o instanceof THREE.Mesh && o.geometry) o.geometry.dispose();

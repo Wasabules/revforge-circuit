@@ -1,7 +1,7 @@
 // La Spéciale de la Héronnière : quatre kilomètres de piste en gravier dans une forêt de brume, des crêtes, trois sauts, des ornières, un gué à
 // sec. La piste suit le relief de près ; les arbres sont au bord.
 import { align, Turtle } from '../kit/align.ts';
-import { finishMap, poseOn, propAt, rescueOn, routeOf, wallThrough, type BuiltMap } from '../kit/build.ts';
+import { blockWall, finishMap, poseOn, postAt, propAt, rescueOn, routeOf, wallThrough, type BuiltMap } from '../kit/build.ts';
 import { Ground } from '../kit/ground.ts';
 import { clamp, fbm, noise2, plateau, smooth } from '../kit/num.ts';
 import { Road, blurTable } from '../kit/road.ts';
@@ -165,6 +165,14 @@ export function buildForet(): ForetMap {
     logs.push({ x: p[0], y: p[1], heading: h, l: 9 });
     const c = Math.cos(h) * 4.5, q = Math.sin(h) * 4.5;
     walls.push(wallThrough(ground, [[p[0] - c, p[1] - q], [p[0] + c, p[1] + q]], { kind: 'building', height: 1.7, thickness: 2 }));
+  }
+  {
+    const p = road.point(16, -14);
+    walls.push(blockWall(ground, { kind: 'truck', x: p[0], y: p[1], heading: road.heading(16) + 0.1, l: 13, w: 2.6, h: 4, seed: 1 }));
+  }
+  for (const s of [54, L - 124]) for (const d of [-4.2, 4.2]) {
+    const p = road.point(s, d);
+    posts.push(postAt(ground, p[0], p[1], 0.14, 4.4));
   }
   const props: Prop[] = [];
   for (const t of al.turns) {

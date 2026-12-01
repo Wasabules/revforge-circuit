@@ -2,14 +2,14 @@
 // droite qui tombe sur le Lavoir (freinage fort), les Peupliers (un enchaînement rapide qui monte), la Butte (en aveugle derrière sa bosse),
 // la descente vers l'Épingle du Moulin, la remontée, le Dévers (la piste fuit vers l'extérieur), puis le retour vers les stands.
 import { align, cornersToPieces, mergeTurns, type Corner } from '../kit/align.ts';
-import { finishMap, poseOn, propAt, routeOf, rescueOn, wallAlong, type BuiltMap } from '../kit/build.ts';
+import { blockWall, finishMap, poseOn, postAt, propAt, routeOf, rescueOn, wallAlong, type Block, type BuiltMap } from '../kit/build.ts';
 import { Ground } from '../kit/ground.ts';
-import { clamp, fbm, plateau, smooth, spline, type Knot } from '../kit/num.ts';
+import { Rng, clamp, fbm, plateau, smooth, spline, type Knot } from '../kit/num.ts';
 import { Road, type BandSpec, type KerbSpec } from '../kit/road.ts';
 import { Terrain, bakeHeights } from '../kit/terrain.ts';
 import { Fields, clearance, rowOf, scatter, trunks } from '../kit/scatter.ts';
 import type { Plant } from '../scene/plants.ts';
-import type { Prop, Wall } from '../types.ts';
+import type { Post, Prop, Wall } from '../types.ts';
 
 const CORNERS: Corner[] = [
   [460, 0, 26, 24, 'Lavoir'],
@@ -63,6 +63,9 @@ export interface CircuitMap extends BuiltMap {
   length: number;
   plants: Plant[];
   fields: Fields;
+  blocks: Block[];
+  /** Les passerelles, par abscisse. */
+  bridges: { s: number; name: string }[];
   /** Les abscisses dont le décor a besoin. */
   marks: { turn: Record<string, { s0: number; mid: number; s1: number; side: 1 | -1; radius: number }>; pit: { from: number; to: number } };
 }
@@ -184,6 +187,55 @@ export function buildCircuit(): CircuitMap {
     w(side, a, b, (s) => outside(s, side) - 1.2, 'tyres', 1.1, 0.7);
   }
 
+  // ── Les bâtiments : leur emprise arrête une voiture ──
+  const blocks: Block[] = [];
+  const at = (s: number, d: number): [number, number] => {
+    const p = road.point(((s % L) + L) % L, d);
+    return [p[0], p[1]];
+  };
+  const head = (s: number): number => road.heading(((s % L) + L) % L);
+  const block = (kind: string, s: number, d: number, l: number, depth: number, h: number, turn = 0, seed = 1): void => {
+    const [x, y] = at(s, d);
+    blocks.push({ kind, x, y, heading: head(s) + turn, l, w: depth, h, seed });
+  };
+  block('pits', L - 10, -31, 132, 7, 8, Math.PI);
+  block('tower', L + 64, -29.5, 12, 9, 15, Math.PI);
+  block('stand', L - 6, 26.3, 112, 12.6, 8, 0, 15);
+  block('stand', L + 108, 24.2, 60, 8.5, 6, 0, 10);
+  block('stand', L - 120, 24.2, 64, 8.5, 6, 0, 10);
+  block('stand', turn.Lavoir.mid + 6, 62, 46, 7.7, 5, 0, 9);
+  block('stand', turn.Moulin.mid, 59, 34, 6, 4, 0, 7);
+  for (let i = 0; i < 9; i++) block('truck', L - 70 + i * 17, -51 - (i % 2) * 2, 13, 2.6, 4, Math.PI / 2 + 0.02 * (i % 3), i);
+  blocks.push({ kind: 'mill', x: 34, y: -512, heading: -0.5, l: 8, w: 8, h: 11, seed: 1 });
+  blocks.push({ kind: 'barn', x: 300, y: -108, heading: 0.2, l: 24, w: 12, h: 7, seed: 1 });
+  blocks.push({ kind: 'barn', x: 266, y: -92, heading: 1.75, l: 14, w: 9, h: 6, seed: 2 });
+  blocks.push({ kind: 'wash', x: 540, y: 64, heading: 0.3, l: 15, w: 9, h: 4, seed: 1 });
+  blocks.push({ kind: 'church', x: -40, y: 214, heading: 0.5, l: 26, w: 10, h: 12, seed: 1 });
+  {
+    const v = new Rng(77);
+    for (let i = 0; i < 26; i++) {
+      const a = i * 2.39, r = 26 + 18 * Math.sqrt(i);
+      const x = -40 + Math.cos(a) * r * 1.6, y = 214 + Math.sin(a) * r * 0.55;
+      const b: Block = { kind: 'house', x, y, heading: a + v.range(-0.3, 0.3), l: v.range(9, 15), w: v.range(7, 9), h: v.pick([3.2, 5.8, 5.8]), seed: i + 3 };
+      if (y < 150 || y > 282 || blocks.some((o) => Math.hypot(o.x - x, o.y - y) < 17)) continue;
+      blocks.push(b);
+    }
+  }
+  const bridges = [{ s: 0.5 * (turn.Pont.s1 + turn['Peupliers 1'].s0), name: 'LE PONT' }, { s: turn.Moulin.s1 + 150, name: 'REVFORGE' }];
+  for (const t of al.turns) {
+    const side = t.angle > 0 ? -1 : 1;
+    const s = t.s0 - 14;
+    block('marshal', s, side * (road.widths(((s % L) + L) % L, side as 1 | -1).platform + 6), 2.8, 2.4, 2.8);
+  }
+  for (const b of blocks) walls.push(blockWall(ground, b));
+  const masts: Post[] = [];
+  const mast = (s: number, d: number, r: number): void => {
+    const [x, y] = at(s, d);
+    masts.push(postAt(ground, x, y, r, 6));
+  };
+  for (const d of [-9.4, 9.4]) for (const s of [-0.5, 0.5]) mast(s, d, 0.16);
+  for (const b of bridges) for (const d of [-12.5, 12.5]) mast(b.s, d, 1.3);
+
   // ── Les objets ──
   const props: Prop[] = [];
   const cone = (s: number, d: number): void => {
@@ -202,7 +254,7 @@ export function buildCircuit(): CircuitMap {
 
   // ── Les arbres : des bois au loin, des peupliers le long de leur enchaînement, des haies entre les champs, des chênes seuls ──
   const fields = new Fields(11, 1540, 31);
-  const stands = (x: number, y: number): boolean => x > -330 && x < 470 && y > 0 && y < 62;
+  const stands = (x: number, y: number): boolean => (x > -330 && x < 470 && y > 0 && y < 62) || blocks.some((b) => Math.hypot(b.x - x, b.y - y) < 0.55 * b.l + 5);
   const infield = (x: number, y: number): boolean => x > -400 && x < 640 && y > -690 && y < 20;
   const woods = (x: number, y: number): number => fbm(x / 260 + 3, y / 260, 3, 401) + 0.5 * smooth(0.85, 1.25, Math.max(Math.abs((x - 120) / 560), Math.abs((y + 300) / 440))) - 0.42;
   const plants: Plant[] = scatter(ground, {
@@ -260,11 +312,13 @@ export function buildCircuit(): CircuitMap {
     poseOn(ground, road, 40, -15),
   ];
   return {
-    ...finishMap('circuit', ground, { bounds: { x0: box.x0 + 60, x1: box.x1 - 60, y0: box.y0 + 60, y1: box.y1 - 60 }, walls, posts: trunks(ground, plants, 70), props, spawns, routes: [route], rescue: rescueOn(route) }),
+    ...finishMap('circuit', ground, { bounds: { x0: box.x0 + 60, x1: box.x1 - 60, y0: box.y0 + 60, y1: box.y1 - 60 }, walls, posts: [...masts, ...trunks(ground, plants, 70)], props, spawns, routes: [route], rescue: rescueOn(route) }),
     road,
     length: L,
     plants,
     fields,
+    blocks,
+    bridges,
     marks: { turn, pit },
   };
 }
