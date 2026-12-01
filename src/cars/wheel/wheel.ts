@@ -144,8 +144,8 @@ export function buildWheel(soup: Soup, w: WheelSpec, lod: Lod, spin: SoupOptions
   const hw = w.width * 0.46, rim = w.rim;
   const seg = lod === 0 ? 72 : lod === 1 ? 32 : 16;
   if (lod === 3) {
-    soup.add(revolve([[0.001, hw * 0.55], [rim * 0.9, hw * 0.65], [rim + 0.004, hw * 0.9]], 14, { crease: 1, flip: false }), w.face, spin);
-    soup.add(flip(revolve([[0.001, -hw * 0.3], [rim, -hw * 0.6]], 12, { crease: 1 })), LOOK.darkSteel, spin);
+    soup.add(revolve([[0.001, hw * 0.55], [rim * 0.9, hw * 0.65], [rim + 0.004, hw * 0.9]], 14, { crease: 1, flip: true }), w.face, spin);
+    soup.add(revolve([[0.001, -hw * 0.3], [rim, -hw * 0.6]], 12, { crease: 1 }), LOOK.darkSteel, spin);
     return;
   }
   // La jante : les deux bords et le puits (vu de l'intérieur), puis son dos.

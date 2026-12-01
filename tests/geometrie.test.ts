@@ -127,6 +127,27 @@ describe.each(BODY_IDS)('%s', (id) => {
     }
   });
 
+  test('au loin, le voile des jantes regarde dehors, et son dos dedans', () => {
+    const rig = buildSoups(p, 3).soups.rig!;
+    const facing = { out: 0, in: 0, wrong: 0 };
+    for (let t = 0; t < rig.idx.length; t += 3) {
+      const P = [0, 1, 2].map((k) => [0, 1, 2].map((a) => rig.pos[3 * rig.idx[t + k] + a]));
+      const c = [0, 1, 2].map((a) => (P[0][a] + P[1][a] + P[2][a]) / 3);
+      const axle = c[0] > 0 ? 0 : 1, side = Math.sign(c[1]), off = side * c[1] - p.halfTrack[axle];
+      const r = Math.hypot(c[0] - p.axleX[axle], c[2] - p.wheelZ[axle]);
+      // Entre le bout de l'arbre et le pneu.
+      if (Math.abs(off) > 0.2 || r < 0.04 || r > 0.45 * p.tyreRadius[axle]) continue;
+      const u = P[1].map((v, a) => v - P[0][a]), w = P[2].map((v, a) => v - P[0][a]);
+      const n = [u[1] * w[2] - u[2] * w[1], u[2] * w[0] - u[0] * w[2], u[0] * w[1] - u[1] * w[0]];
+      const ny = (side * n[1]) / Math.hypot(...n);
+      if (Math.abs(ny) < 0.9) continue;
+      if (off > 0) facing[ny > 0 ? 'out' : 'wrong']++;
+      else facing[ny < 0 ? 'in' : 'wrong']++;
+    }
+    expect(facing.out).toBeGreaterThan(20);
+    expect(facing.in).toBeGreaterThan(20);
+    expect(facing.wrong).toBe(0);
+  });
   test('les normales de la tôle sont celles de sa surface', () => {
     const { kit } = DESIGNS[id].build(p, 1);
     const s = kit.out.paint;
