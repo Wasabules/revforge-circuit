@@ -123,11 +123,14 @@ export class NightScene extends BaseScene {
     for (const c of this.cars) {
       const b = this.boxes.get(c);
       if (!b || c.parent !== this.host || n >= 4 * LIT_CARS) continue;
-      const f = this.axis.set(1, 0, 0).applyQuaternion(c.quaternion), facing = f.dot(this.spot.copy(eye).sub(c.position).normalize());
+      const f = this.axis.set(1, 0, 0).applyQuaternion(c.quaternion);
       const h = b.min.y + 0.46 * (b.max.y - b.min.y), w = 0.36 * (b.max.z - b.min.z);
       for (const front of [true, false]) for (const side of [-1, 1]) {
         const p = this.spot.set(front ? b.max.x - 0.1 : b.min.x + 0.08, h, side * w).applyQuaternion(c.quaternion).add(c.position);
-        const k = Math.max(0, front ? facing : -facing), a = k * k;
+        // Vu de dos, un phare ne brille pas ; du capot ou de l'habitacle non plus.
+        const dx = eye.x - p.x, dy = eye.y - p.y, dz = eye.z - p.z, l = Math.hypot(dx, dy, dz) || 1;
+        const facing = (f.x * dx + f.y * dy + f.z * dz) / l, near = Math.min(1, Math.max(0, (l - 1.6) / 2));
+        const k = Math.max(0, front ? facing : -facing) * near, a = k * k;
         if (front) {
           this.glow.move(n, p.x, -p.z, p.y, 1.1, 1.1 * a, 1.0 * a, 0.82 * a);
           this.mirrorGlow.move(n, p.x, -p.z, p.y, 0.5, 14 * a, 12.5 * a, 10 * a);
@@ -197,8 +200,8 @@ void main() {
     vec2 w = vec2(a * 2.2, e * 26.0);
     vec2 f = abs(fract(w) - 0.5);
     float on = step(0.72, h2(floor(w))) * step(f.x, 0.26) * step(f.y, 0.34) * step(0.02, e);
-    c = vec3(0.02, 0.019, 0.021) + on * vec3(1.0, 0.68, 0.38) * 0.7;
-    if (e < 0.05 && e > -0.02) c += vec3(0.9, 0.7, 0.45) * 0.5 * step(0.5, h2(vec2(floor(a * 1.1), 8.0)));
+    c = vec3(0.02, 0.019, 0.021) + on * vec3(1.0, 0.68, 0.38) * 0.4;
+    if (e < 0.05 && e > -0.02) c += vec3(0.9, 0.7, 0.45) * 0.28 * step(0.5, h2(vec2(floor(a * 1.1), 8.0)));
   }
   if (e < -0.02) c = uB;
   gl_FragColor = vec4(c, 1.0);

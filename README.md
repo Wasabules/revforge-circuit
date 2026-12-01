@@ -144,6 +144,12 @@ fixe y est dessiné par tranches, dans une carte de rechange, quand la boîte do
 copie. `MapScene.setShadows` change de niveau (`off`, `low`, `medium`, `high`) sans recompiler ni reconstruire. Les passages de finesse se fondent
 (`fade.ts`) : les panneaux d'un arbre se rétractent un à un, le bâti se trame, les rochers rentrent en terre, l'herbe lève.
 
+Les cartes de nuit (`ville`, `port` ; `src/maps/scene/night.ts`) n'ajoutent aucune lumière three : `lamps.ts` cuit une fois, en plan, ce que les réverbères
+(et la lune) versent au sol, murs compris, et toutes les matières la lisent à leur place, voitures comprises (`MapScene.adopt`). `mirror.ts` rend dans une
+petite cible les seules lueurs et façades, vues de sous la route : `urban.ts` les y lit, nettes dans une flaque, étirées sur un enrobé mouillé. Les façades
+(`facades.ts`) sont des prismes dont les fenêtres se calculent au point regardé. Une ville est un relief lisse où l'on pose des îlots (`kit/blocks.ts`) : la
+rue est ce qui reste entre eux, les carrefours n'ont rien à raccorder. `GameMap.ceiling` retient les caméras sous une voûte.
+
 À l'arrêt, frein serré, en travers d'une pente, le pneu de la brique balance sans s'amortir : le jeu ajoute l'amortissement qui manque (`CarHost.settle`).
 Les murs ne se déforment pas et les voitures non plus. Le tactile est sommaire.
 

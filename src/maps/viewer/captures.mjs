@@ -13,6 +13,8 @@ const VIEWS = {
   aerodrome: ['compact', ['seuil', 3900, { up: 2.2 }], ['chicane', 720, { up: 2.4 }], ['tarmac', 2330, { up: 2.6 }]],
   essais: ['coupe', ['anneau', 420, { up: 2.4 }], ['paves', null, { at: [-204, 100, 0], back: 7, up: 2.2 }], ['rampes', null, { at: [-34, -62, 0], back: 9, up: 3.2, side: 2 }]],
   foret: ['compact', ['depart', 12, {}], ['gue', 1915, {}], ['sous-bois', 1180, {}]],
+  ville: ['coupe', ['boulevard', 60, { back: 7, up: 2.2 }], ['paves', 650, { back: 7, up: 2.2 }], ['verriers', 1560, { back: 7, up: 2 }], ['place', 1420, { back: 7, up: 2.2 }], ['tunnel', 1660, { back: 7, up: 2 }], ['quai', 2350, { back: 7, up: 2 }]],
+  port: ['supercar', ['depart', 20, { back: 8, up: 2.4 }], ['conteneurs', 190, { back: 8, up: 2.4 }], ['tremplin', 555, { back: 9, up: 2.6 }], ['hangar', 1085, { back: 9, up: 2.4 }], ['quai', 1500, { back: 9, up: 2.4 }]],
 };
 mkdirSync(out, { recursive: true });
 const browser = await chromium.launch({ headless: true, args: ['--use-angle=gl', '--ignore-gpu-blocklist', '--mute-audio'] });

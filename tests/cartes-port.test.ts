@@ -35,6 +35,14 @@ describe('le Port Mauve, son sol', () => {
         const j = JUMPS[k % 2], u = -0.5 + (j.up + j.flat + j.down + 1) * t, v = ((k * 0.7549) % 1 - 0.5) * 2 * (j.half + j.side + 0.2);
         yield [j.x + j.ex * u - j.ey * v, j.y + j.ey * u + j.ex * v];
       }
+      // Le long de chaque joint qui entre sous un tremplin, au demi-millimètre.
+      for (const j of JUMPS) for (let k = -6; k <= 6; k++) {
+        const x = SLAB.size * (Math.round(j.x / SLAB.size) + k), y = SLAB.size * (Math.round(j.y / SLAB.size) + k);
+        for (let t = -34; t < 34; t += 0.0011) {
+          if (Math.abs(x - j.x) < 7 && j.ex === 0 && t < 1 && t > -33) yield [x, j.y + t];
+          if (Math.abs(y - j.y) < 7 && j.ey === 0 && t < 1 && t > -33) yield [j.x + t, y];
+        }
+      }
     };
     const c = continuity(ground, points());
     // Un joint de cinq centimètres tourne vite, sans sauter : 4 mm rendus en 25 mm.
@@ -121,6 +129,13 @@ describe('le Port Mauve, son sol', () => {
         expect(Math.abs(p.position[0] - f.x) < f.hx + 1 && Math.abs(p.position[1] - f.y) < f.hy + 1).toBe(false);
       }
     }
+  });
+  test('reposé, un pilote ne se retrouve jamais à plus de 60 m de son tracé', () => {
+    const [gym, fast] = map.routes;
+    const far = (p: readonly number[], r: (typeof map.routes)[number]): number => Math.min(...r.line.map((q) => Math.hypot(q[0] - p[0], q[1] - p[1])));
+    // Sur la boucle, où qu'on soit à trente mètres d'elle ; au gymkhana, à six mètres de lui.
+    for (let k = 0; k < fast.line.length; k += 2) for (const [dx, dy] of [[0, 0], [30, 0], [-30, 0], [0, 30], [0, -30]]) expect(far(map.rescue(fast.line[k][0] + dx, fast.line[k][1] + dy).position, fast), `${fast.line[k]}`).toBeLessThan(59);
+    for (let k = 0; k < gym.line.length; k += 2) for (const [dx, dy] of [[0, 0], [6, 0], [-6, 0], [0, 6], [0, -6]]) expect(far(map.rescue(gym.line[k][0] + dx, gym.line[k][1] + dy).position, gym), `${gym.line[k]}`).toBeLessThan(40);
   });
   test('le hangar couvre, et lui seul', () => {
     expect(map.ceiling!(20, HANGAR.y)).toBeGreaterThan(6);

@@ -375,9 +375,9 @@ const TONES: Record<keyof typeof URBAN, readonly [number, number]> = {
   asphalt: [0x303134, 0x434448], cobble: [0x4f4b47, 0x746d64], slab: [0x6f6d69, 0x85827b], granite: [0x85827d, 0x9a968f], grass: [0x1f2917, 0x343c22], paver: [0x6d655b, 0x867c6e], concrete: [0x77756f, 0x8d8a83],
 };
 
-/** L'enrobé renvoie les phares bien mieux qu'une surface mate ne le ferait au ras du sol : la loi de Lambert, relevée. */
-const grazing = THREE.ShaderChunk.lights_lambert_pars_fragment.replace('float dotNL = saturate( dot( geometryNormal, directLight.direction ) );', 'float dotNL = 2.2 * pow( saturate( dot( geometryNormal, directLight.direction ) ), 0.62 );');
-if (!grazing.includes('2.2 * pow')) throw new Error('three a changé : lights_lambert_pars_fragment');
+/** Un enrobé sombre renvoie les phares bien mieux qu'une surface mate ne le ferait au ras du sol : la loi de Lambert, relevée ; un béton clair, non. */
+const grazing = THREE.ShaderChunk.lights_lambert_pars_fragment.replace('float dotNL = saturate( dot( geometryNormal, directLight.direction ) );', 'float dotNL = mix( 2.2, 0.8, smoothstep( 0.02, 0.12, material.diffuseColor.g ) ) * pow( saturate( dot( geometryNormal, directLight.direction ) ), 0.68 );');
+if (!grazing.includes('mix( 2.2')) throw new Error('three a changé : lights_lambert_pars_fragment');
 
 /** La lune est cuite avec les réverbères : le sol ne lit ni sa lumière ni ses ombres. Les phares, eux, l'éclairent. */
 const noMoon = ((): string => {

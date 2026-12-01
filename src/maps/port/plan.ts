@@ -61,7 +61,7 @@ export interface Jump {
 }
 export const JUMPS: readonly Jump[] = [
   { x: -80, y: 106.75, ex: -1, ey: 0, up: 9, flat: 3, down: 16, height: 0.68, half: 3.4, side: 2.2 },
-  { x: 165, y: 150, ex: 0, ey: -1, up: 10, flat: 4, down: 18, height: 0.82, half: 3.6, side: 2.5 },
+  { x: 176, y: 150, ex: 0, ey: -1, up: 10, flat: 4, down: 18, height: 0.82, half: 3.6, side: 2.5 },
 ];
 
 /** Le cercle de dérapage : sa borne, son rayon. */
@@ -81,10 +81,10 @@ export const GYMKHANA: readonly (readonly [number, number, number, number])[] = 
   [-179.25, 106.75, 13, 2], [-179.25, 135.25, 13, 2], [-150.75, 135.25, 13, 2], [-150.75, 106.75, 13, 2], [-179.25, 106.75, 13, 2],
   // Les épingles entre barils.
   [-179.25, 160, 8, 2], [-108, 160, 7, 2], [-108, 177, 7, 2], [-160, 177, 7, 2], [-160, 195, 7, 2], [-50, 195, 14, 4], [-28, 186, 14, 4],
-  [165, 186, 12, 4], [165, 19, 11, 4], [30, 19, 10, 2],
+  [176, 186, 12, 4], [176, 19, 11, 4], [30, 19, 10, 2],
 ];
 
 /** La boucle rapide, fermée : le quai sous les portiques, le passage étroit, l'est, le hangar, l'ouest. */
 export const FAST: readonly (readonly [number, number, number, number])[] = [
-  [128, 19, 26, 8], [152, 3.9, 22, 6], [226, 3.9, 9, 4], [226, 186, 14, 5], [-206, 186, 16, 5], [-206, 19, 14, 5],
+  [126, 21, 26, 8], [152, 3.9, 22, 6], [226, 3.9, 9, 4], [226, 186, 14, 5], [-206, 186, 16, 5], [-206, 21, 14, 5],
 ];

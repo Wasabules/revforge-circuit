@@ -246,13 +246,13 @@ export function buildPort(): PortMap {
   };
   let from = 0;
   const gates: number[] = [3];
-  for (const [x, y] of [[-79.5, 53], [20, 63.25], [114, 78], [60, 92.25], [-130, 106.75], [-165, 135.25], [-179.25, 148], [-130, 177], [20, 186], [165, 80], [100, 19]] as const) {
+  for (const [x, y] of [[-79.5, 53], [20, 63.25], [114, 78], [60, 92.25], [-130, 106.75], [-165, 135.25], [-179.25, 148], [-130, 177], [20, 186], [176, 80], [100, 19]] as const) {
     from = at(gym.route, x, y, from + 2);
     gates.push(from);
   }
   gates.push(gym.route.line.length - 4);
   gym.route.gates = gates;
-  fast.route.gates = [0, ...([[80, 19], [190, 3.9], [226, 100], [120, 186], [-60, 186], [-206, 100]] as const).map(([x, y]) => at(fast.route, x, y))].sort((a, b) => a - b);
+  fast.route.gates = [0, ...([[80, 21], [190, 3.9], [226, 100], [120, 186], [-60, 186], [-206, 100]] as const).map(([x, y]) => at(fast.route, x, y))].sort((a, b) => a - b);
   const pose = (x: number, y: number, heading: number): Pose => ({ position: [x, y, ground.sample(x, y, sample).height], heading });
   const ceiling: GameMap['ceiling'] = (x, y) => (x > HANGAR.x0 - 0.4 && x < HANGAR.x1 + 0.4 && y > HANGAR.y - HANGAR.half && y < HANGAR.y + HANGAR.half ? HANGAR.height - 1.1 : Infinity);
   const rescueGym = rescueOn(gym.route), rescueFast = rescueOn(fast.route);
@@ -261,12 +261,15 @@ export function buildPort(): PortMap {
       // Au-delà du muret, on est à l'eau : le jeu ramène aussitôt.
       bounds: { x0: west - 1, x1: east + 1, y0: 19, y1: north + 2 },
       walls, posts, props,
-      spawns: [pose(gym.first[0], gym.first[1], gym.first[2]), pose(fast.first[0], fast.first[1], fast.first[2]), pose(-165, 88, Math.PI / 2), pose(20, 150, Math.PI / 2), pose(165, 182, -Math.PI / 2), pose(200, 60, Math.PI / 2)],
+      spawns: [pose(gym.first[0], gym.first[1], gym.first[2]), pose(fast.first[0], fast.first[1], fast.first[2]), pose(-165, 88, Math.PI / 2), pose(20, 150, Math.PI / 2), pose(176, 170, -Math.PI / 2), pose(200, 60, Math.PI / 2)],
       routes: [gym.route, fast.route],
-      // Le plus proche des deux tracés.
+      // Le plus proche des deux tracés ; au cœur du gymkhana, loin de la boucle, seulement qui y roulait (un pilote de la boucle s'y perdrait).
       rescue: (x, y) => {
         const a = rescueGym(x, y), b = rescueFast(x, y);
-        return Math.hypot(a.position[0] - x, a.position[1] - y) <= Math.hypot(b.position[0] - x, b.position[1] - y) ? a : b;
+        const da = Math.hypot(a.position[0] - x, a.position[1] - y), db = Math.hypot(b.position[0] - x, b.position[1] - y);
+        const c = rescueFast(a.position[0], a.position[1]);
+        const deep = Math.hypot(c.position[0] - a.position[0], c.position[1] - a.position[1]) > 55;
+        return da <= db && (!deep || da < 9) ? a : b;
       },
       ceiling,
     }),
