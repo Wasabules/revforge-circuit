@@ -6,6 +6,8 @@ import { Rng, hash2, noise2, smooth } from '../kit/num.ts';
 import { clearance } from '../kit/scatter.ts';
 import { BaseScene, breathe } from '../scene/base.ts';
 import { Decor } from '../scene/decor.ts';
+import { CELL } from '../scene/foliage.ts';
+import { GrassLayer } from '../scene/grass.ts';
 import { deepen } from '../scene/deep.ts';
 import { groundMaterial, lookIndex } from '../scene/groundMaterial.ts';
 import { ribbonTiles, type RibbonExtent } from '../scene/groundMesh.ts';
@@ -18,7 +20,7 @@ import { SeaLayer, bakeSeaFloor } from '../scene/sea.ts';
 import { Sky } from '../scene/sky.ts';
 import { SailLayer, isles, lighthouse, roadside } from './details.ts';
 import { ShrubLayer, type Shrub } from './flora.ts';
-import { ALONG, ROCK, backCountry, buildLand, setStreets } from './land.ts';
+import { ALONG, ROCK, backCountry, brow, buildLand, setStreets } from './land.ts';
 import { WORKS } from './layout.ts';
 import { BOX, PATCHES, PATCH_STEP, VIADUCT_JOINTS, type CornicheMap } from './map.ts';
 import { across, stepAt } from './ribbons.ts';
@@ -192,6 +194,8 @@ export async function cornicheScene(map: CornicheMap, options: MapSceneOptions):
   land.merge([420, 1100]);
   for (const t of isles(material.terrain)) land.add(t, [1500]);
   land.gather(1100);
+  land.add(brow(map, WORKS.tunnel[0], 1, 12.8, material.material), []);
+  land.add(brow(map, WORKS.tunnel[1], -1, 12.8, material.material), []);
   setStreets(null);
   await breathe();
 
@@ -203,7 +207,28 @@ export async function cornicheScene(map: CornicheMap, options: MapSceneOptions):
   const leaf = new PlantLayer(map.plants, { near: q === 'low' ? 20 : q === 'high' ? 60 : 36, middle: q === 'low' ? 52 : q === 'high' ? 140 : 92, far: 2500, sun: sky.direction, sunColor: 0xffeccc, ambient: sky.ambient });
   scene.add(leaf);
   scene.add(new RockLayer(map.rocks, { color: 0xb5a58c, reach: q === 'low' ? 120 : 300 }));
-  if (q !== 'low') scene.add(new ShrubLayer(shrubs(map), q === 'high' ? 130 : 95));
+  if (q !== 'low') {
+    const list = shrubs(map);
+    for (const p of land.perches) list.push({ x: p.x, y: p.y, z: p.z, kind: p.seed < 0.3 ? 1 : 2, size: 0.5 + 1.1 * ((p.seed * 7.3) % 1), yaw: 40 * p.seed });
+    scene.add(new ShrubLayer(list, q === 'high' ? 130 : 95));
+    scene.add(new GrassLayer(ground, {
+      radius: q === 'high' ? 52 : 38, chunk: 8, perChunk: q === 'high' ? 130 : 85, tint: 0xe2d6a6, uniforms: leaf.uniforms,
+      kinds: [
+        { cell: CELL.dead, width: 0.6, height: 0.42 },
+        { cell: CELL.tall, width: 0.6, height: 0.62 },
+        { cell: CELL.heather, width: 0.75, height: 0.4 },
+        { cell: CELL.flowers, width: 0.5, height: 0.42 },
+      ],
+      pick: (x, y, _s, r, slope) => {
+        if (slope > 0.7) return null;
+        const n = noise2(x / 14, y / 14, 341);
+        if (r > 0.62 + 0.4 * n) return null;
+        if (r < 0.3) return { kind: 0, scale: 0.6 + 1.2 * r };
+        if (r < 0.42) return { kind: 2, scale: 0.7 + r };
+        return r > 0.6 && n > 0.1 ? { kind: 3, scale: 0.8 } : { kind: 1, scale: 0.5 + 0.7 * r };
+      },
+    }));
+  }
   scene.add(new SailLayer(14));
   const props = propLayer(map.props);
   scene.add(props);

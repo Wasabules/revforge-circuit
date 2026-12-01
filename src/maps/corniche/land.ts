@@ -151,17 +151,19 @@ function reaches(map: CornicheMap, k: 0 | 1, side: 1 | -1, s: Float64Array): Flo
 const isTunnel = (a: number, b: number): boolean => VAULTS.some((v) => v.name === 'tunnel' && a > v.s0 - 1 && b < v.s1 + 1);
 
 /** Les tronçons à l'air libre d'une route. */
-function openSpans(map: CornicheMap, k: 0 | 1): [number, number][] {
+function openSpans(map: CornicheMap, k: 0 | 1, side: 1 | -1): [number, number][] {
   const r = k === 0 ? map.main : map.cape;
   const out: [number, number][] = [];
-  let at = k === 0 ? 0 : 100;
+  // L'ancienne route part de l'axe de la nouvelle : son flanc n'existe, côté mer, qu'une fois sortie.
+  const lead = side < 0 ? 34 : 96;
+  let at = k === 0 ? 0 : lead;
   for (const [a, b] of map.free[k]) {
     // Il continue un peu derrière la tête d'un tunnel, qui le cache.
     const more = isTunnel(a, b) ? -7 : 1;
     out.push([at, a - more]);
     at = b + more;
   }
-  out.push([at, k === 0 ? r.length : r.length - 100]);
+  out.push([at, k === 0 ? r.length : r.length - lead]);
   return out;
 }
 
@@ -182,7 +184,7 @@ vec3 gRockTone = vec3(1.0);
     uv2 = R * vec2(along, vGround.z) / 4.4 + 0.37;
     gx = dFdx(vec2(along, vGround.z));
   }
-  else if (e > 20.0 && wMat[3] + wMat[4] + wMat[5] > 0.35) {
+  if (e > 20.0 && wMat[3] + wMat[4] + wMat[5] > 0.35) {
     // La garrigue : des touffes sombres sur l'herbe sèche et la terre.
     float tuft = texture2D(uNoise, gp / 10.3).g * 0.58 + texture2D(uNoise, gp.yx / 27.0 + 0.4).r * 0.42;
     float scrub = smoothstep(0.43, 0.62, tuft + 0.16 * (n1.b - 0.5)) * smoothstep(3.2, 1.2, texel) + 0.46 * smoothstep(1.2, 3.2, texel);
@@ -244,6 +246,8 @@ export class LandLayer implements Layer, ShadowSource {
   private readonly spot: Spot = { u: 0, v: 0, w: 0 };
   readonly mask = new Mask();
   triangles = 0;
+  /** De quoi accrocher des plantes aux parois : des rebords, là où la roche avance. */
+  readonly perches: { x: number; y: number; z: number; seed: number }[] = [];
   /** Les tuiles qui longent une route (ruban, flancs), à réunir : par route et par tronçon. */
   private readonly pending = new Map<string, LodTile[]>();
 
@@ -409,10 +413,10 @@ export async function buildLand(map: CornicheMap, style: LandStyle): Promise<Lan
   const { mask } = layer;
   const roads = [map.main, map.cape];
   const flanks: Flank[] = [];
-  for (const k of [0, 1] as const) for (const [s0, s1] of openSpans(map, k)) {
+  for (const k of [0, 1] as const) for (const side of [1, -1] as const) for (const [s0, s1] of openSpans(map, k, side)) {
     const n = Math.max(1, Math.ceil((s1 - s0) / STEP));
     const s = Float64Array.from({ length: n + 1 }, (_, i) => s0 + ((s1 - s0) * i) / n);
-    for (const side of [1, -1] as const) flanks.push({ road: roads[k], side, s, reach: reaches(map, k, side, s) });
+    flanks.push({ road: roads[k], side, s, reach: reaches(map, k, side, s) });
   }
   await style.breathe();
   // Ce que couvrent flancs et routes, au pas du terrain.
@@ -431,6 +435,21 @@ export async function buildLand(map: CornicheMap, style: LandStyle): Promise<Lan
       }
     }
   }
+  // Sous les rubans, partout à l'air libre : le terrain s'enfonce.
+  roads.forEach((r, k) => {
+    for (let s = 0; s <= r.length; s += 1.5) {
+      if (map.free[k].some(([a, b]) => s > a - 1 && s < b + 1)) continue;
+      const h = r.heading(s), [x, y] = r.point(s);
+      for (const side of [1, -1] as const) {
+        const reach = r.widths(s, side).platform + 0.5;
+        for (let a = 0; a <= reach; a += 1.5) {
+          const q = mask.node(x - Math.sin(h) * side * a, y + Math.cos(h) * side * a);
+          const v = Math.min(reach - a, k === 0 ? 99 : 3 + Math.min(s, r.length - s));
+          if (q >= 0 && v > mask.inside[q]) mask.inside[q] = v;
+        }
+      }
+    }
+  });
   map.free[0].forEach(([a, b]) => {
     const tunnel = isTunnel(a, b);
     for (let s = a - 12; s <= b + 12; s += 1.5) {
@@ -458,19 +477,36 @@ function flankTiles(map: CornicheMap, f: Flank, road0: 0 | 1, layer: LandLayer, 
   const ground = map.groundModel;
   const count = Math.max(1, Math.round((s.length - 1) / SPAN));
   const FINE = 0.8;
+  // Près de l'autre route, c'est le terrain taillé par les deux qui compte ; sur elle, rien.
+  const other = road0 === 0 ? map.cape : map.main;
+  const near2: number[] = [];
+  for (let u = 0; u < other.length; u += 3) {
+    const q = other.point(u), z = other.widths(u, 1).platform;
+    near2.push(q[0], q[1], z);
+  }
+  const toOther = (x: number, y: number): number => {
+    let best = 1e9;
+    for (let k = 0; k < near2.length; k += 3) {
+      const dx = near2[k] - x, dy = near2[k + 1] - y;
+      if (dx > 60 || dx < -60 || dy > 60 || dy < -60) continue;
+      best = Math.min(best, Math.sqrt(dx * dx + dy * dy) - near2[k + 2]);
+    }
+    return best;
+  };
+  const junction = (u: number): boolean => (road0 === 0 ? (u > map.leave - 30 && u < map.leave + 380) || (u > map.join - 380 && u < map.join + 30) : u < 420 || u > road.length - 420);
   const pa = new Float64Array(256), pz = new Float64Array(256), pl = new Float64Array(256);
   for (let t = 0; t < count; t++) {
     const i0 = Math.round(((s.length - 1) * t) / count), i1 = Math.round(((s.length - 1) * (t + 1)) / count);
     // Une rangée de plus à chaque bout, pour les normales.
     const rows = i1 - i0 + 3;
     const X = new Float64Array(rows * COLUMNS), Y = new Float64Array(rows * COLUMNS), Z = new Float64Array(rows * COLUMNS), A = new Float64Array(rows * COLUMNS);
-    const steep = new Float32Array(rows * COLUMNS), shade = new Float32Array(rows * COLUMNS);
+    const steep = new Float32Array(rows * COLUMNS), shade = new Float32Array(rows * COLUMNS), gone = new Uint8Array(rows * COLUMNS);
     for (let r = 0; r < rows; r++) {
       const i = clamp(i0 + r - 1, 0, s.length - 1);
       const [x0, y0] = road.point(s[i]), h = road.heading(s[i]);
       const nx = -Math.sin(h) * side, ny = Math.cos(h) * side;
       const w = road.widths(s[i], side);
-      const a0 = w.platform + 0.35, R0 = reach[i];
+      const a0 = w.platform + 0.35, R0 = reach[i], both = junction(s[i]);
       const foot = ground.height(x0 + nx * a0, y0 + ny * a0);
       // Le profil : au plus près de la route, la paroi taillée ou le remblai ; plus loin, le terrain.
       let n = 0, len = 0;
@@ -487,6 +523,7 @@ function flankTiles(map: CornicheMap, f: Flank, road0: 0 | 1, layer: LandLayer, 
         // Le raccord : à la plateforme, puis au terrain.
         z = mix(foot, z, smooth(a0, cutAt + 0.5, at));
         z = mix(z, zt, smooth(R0 - 16, R0 - 3, at));
+        if (both) z = mix(ground.height(x, y) - 0.03, z, smooth(16, 44, toOther(x, y)));
         pa[n] = at;
         pz[n] = z;
         len += n ? Math.hypot(at - pa[n - 1], z - pz[n - 1]) : 0;
@@ -501,6 +538,7 @@ function flankTiles(map: CornicheMap, f: Flank, road0: 0 | 1, layer: LandLayer, 
         const a = mix(pa[q], pa[q + 1], t2), o = r * COLUMNS + c;
         X[o] = x0 + nx * a;
         Y[o] = y0 + ny * a;
+        if (both && toOther(X[o], Y[o]) < 0.6) gone[o] = 1;
         Z[o] = mix(pz[q], pz[q + 1], t2);
         A[o] = a;
         const run = Math.max(0.05, pa[Math.min(n - 1, q + 2)] - pa[Math.max(0, q - 1)]);
@@ -532,6 +570,7 @@ function flankTiles(map: CornicheMap, f: Flank, road0: 0 | 1, layer: LandLayer, 
         Y[o] += Math.cos(h) * side * na * push;
         Z[o] += nz * push * 0.6;
         shade[o] = mix(1, 0.5 + 0.62 * light, k);
+        if (push > 0.35 && c > 3 && hash2(Math.round(X[o] * 10), Math.round(Y[o] * 10), 521) < 0.075 && Z[o] > 4) layer.perches.push({ x: X[o], y: Y[o], z: Z[o], seed: hash2(Math.round(X[o] * 10), Math.round(Z[o] * 10), 522) });
       }
     }
     const soup = new GroundSoup();
@@ -566,6 +605,7 @@ function flankTiles(map: CornicheMap, f: Flank, road0: 0 | 1, layer: LandLayer, 
         const e = Math.min(R - 1, r + jump);
         for (let c = 0; c + jump < COLUMNS; c += jump) {
           const a = r * COLUMNS + c, b = a + jump, p = e * COLUMNS + c, q = p + jump;
+          if (gone[a + COLUMNS] + gone[b + COLUMNS] + gone[p + COLUMNS] + gone[q + COLUMNS] > 0) continue;
           // Sous l'eau, rien à voir.
           if (Z[a + COLUMNS] < -2.2 && Z[b + COLUMNS] < -2.2 && Z[p + COLUMNS] < -2.2 && Z[q + COLUMNS] < -2.2) continue;
           if (side > 0) idx.push(a, p, b, b, p, q);
@@ -620,7 +660,7 @@ async function terrain(map: CornicheMap, layer: LandLayer, style: LandStyle): Pr
         [nx, ny, nz] = sample.normal;
       }
       const slope = Math.sqrt(Math.max(0, 1 - nz * nz)) / nz;
-      const sink = (inside > 0.8 ? 0.05 : 0) + (0.7 + 1.5 * Math.min(2.2, slope)) * smooth(1.0 * cell, 2.2 * cell, inside);
+      const sink = (inside > 0.8 ? 0.05 : 0) + (0.9 + 1.8 * Math.min(2.5, slope)) * smooth(0.35 * CELL, 1.5 * CELL, inside);
       under[o] = inside;
       kind[o] = k;
       zs[o] = z;
@@ -649,7 +689,7 @@ async function terrain(map: CornicheMap, layer: LandLayer, style: LandStyle): Pr
       };
       for (let b = 0; b < cells; b += jump) for (let a = 0; a < cells; a += jump) {
         const v00 = b * row + a, v10 = v00 + jump, v01 = v00 + jump * row, v11 = v01 + jump;
-        if (Math.min(under[v00], under[v10], under[v01], under[v11]) > 2.4 * CELL) continue;
+        if (Math.min(under[v00], under[v10], under[v01], under[v11]) > 1.7 * CELL) continue;
         if (hidden(x0 + (a + 0.5 * jump) * cell, y0 + (b + 0.5 * jump) * cell)) continue;
         if (((a + b) / jump) % 2 === 0) {
           tri(v00, v10, v11);
@@ -661,7 +701,7 @@ async function terrain(map: CornicheMap, layer: LandLayer, style: LandStyle): Pr
       }
       for (let k = 0; k < edge.length; k += jump) {
         const a = edge[k], b = edge[(k + jump) % edge.length];
-        if (Math.min(under[a], under[b]) > 2.4 * CELL || (zs[a] < -2 && zs[b] < -2)) continue;
+        if (Math.min(under[a], under[b]) > 1.7 * CELL || (zs[a] < -2 && zs[b] < -2)) continue;
         idx.push(a, skirts[k], b, b, skirts[k], skirts[(k + jump) % edge.length]);
       }
       indices.push(idx);
@@ -685,6 +725,44 @@ async function terrain(map: CornicheMap, layer: LandLayer, style: LandStyle): Pr
     make(x, y, wide, n, isFine, [1500], 2, 14);
     await style.breathe();
   }
+}
+
+/** Au-dessus d'une tête de tunnel : le rocher, du haut du mur jusqu'à la colline. */
+export function brow(map: CornicheMap, s0: number, dir: 1 | -1, high: number, material: THREE.Material): LodTile {
+  const soup = new GroundSoup();
+  const nx = 13, nd = 31, half = 25;
+  const X = new Float64Array(nx * nd), Y = new Float64Array(nx * nd), Z = new Float64Array(nx * nd);
+  const road = map.main.point(s0)[2];
+  for (let i = 0; i < nx; i++) for (let j = 0; j < nd; j++) {
+    const u = -0.2 + i * 1.6, d = -half + (2 * half * j) / (nd - 1), o = i * nd + j;
+    const [x, y] = map.main.point(s0 + dir * u, d);
+    const t = map.relief.terrain.height(x, y);
+    const [lean, light] = strata(x, y, road + high + 2 * u);
+    void light;
+    X[o] = x;
+    Y[o] = y;
+    Z[o] = Math.min(t - 0.3, road + high - 0.2 + u * (2.1 + 0.5 * lean) + 0.4 * Math.max(0, Math.abs(d) - 13));
+  }
+  const n = [0, 0, 0];
+  for (let i = 0; i < nx; i++) for (let j = 0; j < nd; j++) {
+    const o = i * nd + j, a = Math.max(0, i - 1) * nd + j, b = Math.min(nx - 1, i + 1) * nd + j, c = i * nd + Math.max(0, j - 1), e = i * nd + Math.min(nd - 1, j + 1);
+    const ux = X[b] - X[a], uy = Y[b] - Y[a], uz = Z[b] - Z[a], vx = X[e] - X[c], vy = Y[e] - Y[c], vz = Z[e] - Z[c];
+    n[0] = dir * (uy * vz - uz * vy);
+    n[1] = dir * (uz * vx - ux * vz);
+    n[2] = dir * (ux * vy - uy * vx);
+    const l = Math.hypot(n[0], n[1], n[2]) || 1;
+    for (let k = 0; k < 3; k++) n[k] /= l;
+    const slope = Math.hypot(n[0], n[1]) / Math.max(0.05, n[2]);
+    cover(X[o], Y[o], Z[o], slope, weights);
+    soup.vertex(X[o], Y[o], Z[o], n, weights, 0, 0, 60, 0, 0, tone(X[o], Y[o], Z[o], slope));
+  }
+  const idx: number[] = [];
+  for (let i = 0; i + 1 < nx; i++) for (let j = 0; j + 1 < nd; j++) {
+    const a = i * nd + j, b = a + 1, c = a + nd, d = c + 1;
+    if (dir > 0) idx.push(a, c, b, b, c, d);
+    else idx.push(a, b, c, b, d, c);
+  }
+  return new LodTile(soup.attributes(), [idx], material);
 }
 
 /** L'arrière-pays : un anneau qui part du bord de la carte, la côte qui se prolonge, des montagnes ; la mer le couvre ailleurs. */
