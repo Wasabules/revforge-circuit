@@ -76,6 +76,17 @@ export interface GameMap {
   ceiling?(x: number, y: number): number;
 }
 
+/** Ce que soulèvent les pneus à un endroit, et la trace qu'ils y laissent (couleurs linéaires, 0 à 1). */
+export interface Trail {
+  /** La poussière (ou la poudre), les éclats, la trace. */
+  dust: V3;
+  chip: V3;
+  track: V3;
+  /** Combien se soulève, et l'opacité de la trace : 1, ce que fait une piste de gravier. */
+  puff: number;
+  mark: number;
+}
+
 export interface MapScene {
   root: Group;
   /** La pose d'un objet renversable (indice dans `props`). */
@@ -87,6 +98,10 @@ export interface MapScene {
   dispose(): void;
   /** Change les ombres portées sans reconstruire le décor. */
   setShadows?(level: ShadowLevel): void;
+  /** Ce que les pneus soulèvent en ce point (repère de la carte), s'il diffère de ce que dit le revêtement ; null, le revêtement décide. Sans allocation. */
+  trail?(x: number, y: number, surface: GroundName): Trail | null;
+  /** Ce que le sol dessiné a de plus que celui de la physique en ce point (m ; de la poudreuse) : les traces s'y posent. Absent, rien. */
+  skin?(x: number, y: number): number;
   /** La carte est sombre (nuit, sous-bois) : le jeu allume les phares. Absent, il en juge à la lumière posée. */
   dark?: boolean;
 }

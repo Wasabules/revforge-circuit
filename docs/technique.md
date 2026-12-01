@@ -164,4 +164,16 @@ sol est de l'herbe. Une carte n'a rien à faire : `BaseScene` donne à la couche
 rares. `scripts/herbe-banc.mjs` mesure ce qui apparaît : par couronne de distance, l'écart entre le sol nu et couvert et ce que change l'avance de
 l'œil ; un point du bas-côté qui s'approche ; l'écart d'une image à la suivante, déplacement compensé ; et un film.
 
+Le Lac de Givre (`src/maps/lac`) et la Carrière (`src/maps/carriere`) ajoutent deux champs facultatifs au décor : `MapScene.trail`, ce que des roues
+soulèvent et laissent sur un sol (poussière, éclats, trace), et `MapScene.skin`, l'épaisseur dessinée au-dessus du sol de la physique (la poudreuse), où se
+posent les traces. Un revêtement glissant est un sol de gravier ou d'herbe à l'adhérence réduite (`grip`), jamais un enrobé : le pneu y crisserait.
+`MAP_GROUNDS` dit comment l'appeler. Leurs modules communs sont dans `src/maps/scene` : `extra.ts` (les uniformes qu'une carte donne au sol), `drift.ts`
+(poudre et poussière au vent), `cracks.ts` (glace et argile fendues), `snowyTrees.ts` (la neige sur une plantation, et les conifères entiers à
+mi-distance), `scrub.ts` (des buissons dont le pied est sous terre, d'une seule finesse) et `lod.ts` (une tuile de terrain ne prend de grandes mailles que
+si elles suivent son relief, pour que rien ne flotte sur une arête). Les montagnes du lac (`mountains.ts`) sont un maillage en anneaux dont le relief porte
+les arêtes et les couloirs, l'ombre des crêtes étant cuite ; le nuanceur y ajoute les barres et répartit la neige selon la pente et l'exposition. Les
+fronts de la carrière (`faces.ts`) sont des blocs calés sur des bancs communs, chacun avec son écart, son biais et son arête cassée, taillés plus ou moins
+fin selon la distance de la piste. `tests/cartes-pieds.ts` mesure le pied des plantes contre le sol dessiné, finesse par finesse ;
+`tests/cartes-departs.test.ts`, qu'aucun départ ne finit contre un mur.
+
 Les murs ne se déforment pas et les voitures non plus. Le tactile est sommaire.

@@ -6,7 +6,7 @@ import { BODY_IDS, type BodyId, type CarPhysics } from '../../cars/physics.ts';
 import { CarModel } from '../../cars/car.ts';
 import { DESIGNS } from '../../cars/designs/index.ts';
 import { StudioFloor, studioBackdrop, studioEnvironment, studioLights, ContactShadow } from '../../showroom/studio.ts';
-import { mapName, type MapKey } from '../maps.ts';
+import { groundName, mapName, type MapKey } from '../maps.ts';
 import type { GameGarage } from '../render/garage.ts';
 import { drawPhysics, type RaceOptions } from '../session.ts';
 import type { SimClient } from '../sim/client.ts';
@@ -209,7 +209,7 @@ export class Home {
     line.textContent = parts.join(' · ');
     const ground = document.createElement('span');
     ground.className = 'grounds';
-    ground.textContent = info.surfaces.slice(0, 3).map((s) => t(`ground.${s.name}` as TextKey)).join(', ');
+    ground.textContent = info.surfaces.slice(0, 3).map((s) => groundName(key, s.name, currentLang()) ?? t(`ground.${s.name}` as TextKey)).join(', ');
     c.meta.append(line, ground);
   }
 

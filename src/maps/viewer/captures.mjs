@@ -12,6 +12,8 @@ const VIEWS = {
   col: ['coupe', ['lacet-foret', 960, {}], ['balcon', 2610, { back: 7.5, up: 2.8, side: 1 }], ['alpage', 5200, {}]],
   aerodrome: ['compact', ['seuil', 3900, { up: 2.2 }], ['chicane', 720, { up: 2.4 }], ['tarmac', 2330, { up: 2.6 }]],
   essais: ['coupe', ['anneau', 420, { up: 2.4 }], ['paves', null, { at: [-204, 100, 0], back: 7, up: 2.2 }], ['rampes', null, { at: [-34, -62, 0], back: 9, up: 3.2, side: 2 }]],
+  carriere: ['compact', ['banquette', 540, {}], ['descente', 1570, {}], ['fond', null, { at: [-20, -84, 1.9], back: 9, up: 2.4 }]],
+  lac: ['coupe', ['depart', 2, { back: 7.5 }], ['miroir', 1835, {}], ['sapins', 900, {}], ['cercle', null, { at: [150, -23, 0], back: 9, up: 2.6 }]],
   corniche: ['coupe', ['pinede', 250, {}], ['balcon', 2240, { side: -1.6 }], ['galerie', 2910, { back: 7, up: 1.8, side: -1.2 }], ['viaduc', 4330, { up: 2.6 }], ['village', 5255, {}], ['fourche', 5790, { up: 2.4 }]],
   foret: ['compact', ['depart', 12, {}], ['gue', 1915, {}], ['sous-bois', 1180, {}]],
 };
