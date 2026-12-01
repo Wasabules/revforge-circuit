@@ -393,7 +393,7 @@ export class Home {
       s.camera.aspect = box.width / box.height;
       const half = Math.tan((s.camera.fov * Math.PI) / 360);
       // La voiture entière, qu'elle soit de profil ou de bout : en largeur comme en hauteur.
-      const reach = Math.max((Math.max(q.length / 2, 1.9) / half / s.camera.aspect) * 1.12, (q.height * 0.72) / half + q.width * 0.8);
+      const reach = Math.max((Math.max(q.length / 2, 1.9) / half / s.camera.aspect) * 1.12, (q.height * 0.55) / half + q.length * 0.3);
       s.camera.position.set(0, 1.5 + q.height * 0.2, reach);
       s.camera.lookAt(0, q.height * 0.46, 0);
       s.camera.updateProjectionMatrix();

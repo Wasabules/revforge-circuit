@@ -35,6 +35,8 @@ export interface RaceOptions {
 }
 
 const OTHERS: readonly BodyId[] = ['supercar', 'coupe', 'compact', 'retro', 'city', 'van'];
+/** `?fixe` : la résolution ne bouge pas (captures). */
+const FIXED = new URLSearchParams(location.search).has('fixe');
 const PIXELS: Readonly<Record<Quality, [number, number]>> = { low: [0.5, 0.8], medium: [0.6, 1], high: [0.7, 1.5] };
 
 /** La physique du dessin d'une carrosserie, lue une fois. */
@@ -283,6 +285,7 @@ export class Session {
    * qu'il faut ; à l'heure longtemps, un peu plus, et de plus en plus prudemment si cela n'a pas tenu.
    */
   private adapt(dt: number): void {
+    if (FIXED) return;
     const [floor, max] = PIXELS[this.options.quality];
     const low = floor / Math.min(devicePixelRatio, max);
     this.window += dt;
