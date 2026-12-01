@@ -14,6 +14,8 @@ export interface RacingLine {
   nx: Float64Array;
   ny: Float64Array;
   half: Float64Array;
+  /** L'adhérence à chaque point, celle du revêtement comprise (1 : l'enrobé sec). */
+  grip: Float64Array;
 }
 
 const LATERAL = 7.2;
@@ -58,7 +60,7 @@ export function racingLine(map: GameMap, route: Route, skill = 1): RacingLine {
     ds[k] = Math.hypot(x[c] - x[k], y[c] - y[k]);
   }
   const g = groundSample();
-  const curvature = new Float64Array(n);
+  const curvature = new Float64Array(n), grips = new Float64Array(n);
   for (let k = 0; k < n; k++) {
     const a = at(k - 2), c = at(k + 2);
     const ax = x[k] - x[a], ay = y[k] - y[a], bx = x[c] - x[k], by = y[c] - y[k];
@@ -68,7 +70,7 @@ export function racingLine(map: GameMap, route: Route, skill = 1): RacingLine {
   for (let k = 0; k < n; k++) {
     const kappa = Math.max(curvature[at(k - 1)], curvature[k], curvature[at(k + 1)], 1e-4);
     map.ground(x[k], y[k], g);
-    const grip = (SURFACE_GRIP[g.surface] ?? 1) * g.grip;
+    const grip = (grips[k] = (SURFACE_GRIP[g.surface] ?? 1) * g.grip);
     speed[k] = Math.min(TOP, Math.sqrt((LATERAL * skill * grip) / kappa));
   }
   if (!closed) speed[n - 1] = Math.min(speed[n - 1], 12);
@@ -82,5 +84,5 @@ export function racingLine(map: GameMap, route: Route, skill = 1): RacingLine {
       speed[k] = Math.min(speed[k], Math.sqrt(speed[c] * speed[c] + 2 * BRAKING * skill * grip * ds[k]));
     }
   }
-  return { n, closed, x, y, ds, speed, nx, ny, half };
+  return { n, closed, x, y, ds, speed, nx, ny, half, grip: grips };
 }
