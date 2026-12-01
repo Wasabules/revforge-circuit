@@ -161,3 +161,49 @@ test('la manette et l’écran tactile conduisent', async ({ page }) => {
   await expect(page.locator('#touch')).toBeVisible();
   expect(errors).toEqual([]);
 });
+
+test('chaque anticrénelage rend la même image, en plus ou moins lisse, sans erreur ; le modèle de la voiture ne change pas avec la vitesse', async ({ page }) => {
+  const errors = watch(page);
+  await page.goto('jeu.html?secours&nopause=1&quality=low&map=secours&car=compact&opponents=0&shot=1&fixe&image.car=fine&image.scale=1&image.sharpness=0');
+  await ready(page);
+  await page.evaluate(() => (globalThis as unknown as { game: { start(): void } }).game.start());
+  await racing(page);
+  // Le modèle fin arrive de son worker.
+  await page.waitForFunction(() => (globalThis as unknown as { game: { report(): { lod: number } } }).game.report().lod === 0, null, { timeout: 60_000 });
+  type Game = { report(): { lod: number; speedKmh: number; position: number[] }; place(x: number, y: number, heading: number, speed: number): void; script(f: (() => object) | null): void; setPaused(p: boolean): void; setGraphics(g: object): void; renderer: { getContext(): WebGL2RenderingContext } };
+  const lods = await page.evaluate(async () => {
+    const { game } = globalThis as unknown as { game: Game };
+    const p = game.report().position;
+    game.script(() => ({ throttle: 1 }));
+    game.place(p[0], p[1], 0, 60);
+    const seen = new Set<number>();
+    for (let k = 0; k < 25; k++) {
+      await new Promise((r) => setTimeout(r, 80));
+      seen.add(game.report().lod);
+    }
+    game.script(null);
+    return [...seen];
+  });
+  expect(lods).toEqual([0]);
+  await page.evaluate(() => (globalThis as unknown as { game: Game }).game.setPaused(true));
+  await page.waitForTimeout(400);
+  const mean = (aa: string, scale: number): Promise<{ rgb: number[]; error: number }> => page.evaluate(async ([mode, s]) => {
+    const { game } = globalThis as unknown as { game: Game };
+    game.setGraphics({ aa: mode, scale: s, dynamic: false });
+    for (let k = 0; k < 12; k++) await new Promise((r) => requestAnimationFrame(r));
+    const gl = game.renderer.getContext(), w = gl.drawingBufferWidth, h = gl.drawingBufferHeight;
+    const a = new Uint8Array(4 * w * h);
+    gl.readPixels(0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, a);
+    const rgb = [0, 0, 0];
+    for (let i = 0; i < a.length; i += 4) for (let c = 0; c < 3; c++) rgb[c] += a[i + c];
+    return { rgb: rgb.map((v) => v / (w * h)), error: gl.getError() };
+  }, [aa, scale] as const);
+  const base = await mean('off', 1);
+  expect(base.rgb.reduce((x, y) => x + y, 0)).toBeGreaterThan(60);
+  for (const [aa, scale] of [['fxaa', 1], ['smaa', 1], ['msaa2', 1], ['msaa4', 1], ['msaa8', 1], ['taa', 1], ['taau', 1], ['off', 0.5], ['msaa4', 0.67], ['taa', 0.67], ['taau', 0.67], ['off', 1.5]] as const) {
+    const m = await mean(aa, scale);
+    expect(m.error, aa).toBe(0);
+    m.rgb.forEach((v, c) => expect(Math.abs(v - base.rgb[c]), `${aa} à ${scale}, ${'rvb'[c]}`).toBeLessThan(2.5));
+  }
+  expect(errors).toEqual([]);
+});

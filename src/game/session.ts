@@ -4,6 +4,7 @@ import type { RevforgeVehicle, Revforge } from '#revforge';
 import { CAR_PRESETS, physicsFor } from '../cars/library.ts';
 import { DESIGNS } from '../cars/designs/index.ts';
 import type { BodyId, CarPhysics } from '../cars/physics.ts';
+import { detailTexture, noiseTexture } from '../maps/scene/textures.ts';
 import type { GameMap, GroundSample, MapScene } from '../maps/types.ts';
 import type { GameSound } from './audio/sound.ts';
 import type { Controls } from './input.ts';
@@ -15,6 +16,9 @@ import { CameraRig, type CameraMode } from './render/cameras.ts';
 import { CarView } from './render/carView.ts';
 import { Effects } from './render/effects.ts';
 import type { GameGarage } from './render/garage.ts';
+import type { Graphics } from './render/graphics.ts';
+import { DynamicScale, GpuTimes, RateLimit } from './render/pacer.ts';
+import type { Pipeline, RigidBox } from './render/pipeline.ts';
 import { SimClient } from './sim/client.ts';
 import type { CarSetup } from './physics/carHost.ts';
 import { CAR, HEAD, PROPS_AT, PROP_SIZE, WHEEL, carAt, wheelAt, type BestLap, type PlayerSettings } from './sim/protocol.ts';
@@ -37,7 +41,8 @@ export interface RaceOptions {
 const OTHERS: readonly BodyId[] = ['supercar', 'coupe', 'compact', 'retro', 'city', 'van'];
 /** `?fixe` : la résolution ne bouge pas (captures). */
 const FIXED = new URLSearchParams(location.search).has('fixe');
-const PIXELS: Readonly<Record<Quality, [number, number]>> = { low: [0.5, 0.8], medium: [0.6, 1], high: [0.7, 1.5] };
+/** L'échelle automatique ne descend pas sous cette part des pixels de l'écran, en long et en large. */
+const LEAST_SCALE = 0.5;
 
 /** La physique du dessin d'une carrosserie, lue une fois. */
 const physicsCache = new Map<BodyId, CarPhysics>();
@@ -57,6 +62,13 @@ export class Frames {
   private n = 0;
   add(v: number): void {
     this.ms[this.n++ % 240] = v;
+  }
+  /** La moyenne des dernières valeurs. */
+  mean(last: number): number {
+    const n = Math.min(this.n, last, 240);
+    let sum = 0;
+    for (let k = 1; k <= n; k++) sum += this.ms[(this.n - k) % 240];
+    return n ? sum / n : 0;
   }
   stats(): { median: number; p95: number; worst: number; count: number } {
     const a = Array.from(this.ms.subarray(0, Math.min(this.n, 240))).sort((x, y) => x - y);
@@ -113,12 +125,13 @@ export class Session {
   ghost = false;
   private readonly spots: THREE.SpotLight[] = [];
   private ghostAmount = 0;
-  private scale = 1;
-  private window = 0;
-  private windowFrames = 0;
-  private calm = 0;
-  private patience = 6;
+  /** Les boîtes des voitures, pour l'anticrénelage temporel. */
+  private readonly boxes: RigidBox[] = [];
+  readonly gpu: GpuTimes;
+  private readonly rate = new RateLimit();
+  private readonly dynamic = new DynamicScale();
   private last = 0;
+  private tick = 0;
   private time = 0;
   private rescues = -1;
   private readonly focus: [number, number, number] = [0, 0, 0];
@@ -129,6 +142,8 @@ export class Session {
   private constructor(
     readonly options: RaceOptions,
     private readonly renderer: THREE.WebGLRenderer,
+    private readonly pipeline: Pipeline,
+    private graphics: Graphics,
     private readonly client: SimClient,
     private readonly controls: Controls,
     private readonly sound: GameSound,
@@ -137,10 +152,11 @@ export class Session {
   ) {
     this.settings = options.settings;
     this.hud = new Hud(ui);
+    this.gpu = new GpuTimes(renderer.getContext() as WebGL2RenderingContext);
   }
 
-  static async create(options: RaceOptions, deps: { renderer: THREE.WebGLRenderer; client: SimClient; controls: Controls; sound: GameSound; garage: GameGarage; library: Revforge; maps: MapCache; ui: HTMLElement; step: (key: TextKey, share: number) => void }): Promise<Session> {
-    const s = new Session(options, deps.renderer, deps.client, deps.controls, deps.sound, deps.garage, deps.ui);
+  static async create(options: RaceOptions, deps: { renderer: THREE.WebGLRenderer; pipeline: Pipeline; graphics: Graphics; client: SimClient; controls: Controls; sound: GameSound; garage: GameGarage; library: Revforge; maps: MapCache; ui: HTMLElement; step: (key: TextKey, share: number) => void }): Promise<Session> {
+    const s = new Session(options, deps.renderer, deps.pipeline, deps.graphics, deps.client, deps.controls, deps.sound, deps.garage, deps.ui);
     try {
       await s.load(deps.library, deps.maps, deps.step);
     } catch (error) {
@@ -176,6 +192,9 @@ export class Session {
       scene.add(view.model.root);
       this.cars.push(view);
       this.effects.addCar(k, this.physics[k], view.model.exhaustOutlets);
+      const p = this.physics[k];
+      // Un peu au-dessus du sol, pour que la route sous la voiture garde son propre mouvement.
+      this.boxes.push({ matrix: view.model.frame.matrixWorld, min: new THREE.Vector3(-p.length / 2 - 0.2, -p.width / 2 - 0.25, 0.06), max: new THREE.Vector3(p.length / 2 + 0.2, p.width / 2 + 0.25, p.height + 0.25) });
     });
     const under: GroundSample = { height: 0, normal: [0, 0, 1], surface: 'asphalt', grip: 1 };
     this.effects.marks.ground = (x, z) => this.map.ground(x, -z, under).height;
@@ -187,6 +206,7 @@ export class Session {
     this.hud.setMap(this.map);
     this.client.onsnapshot = (a) => this.receive(a);
     this.client.onbest = (best, route) => saveBest(this.options, route, best);
+    this.applyGraphics(this.graphics);
     this.sound.attach(this.physics);
     // Une flamme pour chaque détonation partie dans le son, de sa force.
     this.sound.onpop = (car, force) => this.effects.pop(car, clamp(force, 0.3, 1));
@@ -272,36 +292,33 @@ export class Session {
   }
 
   resize(): void {
-    const [, max] = PIXELS[this.options.quality];
-    this.renderer.setPixelRatio(Math.min(devicePixelRatio, max) * this.scale);
-    this.renderer.setSize(innerWidth, innerHeight, false);
+    this.pipeline.resize();
     this.camera.aspect = innerWidth / innerHeight;
     this.camera.updateProjectionMatrix();
   }
 
-  /**
-   * La résolution s'adapte à la carte graphique. Une carte débordée ne rend pas des images longues une à une : elle en laisse passer vingt, puis
-   * se fige un quart de seconde. C'est donc la moyenne d'une cinquantaine d'images qui décide : au-delà de 18 ms, moins de pixels, d'un coup ce
-   * qu'il faut ; à l'heure longtemps, un peu plus, et de plus en plus prudemment si cela n'a pas tenu.
-   */
-  private adapt(dt: number): void {
-    if (FIXED) return;
-    const [floor, max] = PIXELS[this.options.quality];
-    const low = floor / Math.min(devicePixelRatio, max);
-    this.window += dt;
-    if (++this.windowFrames < 48) return;
-    const mean = (1000 * this.window) / this.windowFrames;
-    this.window = this.windowFrames = 0;
-    if (mean > 18 && this.scale > low) {
-      this.scale = Math.max(low, this.scale * clamp(Math.sqrt(15.5 / mean), 0.7, 0.95));
-      this.calm = 0;
-      this.patience = Math.min(this.patience * 1.7, 40);
-      this.resize();
-    } else if (mean < 17.2 && this.scale < 1 && ++this.calm > this.patience) {
-      this.scale = Math.min(1, this.scale * 1.05);
-      this.calm = 0;
-      this.resize();
+  /** Les réglages de l'image, changés en jouant. */
+  applyGraphics(g: Graphics): void {
+    const before = this.graphics;
+    this.graphics = g;
+    if (!g.dynamic || before.scale !== g.scale || before.aa !== g.aa || before.fps !== g.fps) this.dynamic.reset();
+    this.pipeline.configure(g, this.dynamic.share);
+    this.mapScene.setShadows?.(g.shadows);
+    const most = Math.min(g.anisotropy, this.renderer.capabilities.getMaxAnisotropy());
+    for (const texture of [detailTexture(), noiseTexture()]) {
+      if (texture.anisotropy === most) continue;
+      texture.anisotropy = most;
+      texture.needsUpdate = true;
     }
+    for (const c of this.cars) c.heavy = g.car === 'fine';
+  }
+
+  /** L'échelle de rendu suit la cadence. */
+  private adapt(interval: number): void {
+    const g = this.graphics;
+    if (FIXED || !g.dynamic) return;
+    const floor = Math.min(1, LEAST_SCALE / g.scale);
+    if (this.dynamic.frame(interval, this.gpu.ms, 1000 / (g.fps || 60), floor)) this.pipeline.configure(g, this.dynamic.share);
   }
 
   setCamera(mode: CameraMode, wheel = 0): void {
@@ -345,6 +362,11 @@ export class Session {
     this.rig.jump();
   }
 
+  /** Les images montrées par seconde, et ce que chacune coûte à la carte graphique (ms). */
+  pace(): { fps: number; gpuMs: number } {
+    return { fps: 1000 / Math.max(this.interval.mean(60), 1), gpuMs: this.gpu.ms };
+  }
+
   private frameCars(dt: number): void {
     const v = this.client.view;
     this.cars.forEach((c, k) => c.update(v, k, dt));
@@ -353,15 +375,18 @@ export class Session {
   /** Une image. */
   frame(now: number): void {
     if (this.disposed) return;
+    this.time += this.tick ? Math.min((now - this.tick) / 1000, 0.1) : 1 / 60;
+    this.tick = now;
+    // Les commandes partent à chaque battement de l'écran, même quand l'image attend.
+    if (!this.paused) this.client.send({ type: 'input', input: { ...this.controls.update(this.time) } });
+    if (!FIXED && (this.gpu.waiting >= 2 || !this.rate.due(now, this.graphics.fps))) return;
     const dt = this.last ? Math.min((now - this.last) / 1000, 0.1) : 1 / 60;
     if (this.last && !this.paused) {
       this.interval.add(now - this.last);
-      this.adapt(dt);
+      this.adapt(now - this.last);
     }
     this.last = now;
     const t0 = performance.now();
-    this.time += dt;
-    if (!this.paused) this.client.send({ type: 'input', input: { ...this.controls.update(this.time) } });
     if (!this.client.sample()) return;
     const v = this.client.view;
     const simDt = this.paused ? 0 : dt * (this.slow ? 0.25 : 1);
@@ -374,6 +399,8 @@ export class Session {
       if (Math.abs(wantGhost - this.ghostAmount) <= 0.004) this.ghostAmount = wantGhost;
       this.cars[0].model.setGhost(this.ghostAmount);
     }
+    // De près, le modèle ne change jamais : ni en accélérant, ni quand le champ s'élargit.
+    this.cars[0].near = this.rig.mode !== 'trackside' && this.rig.mode !== 'drone';
     this.cars[0].fine = this.rig.mode === 'suspension' || this.rig.mode === 'hood' || this.rig.mode === 'cabin';
     this.cars[0].clearGlass(this.rig.mode === 'cabin');
     for (const c of this.cars) c.detail(this.camera, innerHeight);
@@ -384,7 +411,9 @@ export class Session {
     this.focus[2] = v[o + 2];
     this.mapScene.light(this.scene, this.renderer, this.focus);
     this.mapScene.update(this.camera, this.time);
-    this.renderer.render(this.scene, this.camera);
+    if (cut) this.pipeline.cut();
+    this.pipeline.render(this.scene, this.camera, this.boxes);
+    this.gpu.submitted();
     if (!this.paused) this.sound.listen(v, this.camera, dt, cut);
     this.vibrate(v, now);
     this.hud.update(v, this.physics[0], { camera: `cam.${this.rig.mode}` as TextKey, wheel: this.rig.mode === 'suspension' ? this.rig.wheel : null, mode: `mode.${this.settings.shiftMode}` as TextKey, slow: this.slow, forces: this.forces, touch: this.controls.source === 'touch' }, now);
@@ -411,14 +440,14 @@ export class Session {
     return {
       time: v[HEAD.time], position: [v[o], v[o + 1], v[o + 2]], speedKmh: v[o + CAR.speed] * 3.6, rpm: v[o + CAR.rpm], gear: v[o + CAR.gear],
       camera: this.rig.mode, cars: v[HEAD.cars], lap: v[HEAD.lapTime], gate: v[HEAD.gate], laps: v[HEAD.laps], map: this.options.map, body: this.options.body,
-      lod: this.cars[0].model.lod, dark: this.dark, brightness: this.brightness, scale: this.scale, rescues: v[o + CAR.rescues], starved: this.client.starved, frames: this.client.frames,
-      cameraAt: this.camera.position.toArray(),
+      lod: this.cars[0].model.lod, dark: this.dark, brightness: this.brightness, scale: this.graphics.scale * this.dynamic.share, rescues: v[o + CAR.rescues], starved: this.client.starved, frames: this.client.frames,
+      cameraAt: this.camera.position.toArray(), graphics: { ...this.graphics, inside: this.pipeline.resolution.toArray(), screen: this.pipeline.screen.toArray(), gpuMs: this.gpu.ms },
     };
   }
   perf(): Record<string, unknown> {
     const v = this.client.view;
-    const info = this.renderer.info.render;
-    return { work: this.work.stats(), interval: this.interval.stats(), stepMs: v[HEAD.stepMs], stepWorst: v[HEAD.stepWorstMs], behind: v[HEAD.behind], calls: info.calls, triangles: info.triangles, worker: this.client.inWorker, sound: this.sound.stats(), voices: this.sound.voices, pixelRatio: this.renderer.getPixelRatio() };
+    const info = this.pipeline.stats;
+    return { work: this.work.stats(), interval: this.interval.stats(), stepMs: v[HEAD.stepMs], stepWorst: v[HEAD.stepWorstMs], behind: v[HEAD.behind], calls: info.calls, triangles: info.triangles, gpuMs: this.gpu.ms, rendered: this.gpu.count, worker: this.client.inWorker, sound: this.sound.stats(), voices: this.sound.voices, pixelRatio: this.renderer.getPixelRatio() };
   }
 
   dispose(): void {
@@ -431,6 +460,8 @@ export class Session {
     for (const l of this.spots) l.dispose();
     for (const c of this.cars) c.dispose();
     this.effects.dispose();
+    this.gpu.clear();
+    this.pipeline.forget();
     // Le décor reste en réserve (mapCache) : une autre partie sur la même carte part tout de suite.
     this.mapScene?.root.removeFromParent();
     this.hud.root.remove();

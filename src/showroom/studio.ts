@@ -134,10 +134,12 @@ gl_FragColor.rgb = mix(gl_FragColor.rgb, uHorizon, far);`);
     renderer.shadowMap.autoUpdate = false;
     const alpha = renderer.getClearAlpha();
     renderer.setClearAlpha(0);
+    // Le jeu dessine dans sa propre cible : on y revient, l'écran ou elle.
+    const before = renderer.getRenderTarget();
     renderer.setRenderTarget(this.target);
     renderer.clear();
     renderer.render(scene, c);
-    renderer.setRenderTarget(null);
+    renderer.setRenderTarget(before);
     renderer.setClearAlpha(alpha);
     renderer.shadowMap.autoUpdate = auto;
     scene.background = background;
