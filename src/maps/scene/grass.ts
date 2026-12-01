@@ -354,7 +354,7 @@ vec3 lightAt(vec2 root, vec3 n, vec3 p, vec4 mvPosition) {
       float cone = smoothstep(spotLights[i].coneCos, spotLights[i].penumbraCos, dot(l, spotLights[i].direction));
       float fall = 1.0 / max(pow(d, spotLights[i].decay), 0.01);
       if (spotLights[i].distance > 0.0) { float q = d / spotLights[i].distance; fall *= pow2(saturate(1.0 - q * q * q * q)); }
-      light += spotLights[i].color * (cone * fall * (0.35 + 0.65 * max(dot(nV, l), 0.0)) * RECIPROCAL_PI);
+      light += spotLights[i].color * (cone * fall * (0.06 + 0.94 * max(dot(nV, l), 0.0)) * RECIPROCAL_PI);
     }
   }
   #pragma unroll_loop_end
