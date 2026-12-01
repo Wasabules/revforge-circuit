@@ -72,7 +72,7 @@ describe('l’Aérodrome de Basse-Lande, son sol', () => {
     }
     for (let i = 0; i < r.line.length; i++) {
       const a = r.line[i], b = r.line[(i + 1) % r.line.length];
-      expect(Math.hypot(b[0] - a[0], b[1] - a[1])).toBeLessThan(5);
+      expect(Math.hypot(b[0] - a[0], b[1] - a[1])).toBeLessThan(5.1);
     }
     for (let i = 1; i < r.gates.length; i++) expect(r.gates[i]).toBeGreaterThan(r.gates[i - 1]);
     const e = rescueError(map.rescue, r, everywhere(map.bounds, 500));

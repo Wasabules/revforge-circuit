@@ -46,7 +46,7 @@ export const AREAS: readonly AreaSpec[] = [
 export const PAVED = { runway: 0, threshold: 1, apron: 2, skidpad: 3, drift: 4 } as const;
 export const SKIDPAD = { x: -640, y: 322, r: 30 };
 export const DRAG = { x: -700, length: 400, lanes: [-13.5, -4.5] as const };
-export const SLALOMS = [{ x: 110, y: 9, pitch: 18, cones: 10 }, { x: 420, y: -10, pitch: 30, cones: 9 }] as const;
+export const SLALOMS = [{ x: 480, y: 14, pitch: 18, cones: 10 }, { x: 420, y: -10, pitch: 30, cones: 9 }] as const;
 
 /** Des dalles carrées : chacune à sa hauteur (quelques millimètres), un peu penchée ; celles du bord sont à ras. */
 class SlabPad implements Pad {
@@ -132,10 +132,10 @@ export interface AerodromeMap extends BuiltMap {
 }
 
 const CORNERS: Corner[] = [
-  [150, -10, 46, 18], [226, 14, 46, 20], [302, -12, 46, 20], [372, 4, 60, 18],
-  [1000, 2, 17, 10], [1000, 150, 15, 9],
+  [30, 11, 70, 20], [150, -10, 46, 18], [226, 14, 46, 20], [302, -12, 46, 20], [372, 4, 60, 18],
+  [1000, 3, 17, 10], [1000, 150, 15, 9],
   [430, 150, 16, 10], [430, 252, 24, 14], [330, 290, 30, 16], [250, 214, 30, 16], [120, 292, 30, 16], [10, 222, 22, 14], [10, 150, 16, 10],
-  [-1000, 150, 15, 9], [-1000, 0, 17, 10],
+  [-1000, 150, 15, 9], [-1000, 11, 17, 10],
 ];
 
 export function buildAerodrome(): AerodromeMap {
@@ -188,14 +188,14 @@ export function buildAerodrome(): AerodromeMap {
   };
   for (const s of SLALOMS) for (let k = 0; k < s.cones; k++) put(s.x + k * s.pitch, s.y, 'cone');
   // Les portes du tour : la chicane de la piste, et le tarmac.
-  const lapPieces = cornersToPieces(CORNERS, { closed: true, start: 640 });
+  const lapPieces = cornersToPieces(CORNERS, { closed: true, start: 500 });
   const al = align(lapPieces.pieces, { closed: true, start: lapPieces.start, step: 1 });
   const lapAt = (s: number, d: number): [number, number, number] => {
     const i = ((Math.round(s / al.ds) % al.n) + al.n) % al.n;
     return [al.x[i] - Math.sin(al.heading[i]) * d, al.y[i] + Math.cos(al.heading[i]) * d, al.heading[i]];
   };
   al.turns.forEach((t, i) => {
-    if (i === 4 || i === 5 || i > 12) return;
+    if (i === 0 || i === 5 || i === 6 || i > 13) return;
     const inner = t.angle > 0 ? 1 : -1;
     for (const u of [-0.25, 0, 0.25]) {
       const p = lapAt(t.mid + u * (t.s1 - t.s0), inner * 4.6);
@@ -264,7 +264,7 @@ export function buildAerodrome(): AerodromeMap {
         pose(DRAG.x - 4, DRAG.lanes[1], 0),
         pose(-640, 236, Math.PI / 2),
         pose(-250, 222, Math.PI / 2),
-        pose(60, 9, 0),
+        pose(440, 14, 0),
         pose(200, 175, Math.PI / 2),
       ],
       routes: [lap, drag, ring],

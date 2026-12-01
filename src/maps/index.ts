@@ -13,6 +13,7 @@ export const MAPS: readonly MapEntry[] = [
   entry('circuit', async () => (await import('./circuit/map.ts')).buildCircuit(), async (m, o) => (await import('./circuit/scene.ts')).circuitScene(m, o)),
   entry('col', async () => (await import('./col/map.ts')).buildCol(), async (m, o) => (await import('./col/scene.ts')).colScene(m, o)),
   entry('aerodrome', async () => (await import('./aerodrome/map.ts')).buildAerodrome(), async (m, o) => (await import('./aerodrome/scene.ts')).aerodromeScene(m, o)),
+  entry('essais', async () => (await import('./essais/map.ts')).buildEssais(), async (m, o) => (await import('./essais/scene.ts')).essaisScene(m, o)),
 ];
 
 /** Les noms, dans les deux langues. */

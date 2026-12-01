@@ -54,6 +54,8 @@ export interface GroundMaterial {
   material: THREE.MeshLambertMaterial;
   /** Le terrain : la même, reculée en profondeur au loin, pour que ses grandes mailles ne passent jamais devant une route. */
   terrain: THREE.MeshLambertMaterial;
+  /** Les bandes fines posées sur le terrain : elles passent devant lui. */
+  fine: THREE.MeshLambertMaterial;
   /** Où l'ombre portée est vraie : au-delà, l'ombre cuite. */
   focus: { value: THREE.Vector3 };
 }
@@ -327,5 +329,5 @@ normal = normalize(normal + normalize(vEx) * gSlope.x + normalize(vEy) * gSlope.
   m.customProgramCacheKey = () => `revforge-ground-${style.paint ?? ''}${style.glsl ?? ''}${style.areas ?? ''}`;
   return m;
   };
-  return { material: make(0), terrain: make(0.006), focus };
+  return { material: make(0), terrain: make(0.006), fine: Object.assign(make(0), { polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -6 }), focus };
 }

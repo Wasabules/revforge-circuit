@@ -99,7 +99,7 @@ export function aerodromeScene(map: AerodromeMap, options: MapSceneOptions): Bas
     d.world();
   }
   // Les panneaux des aires.
-  for (const [x, y, h, t, u] of [[-628, 250, Math.PI / 2, 'PLATEAU', 'R 30 M'], [-236, 226, Math.PI / 2, 'GLISSE', 'ARROSÉE'], [86, 24, 0, 'SLALOM', '18 M'], [396, -26, 0, 'SLALOM', '30 M']] as const) {
+  for (const [x, y, h, t, u] of [[-628, 250, Math.PI / 2, 'PLATEAU', 'R 30 M'], [-236, 226, Math.PI / 2, 'GLISSE', 'ARROSÉE'], [462, 25, 0, 'SLALOM', '18 M'], [396, -26, 0, 'SLALOM', '30 M']] as const) {
     board(d, at(x, y), h, { w: 2.2, h: 1.3, z: 0.7, face: SIGN.yellow, draw: (b) => {
       b.text(t, 0, -0.01, 1.45, 0.34, SIGN.black, { align: 'center' });
       b.text(u, 0, -0.01, 0.88, 0.34, SIGN.black, { align: 'center' });
