@@ -1,0 +1,25 @@
+// Le registre des cartes : le sol d'abord (sans three.js), le décor à la demande.
+import type { GameMap, MapEntry, MapId } from './types.ts';
+
+export type { GameMap, GroundSample, MapEntry, MapId, MapScene, MapSceneOptions, Pose, Post, Prop, Route, Wall } from './types.ts';
+
+const entry = <M extends GameMap>(id: MapId, map: () => Promise<M>, scene: (m: M, o: Parameters<MapEntry['loadScene']>[1]) => ReturnType<MapEntry['loadScene']>): MapEntry => ({
+  id,
+  load: map,
+  loadScene: (m, o) => scene(m as M, o),
+});
+
+export const MAPS: readonly MapEntry[] = [
+  entry('circuit', async () => (await import('./circuit/map.ts')).buildCircuit(), async (m, o) => (await import('./circuit/scene.ts')).circuitScene(m, o)),
+];
+
+/** Les noms, dans les deux langues. */
+export const MAP_NAMES: Partial<Record<MapId, { fr: string; en: string }>> = {
+  circuit: { fr: 'Circuit du Grand Pré', en: 'Grand Pré Circuit' },
+  col: { fr: 'Col des Aiguières', en: 'Aiguières Pass' },
+  aerodrome: { fr: 'Aérodrome de Basse-Lande', en: 'Basse-Lande Airfield' },
+  essais: { fr: 'Centre d’essais', en: 'Proving Ground' },
+  foret: { fr: 'Spéciale de la Héronnière', en: 'Héronnière Stage' },
+};
+
+export const mapEntry = (id: string): MapEntry => MAPS.find((m) => m.id === id) ?? MAPS[0];
