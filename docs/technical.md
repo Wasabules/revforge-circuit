@@ -142,4 +142,9 @@ them in slices, in a spare map, when the box has to move; cars and tipping objec
 level (`off`, `low`, `medium`, `high`) without recompiling or rebuilding. Changes of detail are blended (`fade.ts`): a tree's cards shrink one by
 one, buildings dither, rocks sink into the ground, grass grows.
 
+Two optional fields of a map: `water`, the height below which a car is in the water (the game puts it back), and `ceiling`, the vault above a point
+(cameras stay under it). The ground is a single height: on a bridge it is the deck, in a tunnel the roadway; the scenery draws the rest
+(`src/maps/corniche`). The sea (`src/maps/scene/sea.ts`) is a plane out to the horizon; whatever goes beyond the game's far plane uses
+`src/maps/scene/deep.ts`, which squeezes its depth in front of the sky's.
+
 Walls do not deform, and neither do cars. Touch controls are basic.

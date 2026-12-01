@@ -59,6 +59,8 @@ export interface RoadSpec {
   grip?: Fn;
   /** Une route ouverte rejoint le terrain à ses bouts sur cette longueur (m). */
   endFade?: number;
+  /** Une route longue qui ne revient pas près d'elle-même : jusqu'où le long d'elle (m) chercher son autre brin. Absent : partout. */
+  medialReach?: number;
 }
 
 // Les canaux de la table.
@@ -262,10 +264,12 @@ export class Road {
     const { x, y, heading, n, ds } = this.align;
     const out = new Float64Array(n).fill(200);
     const step = Math.max(1, Math.round(2 / ds));
+    const far = this.spec.medialReach === undefined ? n : Math.ceil(this.spec.medialReach / ds / step) * step;
     for (let i = 0; i < n; i++) {
       const nx = -Math.sin(heading[i]) * side, ny = Math.cos(heading[i]) * side;
       let m = 200;
-      for (let j = i % step; j < n; j += step) {
+      const last = Math.min(n, i + far + 1);
+      for (let j = Math.max(i % step, i - far); j < last; j += step) {
         const dx = x[j] - x[i], dy = y[j] - y[i];
         const t = dx * nx + dy * ny;
         if (t <= 1e-6) continue;

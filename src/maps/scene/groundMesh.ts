@@ -134,8 +134,12 @@ export interface RibbonStyle {
   /** Jusqu'où le ruban déborde son raccord (m). */
   margin?: number;
   tile?: number;
-  /** Le plus grand pas le long de la route (m) : plus serré si elle est rugueuse. */
-  step?: number;
+  /** Le plus grand pas le long de la route (m) : plus serré si elle est rugueuse. Une fonction : par tuile, de son début et de sa fin. */
+  step?: number | ((s0: number, s1: number) => number);
+  /** Les colonnes de plus sur la chaussée, en parts de sa demi-largeur (par tuile) : de quoi dessiner ses bosses. */
+  across?: (s0: number, s1: number) => readonly number[];
+  /** Là où le ruban ne se dessine pas (une autre route y passe) : une maille dont les quatre coins y sont est omise. */
+  skip?: (x: number, y: number) => boolean;
 }
 
 /** Les bords d'un ruban, pour que le terrain sache où s'effacer : par nœud, l'écart à l'axe où il s'arrête de chaque côté. */
@@ -208,10 +212,12 @@ export function ribbonTiles(ground: Ground, index: number, extent: RibbonExtent,
     let kmax = 0;
     for (let s = s0; s <= s1; s += road.ds) kmax = Math.max(kmax, Math.abs(road.align.curvature[road.node(s)]));
     // Au bout d'une route ouverte, elle rejoint le terrain : des pas serrés.
-    const step = !road.closed && (k === 0 || k === count - 1) ? 0.6 : clamp(Math.sqrt((8 * 0.007) / Math.max(kmax, 1e-4)), Math.min(1, style.step ?? 2), style.step ?? 2);
+    const most = typeof style.step === 'function' ? style.step(s0, s1) : (style.step ?? 2);
+    const step = !road.closed && (k === 0 || k === count - 1) ? 0.6 : clamp(Math.sqrt((8 * 0.007) / Math.max(kmax, 1e-4)), Math.min(1, most), most);
     const n = Math.max(8, Math.ceil((s1 - s0) / step / 8) * 8);
     const st = Float64Array.from({ length: n + 1 }, (_, i) => s0 + ((s1 - s0) * i) / n);
-    const left = columns(road, 1, st, extent), right = columns(road, -1, st, extent);
+    const across = style.across?.(s0, s1);
+    const left = columns(road, 1, st, extent, across), right = columns(road, -1, st, extent, across);
     const all: Column[] = [];
     for (let i = right.length - 1; i >= 1; i--) all.push({ ...right[i], cut: right[i - 1].cut });
     all.push({ ...left[0], cut: false });
@@ -220,6 +226,7 @@ export function ribbonTiles(ground: Ground, index: number, extent: RibbonExtent,
     for (let i = 0; i < left.length; i++) all[right.length - 1 + i].cut = left[i].cut;
     const soup = new GroundSoup();
     const cols = all.length;
+    const skipped: boolean[] = [];
     for (let i = 0; i <= n; i++) {
       const s = st[i];
       const u = s / road.ds;
@@ -241,6 +248,7 @@ export function ribbonTiles(ground: Ground, index: number, extent: RibbonExtent,
           weights[look] = 1;
         }
         if (c === 0 || c === cols - 1) z -= 0.12;
+        if (style.skip) skipped.push(style.skip(x, y));
         soup.vertex(x, y, z, sample.normal, weights, s, d, a - w.half, line, gum, style.ao?.(x, y) ?? 1, road.rumbleAt[road.node(s)]);
         void u;
       }
@@ -251,6 +259,7 @@ export function ribbonTiles(ground: Ground, index: number, extent: RibbonExtent,
       for (let i = 0; i + jump <= n; i += jump) for (let c = 0; c + 1 < cols; c++) {
         if (all[c].cut) continue;
         const a = i * cols + c, b = a + 1, e = (i + jump) * cols + c, f = e + 1;
+        if (skipped[a] && skipped[b] && skipped[e] && skipped[f]) continue;
         // Une maille réduite à rien des deux côtés ne se dessine pas.
         if (Math.abs(all[c].d[i] - all[c + 1].d[i]) < 1e-4 && Math.abs(all[c].d[i + jump] - all[c + 1].d[i + jump]) < 1e-4) continue;
         idx.push(a, e, b, b, e, f);
@@ -263,7 +272,7 @@ export function ribbonTiles(ground: Ground, index: number, extent: RibbonExtent,
 }
 
 /** Les colonnes d'un côté, de l'axe vers le large. */
-function columns(road: Road, side: 1 | -1, st: Float64Array, extent: RibbonExtent): Column[] {
+function columns(road: Road, side: 1 | -1, st: Float64Array, extent: RibbonExtent, across: readonly number[] = [0.35, 0.7]): Column[] {
   const m = st.length;
   const spec = road.spec;
   const w = new Float64Array(m), p = new Float64Array(m), b = new Float64Array(m), ext = new Float64Array(m), sh = new Float64Array(m);
@@ -297,7 +306,7 @@ function columns(road: Road, side: 1 | -1, st: Float64Array, extent: RibbonExten
     // Les ornières : de quoi en dessiner le creux.
     for (const a of [0.3, 0.46, 0.58, 0.68, 0.76, 0.84, 0.94, 1.06, 1.25]) add(() => a, () => roadLook);
     add((i) => Math.max(1.5, w[i] * 0.75), () => roadLook);
-  } else for (const f of [0.35, 0.7]) add((i) => w[i] * f, () => roadLook);
+  } else for (const f of across) add((i) => w[i] * f, () => roadLook);
   // Un bord d'enrobé est franc ; celui d'une piste se fond dans l'accotement.
   if (natural) add((i) => w[i] - 0.3, () => roadLook);
   else add((i) => w[i], () => roadLook, true);
@@ -349,16 +358,18 @@ function columns(road: Road, side: 1 | -1, st: Float64Array, extent: RibbonExten
     strips.push({ a, b: c, look, soft: NATURAL[q.look] ?? false });
   }
   let prev = edge;
-  let first = true;
+  let first = true, softBefore = false;
   for (const s of strips) {
     // Le bord intérieur ne recule pas sous le précédent.
     const a = Float64Array.from(s.a, (v, i) => Math.max(v, prev[i])), c = Float64Array.from(s.b, (v, i) => Math.max(v, a[i]));
     const gapTo = a;
     const t = s.soft ? 0.3 : 0;
     const anyGap = gapTo.some((v, i) => v > prev[i] + 0.05);
-    if (anyGap || first) add((i) => prev[i], () => vergeLook);
+    // Après une bande au bord fondu, une franche reprend où la première finit : sans cette colonne, un vide de la largeur du fondu.
+    if (anyGap || first || (softBefore && !s.soft)) add((i) => prev[i], () => vergeLook);
     if (anyGap) add((i) => Math.max(prev[i], a[i] - t), () => vergeLook, !s.soft);
     else if (!s.soft) out[out.length - 1].cut = true;
+    softBefore = s.soft;
     const half = (i: number): number => 0.5 * (a[i] + c[i]);
     const isSmall = (i: number): boolean => c[i] - a[i] < 0.02;
     add((i) => Math.min(half(i), a[i] + (anyGap ? t : 0)), (i) => (isSmall(i) ? vergeLook : s.look[i]));
