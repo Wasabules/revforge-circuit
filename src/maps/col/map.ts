@@ -2,9 +2,9 @@
 // la forêt, le balcon taillé dans la falaise au-dessus du vide, les lacets d'en haut, l'alpage. Un bombement, des dévers, des affaissements,
 // des bandes rugueuses avant les lacets, du gravier sur l'accotement, un fossé côté montagne.
 import { align, Turtle } from '../kit/align.ts';
-import { finishMap, poseOn, propAt, rescueOn, routeOf, wallAlong, type BuiltMap } from '../kit/build.ts';
+import { blockWall, finishMap, poseOn, propAt, rescueOn, routeOf, wallAlong, type Block, type BuiltMap } from '../kit/build.ts';
 import { Ground } from '../kit/ground.ts';
-import { clamp, fbm, hash2, noise2, plateau, ridged, smooth, spline } from '../kit/num.ts';
+import { Rng, clamp, fbm, hash2, noise2, plateau, ridged, smooth, spline } from '../kit/num.ts';
 import { Road } from '../kit/road.ts';
 import { scatter, trunks, clearance } from '../kit/scatter.ts';
 import { Terrain, bakeHeights } from '../kit/terrain.ts';
@@ -66,6 +66,7 @@ export interface ColMap extends BuiltMap {
   plants: Plant[];
   /** Les rochers posés. */
   rocks: { x: number; y: number; z: number; size: number; yaw: number; kind: number }[];
+  blocks: Block[];
   /** Les lacets : abscisses. */
   hairpins: { name: string; s0: number; mid: number; s1: number; side: 1 | -1 }[];
   /** Par nœud : de quel côté est la montagne (1 à gauche, −1 à droite), en douceur. */
@@ -195,13 +196,36 @@ export function buildCol(): ColMap {
     }
   }
 
+  // ── Le hameau, les chalets, le refuge ──
+  const blocks: Block[] = [];
+  {
+    const v = new Rng(12);
+    const p0 = road.point(20, 0);
+    blocks.push({ kind: 'church', x: p0[0] + 36, y: p0[1] + 46, heading: 0.4, l: 26, w: 10, h: 12, seed: 1 });
+    for (let k = 0; k < 40 && blocks.length < 14; k++) {
+      const x = p0[0] + v.range(-70, 210), y = p0[1] + v.range(-70, 84);
+      const a = v.range(-0.4, 0.4) + (v.next() < 0.5 ? 0 : 1.57);
+      const b: Block = { kind: 'house', x, y, heading: a, l: v.range(9, 14), w: v.range(7, 9), h: v.pick([3.4, 5.6]), seed: k + 2 };
+      if (clearance(ground, x, y) < 8.5 || blocks.some((o) => Math.hypot(o.x - x, o.y - y) < (o.kind === 'church' ? 26 : 18))) continue;
+      blocks.push(b);
+    }
+    for (const [s, off] of [[zones.alp + 260, 46], [zones.alp + 420, -54], [zones.alp + 640, 60], [zones.alp + 900, -44], [L - 520, 70]] as const) {
+      const p = road.point(s, off);
+      if (clearance(ground, p[0], p[1]) < 10) continue;
+      blocks.push({ kind: 'chalet', x: p[0], y: p[1], heading: v.range(0, 3.1), l: v.range(8, 12), w: 6.5, h: 2.9, seed: Math.round(s) });
+    }
+    const r = road.point(L - 70, 26);
+    blocks.push({ kind: 'refuge', x: r[0], y: r[1], heading: road.heading(L - 70) + 0.1, l: 20, w: 10, h: 5.8, seed: 5 });
+    for (const b of blocks) walls.push(blockWall(ground, b));
+  }
+
   // ── Le couvert : forêt de sapins, puis mélèzes, puis l'alpage et ses rochers ──
   const steepAt = (x: number, y: number): number => {
     terrain.at(x, y);
     return Math.hypot(terrain.f[1], terrain.f[2]);
   };
   const plants: Plant[] = scatter(ground, {
-    box, spacing: 7.4, seed: 171, clear: 2.4,
+    box, spacing: 7.4, seed: 171, clear: 2.4, blocked: (x, y) => blocks.some((b) => Math.hypot(b.x - x, b.y - y) < 0.6 * b.l + 3),
     pick: (x, y, rng) => {
       terrain.at(x, y);
       const z = terrain.f[0], slope = Math.hypot(terrain.f[1], terrain.f[2]);
@@ -262,6 +286,6 @@ export function buildCol(): ColMap {
       routes: [route, down],
       rescue: rescueOn(route),
     }),
-    road, plants, rocks, hairpins, uphill, zones, guards,
+    road, plants, rocks, blocks, hairpins, uphill, zones, guards,
   };
 }

@@ -454,28 +454,27 @@ export function impostors(species: readonly Species[]): ImpostorAtlas {
     for (let v = 0; v < rows; v++) paintImpostor(soup, v * 1.9 + 0.3, data, W, k * IW, v * IH, half, height, [1, 1, 1]);
     slots.set(sp, { index: k, half, height });
   });
-  // Les bords s'étalent sous la transparence : pas de liseré sombre.
+  // Les bords s'étalent sous la transparence : pas de liseré sombre. Chaque passe ne regarde que la frange de la précédente.
+  let fringe: number[] = [];
+  for (let i = 0; i < W * H; i++) if (data[4 * i + 3] > 0) {
+    const x = i % W;
+    if ((x > 0 && data[4 * i - 1] === 0) || (x < W - 1 && data[4 * i + 7] === 0) || (i >= W && data[4 * (i - W) + 3] === 0) || (i < W * (H - 1) && data[4 * (i + W) + 3] === 0)) fringe.push(i);
+  }
+  const done = new Uint8Array(W * H);
   for (let pass = 0; pass < 6; pass++) {
-    const src = Uint8Array.from(data);
-    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
-      const o = 4 * (y * W + x);
-      if (src[o + 3] > 0 || src[o] + src[o + 1] + src[o + 2] > 0) continue;
-      let r = 0, g = 0, b = 0, n = 0;
-      for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) {
-        const xx = clamp(x + i, 0, W - 1), yy = clamp(y + j, 0, H - 1), q = 4 * (yy * W + xx);
-        if (src[q] + src[q + 1] + src[q + 2] > 0) {
-          r += src[q];
-          g += src[q + 1];
-          b += src[q + 2];
-          n++;
-        }
-      }
-      if (n) {
-        data[o] = r / n;
-        data[o + 1] = g / n;
-        data[o + 2] = b / n;
+    const next: number[] = [];
+    for (const i of fringe) {
+      const x = i % W;
+      for (const j of [x > 0 ? i - 1 : i, x < W - 1 ? i + 1 : i, i >= W ? i - W : i, i < W * (H - 1) ? i + W : i]) {
+        if (done[j] || data[4 * j + 3] > 0 || j === i) continue;
+        done[j] = 1;
+        data[4 * j] = data[4 * i];
+        data[4 * j + 1] = data[4 * i + 1];
+        data[4 * j + 2] = data[4 * i + 2];
+        next.push(j);
       }
     }
+    fringe = next;
   }
   return { texture: cutoutTexture(data, W, H, 0.42, 4), slots, columns, rows };
 }

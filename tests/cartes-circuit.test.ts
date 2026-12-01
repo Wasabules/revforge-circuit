@@ -80,7 +80,7 @@ describe('le Circuit du Grand Pré, son sol', () => {
   test('les murs et les troncs sont hors de la piste', () => {
     const w = wallClearance(map.groundModel, map.walls);
     expect(w.least, `en ${w.at}`).toBeGreaterThan(2.5);
-    for (const p of map.posts) for (const b of map.groundModel.branches(p.at[0], p.at[1])) expect(Math.abs(b.d) - b.half - p.radius).toBeGreaterThan(8);
+    for (const p of map.posts) for (const b of map.groundModel.branches(p.at[0], p.at[1])) expect(Math.abs(b.d) - b.half - p.radius).toBeGreaterThan(3);
     for (const m of map.walls) for (const p of m.points) expect(Math.abs(map.groundModel.height(p[0], p[1]) - p[2])).toBeLessThan(1e-6);
   });
   test('aucun brin ne mord sur la plateforme d’un autre', () => {

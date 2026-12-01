@@ -6,6 +6,9 @@ import type { LodTile } from './groundMesh.ts';
 import type { GroundMaterial } from './groundMaterial.ts';
 import type { Sky } from './sky.ts';
 
+/** Rend la main à la page entre deux étapes d'une construction. */
+export const breathe = (): Promise<void> => new Promise((r) => setTimeout(r, 0));
+
 export interface Layer {
   object?: THREE.Object3D;
   /** `eye` : l'œil dans le repère de la carte. */

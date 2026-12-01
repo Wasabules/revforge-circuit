@@ -3,7 +3,7 @@ import type { V3 } from '../../cars/kit/vec.ts';
 import type { MapSceneOptions } from '../types.ts';
 import { fbm, hash2, smooth } from '../kit/num.ts';
 import { clearance } from '../kit/scatter.ts';
-import { BaseScene } from '../scene/base.ts';
+import { BaseScene, breathe } from '../scene/base.ts';
 import { tent, truck } from '../scene/buildings.ts';
 import { Decor, paint } from '../scene/decor.ts';
 import { CELL } from '../scene/foliage.ts';
@@ -18,7 +18,7 @@ import { bakeShade } from '../scene/shade.ts';
 import { Sky } from '../scene/sky.ts';
 import { FOREST, hills, type ForetMap } from './map.ts';
 
-export function foretScene(map: ForetMap, options: MapSceneOptions): BaseScene {
+export async function foretScene(map: ForetMap, options: MapSceneOptions): Promise<BaseScene> {
   const q = options.quality;
   const sky = new Sky({
     azimuth: 38, elevation: 24, sun: 0xffedcf, sunPower: 2.1, glow: 0xffe9c8, glowPower: 0.95,
@@ -118,8 +118,10 @@ export function foretScene(map: ForetMap, options: MapSceneOptions): BaseScene {
     const p = place(18, off);
     tent(d, p, 0.2, 5, [0xefece3, 0xb5392c][k]);
   }
-  truck(d, place(8, -14), road.heading(8) + 0.1, 0xe9e7e0, 0x1f5a7a);
+  truck(d, place(16, -14), road.heading(16) + 0.1, 0xe9e7e0, 0x1f5a7a);
   scene.add(d.build({ far: 420, near: q === 'low' ? 70 : 130, shadows: q !== 'low' }));
+
+  await breathe();
 
   // ── Le sol ──
   const G = lookIndex('grass'), M = lookIndex('meadow'), D = lookIndex('dirt'), S = lookIndex('gravel'), R = lookIndex('rock');
@@ -151,12 +153,14 @@ export function foretScene(map: ForetMap, options: MapSceneOptions): BaseScene {
     shade, shadeBox: FOREST, paint: 'float paint(float s, float d, float e) { return 0.0; }\nvec3 paintTone(float s, float d, float e) { return vec3(0.8); }',
   });
   const extent = ribbonExtent(ground, 0, 5);
+  await breathe();
   scene.addGround(
     material,
     terrainTiles(ground, [extent], FOREST, { ground: cover, cell: 4, tile: 64 }, material.terrain),
     ribbonTiles(ground, 0, extent, { ground: cover, tile: 90, step: 1 }, material.material),
     farLand(ground, FOREST, { height: (x, y) => hills(Math.max(FOREST.x0, Math.min(FOREST.x1, x)), Math.max(FOREST.y0, Math.min(FOREST.y1, y))) + 40, ground: cover, radius: 3200, rings: 12, around: 96 }, material.terrain),
   );
+  await breathe();
   const leaf = new PlantLayer(map.plants, { near: q === 'low' ? 18 : q === 'high' ? 46 : 28, middle: q === 'low' ? 44 : q === 'high' ? 120 : 72, far: q === 'low' ? 300 : 430, sun: sky.direction, sunColor: 0xffe6bc, translucency: 0.8, shadows: q !== 'low', ambient: sky.ambient, wind: 0.6 });
   scene.add(leaf);
   scene.add(new RockLayer(map.rocks, { color: 0x8b887f, reach: q === 'low' ? 90 : 170, shadows: q !== 'low' }));

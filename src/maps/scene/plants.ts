@@ -95,6 +95,8 @@ export class PlantLayer implements Layer {
   private readonly slots: { index: number; half: number; height: number }[] = [];
   private readonly sphere = new THREE.Sphere();
   private lastFov = 0;
+  private readonly order: number[] = [];
+  private readonly depth: Float64Array;
   private readonly farEye = new THREE.Vector3(1e9, 0, 0);
   private readonly farDir = new THREE.Vector3();
 
@@ -107,6 +109,7 @@ export class PlantLayer implements Layer {
       uSunDir: { value: new THREE.Vector3(...o.sun) },
       uSunTone: { value: new THREE.Color().setHex(o.sunColor, THREE.SRGBColorSpace).multiplyScalar((o.translucency ?? 1) * 2.2) },
     };
+    this.depth = new Float64Array(plants.length + 1);
     const kinds = [...new Set(plants.map((p) => p.species))];
     const atlas = impostors(kinds);
     const material = leafMaterial(this.uniforms);
@@ -225,6 +228,8 @@ vSunView = normalize((viewMatrix * vec4(uSunDir.x, uSunDir.z, -uSunDir.y, 0.0)).
       const capA = am.length / 16, capB = bm.length / 16;
       let na = 0, nb = 0;
       const slot = this.slots[gi];
+      const order = this.order;
+      order.length = 0;
       for (let k = 0; k < g.list.length; k++) {
         const o = 16 * k;
         const x = g.matrix[o + 12], y = g.matrix[o + 13], z = g.matrix[o + 14];
@@ -239,16 +244,9 @@ vSunView = normalize((viewMatrix * vec4(uSunDir.x, uSunDir.z, -uSunDir.y, 0.0)).
           sphere.radius = 0.62 * g.height * scale + g.radius + (d2 > o2 ? 0.1 * Math.sqrt(d2) : 0);
           if (!this.frustum.intersectsSphere(sphere)) continue;
         }
-        if (d2 >= m2) {
-          // Au loin : plus bas.
-        } else if (d2 < n2 && na < capA) {
-          for (let i = 0; i < 16; i++) am[16 * na + i] = g.matrix[o + i];
-          for (let i = 0; i < 3; i++) ac[3 * na + i] = g.tint[3 * k + i];
-          na++;
-        } else if (nb < capB) {
-          for (let i = 0; i < 16; i++) bm[16 * nb + i] = g.matrix[o + i];
-          for (let i = 0; i < 3; i++) bc[3 * nb + i] = g.tint[3 * k + i];
-          nb++;
+        if (d2 < m2) {
+          this.depth[k] = d2;
+          order.push(k);
         }
         if (farToo && d2 > o2) {
           const q = 16 * f;
@@ -271,6 +269,21 @@ vSunView = normalize((viewMatrix * vec4(uSunDir.x, uSunDir.z, -uSunDir.y, 0.0)).
           fm[q + 15] = 1;
           for (let i = 0; i < 3; i++) fc[3 * f + i] = g.tint[3 * k + i];
           f++;
+        }
+      }
+      // De l'avant vers l'arrière : les feuillages proches cachent les autres avant qu'ils ne se calculent.
+      const { depth } = this;
+      order.sort((i, j) => depth[i] - depth[j]);
+      for (const k of order) {
+        const o = 16 * k;
+        if (depth[k] < n2 && na < capA) {
+          for (let i = 0; i < 16; i++) am[16 * na + i] = g.matrix[o + i];
+          for (let i = 0; i < 3; i++) ac[3 * na + i] = g.tint[3 * k + i];
+          na++;
+        } else if (nb < capB) {
+          for (let i = 0; i < 16; i++) bm[16 * nb + i] = g.matrix[o + i];
+          for (let i = 0; i < 3; i++) bc[3 * nb + i] = g.tint[3 * k + i];
+          nb++;
         }
       }
       for (const [m, n] of [[a, na], [b, nb]] as const) {

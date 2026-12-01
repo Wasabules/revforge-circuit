@@ -60,6 +60,102 @@ export interface GroundMaterial {
   focus: { value: THREE.Vector3 };
 }
 
+/** Une matière : son dessin, mêlé aux autres. Écrit une fois par matière, l'indice en constante : le compilateur n'en garde que la sienne. */
+const LAYER_GLSL = /* glsl */ `
+    int l = i == 0 ? 0 : i == 1 ? 1 : i == 2 ? 2 : i == 3 ? 3 : i <= 5 ? 4 : i == 6 ? 5 : 1;
+    vec4 t = i == 6 ? layerAt(l, rock * 0.42, rock * 0.171 + 0.3, 0.5) : layerAt(l, i == 5 ? uv2 : uv, i == 5 ? uv : uv2, blend);
+    float mixTone, gain;
+    vec3 c;
+    float r = uRough[i];
+    float bump = 1.0;
+    if (i == 0) {
+      // L'enrobé : les granulats, les bandes de pose, l'usure en long, la gomme.
+      float near = e < 30.0 ? 1.0 : 0.0;
+      float streak = texture2D(uNoise, vec2(s / 171.0 + 0.1, d / 23.0)).a * 0.6 + n1.r * 0.4;
+      float fine = texture2D(uNoise, vec2(s / 13.0, d / 1.9)).a;
+      mixTone = clamp(0.5 + 0.9 * (n2.r - 0.5) + 0.5 * (n1.r - 0.5) + near * 0.5 * (streak - 0.5), 0.0, 1.0);
+      gain = 0.5 + t.r;
+      c = mix(uTone[0], uTone[1], mixTone) * gain;
+      float gum = near * vExtra.x * exp(-pow((d - line) / 1.75, 2.0)) * (0.55 + 0.75 * fine);
+      float marks = near * vExtra.x * smoothstep(0.5, 0.72, fine) * exp(-pow((abs(d - line) - 0.8) / 0.34, 2.0));
+      gum = clamp(gum * 0.75 + marks * 0.6 + rubber * (0.4 + 0.8 * fine), 0.0, 0.92);
+      c *= 1.0 - 0.66 * gum;
+      r -= 0.16 * gum;
+      // Le joint de pose au milieu, et des reprises.
+      float seam = near * bar(d + 0.05 * (n1.b - 0.5), 0.012);
+      c *= 1.0 - 0.35 * seam;
+      if (uWear > 0.0 && texel < 0.045) {
+        float crackN = texture2D(uNoise, gp / 3.1).b - texture2D(uNoise, gp / 5.3 + 0.5).g;
+        float crack = uWear * near * smoothstep(0.55, 0.85, n2.b + 0.35 * uWear) * clamp(1.0 - abs(crackN) * 34.0, 0.0, 1.0) * smoothstep(0.045, 0.01, texel);
+        c *= 1.0 - 0.55 * crack;
+      }
+      float patchN = smoothstep(0.66, 0.68, texture2D(uNoise, vec2(s / 190.0, floor(d / 3.2 + 0.5) * 0.37)).g);
+      c *= 1.0 - 0.22 * uWear * near * patchN;
+      float damp = uDamp * smoothstep(0.5, 0.75, n2.g + 0.25 * (n1.r - 0.5));
+      c *= 1.0 - 0.38 * damp;
+      r = mix(r, 0.28, damp);
+      float p = near > 0.0 ? paint(s, d, e) : 0.0;
+      p *= 0.94 - 0.35 * smoothstep(0.5, 0.85, fine * 0.6 + t.g * 0.6);
+      c = mix(c, paintTone(s, d, e) * (0.8 + 0.4 * t.r), clamp(p, 0.0, 1.0));
+      r = mix(r, 0.6, p * 0.6);
+      // Les bandes rugueuses : des barres de résine au pas de la physique.
+      if (vExtra.z > 0.02 && e < -0.3) {
+        float bars = dash(s / 0.305, 0.36) * vExtra.z;
+        c = mix(c, vec3(0.72, 0.70, 0.62) * (0.7 + 0.5 * t.r), bars * 0.62);
+      }
+      bump = 0.55;
+    } else if (i == 7) {
+      float stripe = dash(s / (2.0 * uKerbStep), 0.5);
+      float worn = smoothstep(0.35, 0.9, n1.b * 0.5 + texture2D(uNoise, vec2(s / 9.0, d / 1.2)).a * 0.6);
+      c = mix(uKerbB, uKerbA, stripe) * (0.72 + 0.5 * t.r);
+      c = mix(c, uTone[14] * (0.5 + t.r), 0.38 * worn);
+      c *= 1.0 - 0.45 * vExtra.x * smoothstep(0.35, 0.8, texture2D(uNoise, vec2(s / 11.0, d / 1.6)).a);
+      bump = 0.4;
+    } else if (i == 1) {
+      mixTone = clamp(0.5 + 1.1 * (n2.r - 0.5) + 0.5 * (n1.g - 0.5), 0.0, 1.0);
+      c = mix(uTone[2], uTone[3], mixTone) * (0.5 + t.r);
+      float damp = uDamp * smoothstep(0.5, 0.75, n2.g + 0.25 * (n1.r - 0.5));
+      c *= 1.0 - 0.3 * damp;
+      r = mix(r, 0.25, damp);
+      c *= 1.0 - 0.6 * clamp(rubber, 0.0, 1.0);
+      float p = e < 30.0 ? paint(s, d, e) : 0.0;
+      c = mix(c, paintTone(s, d, e) * (0.8 + 0.4 * t.r), clamp(p * 0.92, 0.0, 1.0));
+      bump = 0.5;
+    } else if (i == 4 || i == 5) {
+      float dry = i == 4 ? 0.5 + 1.2 * (n2.r - 0.5) + 0.7 * (n3.r - 0.5) + 0.35 * (n1.r - 0.5) : 0.5 + 1.0 * (n3.g - 0.5) + 1.1 * (n2.g - 0.5) + 0.6 * (n1.g - 0.5);
+      mixTone = clamp(dry, 0.0, 1.0);
+      c = mix(uTone[2 * i], uTone[2 * i + 1], mixTone) * (0.5 + 1.0 * t.r);
+      if (i == 4 && uMow > 0.0 && e < 15.0) {
+        float band = dash((e - 1.2) / 4.4 + 0.12 * (n1.r - 0.5), 0.5);
+        c *= 1.0 + uMow * (band - 0.5) * smoothstep(15.0, 9.0, e);
+      }
+      bump = 0.55;
+    } else if (i == 6) {
+      mixTone = clamp(0.5 + 0.9 * (n2.g - 0.5) + 0.5 * (n1.r - 0.5), 0.0, 1.0);
+      float strata = texture2D(uNoise, vec2(vGround.z / 5.0 + 0.6 * n2.r, 0.3)).g;
+      c = mix(uTone[12], uTone[13], mixTone) * (0.35 + 1.1 * t.r + 0.35 * (strata - 0.5));
+      bump = 1.3;
+    } else {
+      mixTone = clamp(0.5 + 0.9 * (n2.r - 0.5) + 0.7 * (n1.g - 0.5), 0.0, 1.0);
+      c = mix(uTone[2 * i], uTone[2 * i + 1], mixTone) * (0.5 + t.r);
+      if (i == 2 && vRoad.z < 1.0) {
+        // Une piste : deux traces tassées, plus sombres et plus lisses, le gravier rejeté au milieu et aux bords.
+        float tr = exp(-pow((abs(d) - 0.78) / 0.34, 2.0));
+        float loose = texture2D(uNoise, vec2(s / 37.0, d / 2.6)).a;
+        c *= mix(1.06 + 0.16 * (loose - 0.5), 0.72, tr * (0.7 + 0.5 * (loose - 0.3)));
+        bump = mix(1.0, 0.45, tr);
+      }
+    }
+    // À la lisière de deux matières, la plus haute passe devant.
+    float k = w * (0.25 + t.g);
+    k = w >= 0.995 ? 1.0 : k * k * k;
+    sum += k * c;
+    rSum += k * r;
+    vec2 sl = (t.ba - 0.5) * 2.0;
+    slope += k * bump * sl;
+    total += k;
+`;
+
 const DEFAULT_PAINT = /* glsl */ `
 float paint(float s, float d, float e) { return bar(e + 0.35, 0.07); }
 vec3 paintTone(float s, float d, float e) { return vec3(0.80, 0.80, 0.78); }
@@ -201,102 +297,7 @@ vec4 layerAt(int l, vec2 uv, vec2 uv2, float blend) {
   vec3 sum = vec3(0.0);
   float total = 0.0, rSum = 0.0;
   vec2 slope = vec2(0.0);
-  for (int i = 0; i < 8; i++) {
-    float w = wMat[i];
-    if (w < 0.012) continue;
-    int l = i == 0 ? 0 : i == 1 ? 1 : i == 2 ? 2 : i == 3 ? 3 : i <= 5 ? 4 : i == 6 ? 5 : 1;
-    vec4 t = i == 6 ? layerAt(l, rock * 0.42, rock * 0.171 + 0.3, 0.5) : layerAt(l, i == 5 ? uv2 : uv, i == 5 ? uv : uv2, blend);
-    float mixTone, gain;
-    vec3 c;
-    float r = uRough[i];
-    float bump = 1.0;
-    if (i == 0) {
-      // L'enrobé : les granulats, les bandes de pose, l'usure en long, la gomme.
-      float near = e < 30.0 ? 1.0 : 0.0;
-      float streak = texture2D(uNoise, vec2(s / 171.0 + 0.1, d / 23.0)).a * 0.6 + n1.r * 0.4;
-      float fine = texture2D(uNoise, vec2(s / 13.0, d / 1.9)).a;
-      mixTone = clamp(0.5 + 0.9 * (n2.r - 0.5) + 0.5 * (n1.r - 0.5) + near * 0.5 * (streak - 0.5), 0.0, 1.0);
-      gain = 0.5 + t.r;
-      c = mix(uTone[0], uTone[1], mixTone) * gain;
-      float gum = near * vExtra.x * exp(-pow((d - line) / 1.75, 2.0)) * (0.55 + 0.75 * fine);
-      float marks = near * vExtra.x * smoothstep(0.5, 0.72, fine) * exp(-pow((abs(d - line) - 0.8) / 0.34, 2.0));
-      gum = clamp(gum * 0.75 + marks * 0.6 + rubber * (0.4 + 0.8 * fine), 0.0, 0.92);
-      c *= 1.0 - 0.66 * gum;
-      r -= 0.16 * gum;
-      // Le joint de pose au milieu, et des reprises.
-      float seam = near * bar(d + 0.05 * (n1.b - 0.5), 0.012);
-      c *= 1.0 - 0.35 * seam;
-      if (uWear > 0.0 && texel < 0.045) {
-        float crackN = texture2D(uNoise, gp / 3.1).b - texture2D(uNoise, gp / 5.3 + 0.5).g;
-        float crack = uWear * near * smoothstep(0.55, 0.85, n2.b + 0.35 * uWear) * clamp(1.0 - abs(crackN) * 34.0, 0.0, 1.0) * smoothstep(0.045, 0.01, texel);
-        c *= 1.0 - 0.55 * crack;
-      }
-      float patchN = smoothstep(0.66, 0.68, texture2D(uNoise, vec2(s / 190.0, floor(d / 3.2 + 0.5) * 0.37)).g);
-      c *= 1.0 - 0.22 * uWear * near * patchN;
-      float damp = uDamp * smoothstep(0.5, 0.75, n2.g + 0.25 * (n1.r - 0.5));
-      c *= 1.0 - 0.38 * damp;
-      r = mix(r, 0.28, damp);
-      float p = near > 0.0 ? paint(s, d, e) : 0.0;
-      p *= 0.94 - 0.35 * smoothstep(0.5, 0.85, fine * 0.6 + t.g * 0.6);
-      c = mix(c, paintTone(s, d, e) * (0.8 + 0.4 * t.r), clamp(p, 0.0, 1.0));
-      r = mix(r, 0.6, p * 0.6);
-      // Les bandes rugueuses : des barres de résine au pas de la physique.
-      if (vExtra.z > 0.02 && e < -0.3) {
-        float bars = dash(s / 0.305, 0.36) * vExtra.z;
-        c = mix(c, vec3(0.72, 0.70, 0.62) * (0.7 + 0.5 * t.r), bars * 0.62);
-      }
-      bump = 0.55;
-    } else if (i == 7) {
-      float stripe = dash(s / (2.0 * uKerbStep), 0.5);
-      float worn = smoothstep(0.35, 0.9, n1.b * 0.5 + texture2D(uNoise, vec2(s / 9.0, d / 1.2)).a * 0.6);
-      c = mix(uKerbB, uKerbA, stripe) * (0.72 + 0.5 * t.r);
-      c = mix(c, uTone[14] * (0.5 + t.r), 0.38 * worn);
-      c *= 1.0 - 0.45 * vExtra.x * smoothstep(0.35, 0.8, texture2D(uNoise, vec2(s / 11.0, d / 1.6)).a);
-      bump = 0.4;
-    } else if (i == 1) {
-      mixTone = clamp(0.5 + 1.1 * (n2.r - 0.5) + 0.5 * (n1.g - 0.5), 0.0, 1.0);
-      c = mix(uTone[2], uTone[3], mixTone) * (0.5 + t.r);
-      float damp = uDamp * smoothstep(0.5, 0.75, n2.g + 0.25 * (n1.r - 0.5));
-      c *= 1.0 - 0.3 * damp;
-      r = mix(r, 0.25, damp);
-      c *= 1.0 - 0.6 * clamp(rubber, 0.0, 1.0);
-      float p = e < 30.0 ? paint(s, d, e) : 0.0;
-      c = mix(c, paintTone(s, d, e) * (0.8 + 0.4 * t.r), clamp(p * 0.92, 0.0, 1.0));
-      bump = 0.5;
-    } else if (i == 4 || i == 5) {
-      float dry = i == 4 ? 0.5 + 1.2 * (n2.r - 0.5) + 0.7 * (n3.r - 0.5) + 0.35 * (n1.r - 0.5) : 0.5 + 1.0 * (n3.g - 0.5) + 1.1 * (n2.g - 0.5) + 0.6 * (n1.g - 0.5);
-      mixTone = clamp(dry, 0.0, 1.0);
-      c = mix(uTone[2 * i], uTone[2 * i + 1], mixTone) * (0.5 + 1.0 * t.r);
-      if (i == 4 && uMow > 0.0 && e < 15.0) {
-        float band = dash((e - 1.2) / 4.4 + 0.12 * (n1.r - 0.5), 0.5);
-        c *= 1.0 + uMow * (band - 0.5) * smoothstep(15.0, 9.0, e);
-      }
-      bump = 0.55;
-    } else if (i == 6) {
-      mixTone = clamp(0.5 + 0.9 * (n2.g - 0.5) + 0.5 * (n1.r - 0.5), 0.0, 1.0);
-      float strata = texture2D(uNoise, vec2(vGround.z / 5.0 + 0.6 * n2.r, 0.3)).g;
-      c = mix(uTone[12], uTone[13], mixTone) * (0.35 + 1.1 * t.r + 0.35 * (strata - 0.5));
-      bump = 1.3;
-    } else {
-      mixTone = clamp(0.5 + 0.9 * (n2.r - 0.5) + 0.7 * (n1.g - 0.5), 0.0, 1.0);
-      c = mix(uTone[2 * i], uTone[2 * i + 1], mixTone) * (0.5 + t.r);
-      if (i == 2 && vRoad.z < 1.0) {
-        // Une piste : deux traces tassées, plus sombres et plus lisses, le gravier rejeté au milieu et aux bords.
-        float tr = exp(-pow((abs(d) - 0.78) / 0.34, 2.0));
-        float loose = texture2D(uNoise, vec2(s / 37.0, d / 2.6)).a;
-        c *= mix(1.06 + 0.16 * (loose - 0.5), 0.72, tr * (0.7 + 0.5 * (loose - 0.3)));
-        bump = mix(1.0, 0.45, tr);
-      }
-    }
-    // À la lisière de deux matières, la plus haute passe devant.
-    float k = w * (0.25 + t.g);
-    k = w >= 0.995 ? 1.0 : k * k * k;
-    sum += k * c;
-    rSum += k * r;
-    vec2 sl = (t.ba - 0.5) * 2.0;
-    slope += k * bump * sl;
-    total += k;
-  }
+${[0, 1, 2, 3, 4, 5, 6, 7].map((k) => `{ const int i = ${k}; float w = wMat[${k}]; if (w >= 0.04) {\n${LAYER_GLSL}\n} }`).join('\n')}
   total = max(total, 1e-5);
   sum *= 1.0 - 0.42 * wet;
   rSum = mix(rSum, 0.16 * total, wet);

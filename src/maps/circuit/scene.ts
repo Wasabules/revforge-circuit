@@ -3,7 +3,7 @@ import type { V3 } from '../../cars/kit/vec.ts';
 import type { MapSceneOptions } from '../types.ts';
 import { Rng, clamp, fbm, plateau, smooth, spline, type Knot } from '../kit/num.ts';
 import { clearance } from '../kit/scatter.ts';
-import { BaseScene } from '../scene/base.ts';
+import { BaseScene, breathe } from '../scene/base.ts';
 import { barn, church, flag, footbridge, grandstand, house, pitBuilding, tent, truck, windmill, VILLAGE } from '../scene/buildings.ts';
 import { Decor, paint } from '../scene/decor.ts';
 import { GRASS_KINDS, GrassLayer } from '../scene/grass.ts';
@@ -18,7 +18,7 @@ import { CIRCUIT, type CircuitMap } from './map.ts';
 
 const RED = 0xa8332b, NAVY = 0x22406b, CREAM = 0xefe9d8;
 
-export function circuitScene(map: CircuitMap, options: MapSceneOptions): BaseScene {
+export async function circuitScene(map: CircuitMap, options: MapSceneOptions): Promise<BaseScene> {
   const q = options.quality;
   const sky = new Sky({
     azimuth: -58, elevation: 31, sun: 0xffecd0, sunPower: 3.5, glow: 0xffdcae, glowPower: 0.5,
@@ -41,7 +41,7 @@ export function circuitScene(map: CircuitMap, options: MapSceneOptions): BaseSce
   // ── Le bâti ──
   const d = new Decor();
   const fence = new FenceLayer();
-  const blocks: ShadeBlock[] = [];
+  const blocks: ShadeBlock[] = map.blocks;
   for (const w of map.walls) {
     const mid = w.points[w.points.length >> 1];
     const next = w.points[(w.points.length >> 1) + 1] ?? w.points[w.points.length - 1];
@@ -62,22 +62,19 @@ export function circuitScene(map: CircuitMap, options: MapSceneOptions): BaseSce
       fence.posts(d, w.points, 0.6, 2.6, 4);
     } else if (w.kind === 'tyres') tyreWall(d, w, side);
   }
-  // Les stands et la tour.
+  // Les stands et la tour, les tribunes, le village : leur emprise vient de la carte.
   const pitS = L - 10;
-  const pitAt = place(pitS, -24.5);
-  pitBuilding(d, pitAt, head(pitS) + Math.PI, { l: 132, w: 10, accent: RED, name: 'GRAND PRÉ' });
-  blocks.push({ x: pitAt[0], y: pitAt[1] - 5, heading: 0, l: 132, w: 10, h: 8 });
-  // Les tribunes.
-  for (const [s, l, rows, roof, seat] of [[L - 6, 112, 15, true, NAVY], [L + 108, 60, 10, false, 0x7a8288], [L - 120, 64, 10, false, 0x7a8288]] as const) {
-    const p = place(s, 20);
-    grandstand(d, p, head(s), { l, rows, roof, seed: Math.round(s), seat, accent: RED, fill: 0.62 });
-    blocks.push({ x: p[0], y: p[1] + 7, heading: head(s), l, w: 13, h: roof ? 11 : 6 });
-  }
-  {
-    const p = place(T.Lavoir.mid + 6, 58);
-    grandstand(d, p, head(T.Lavoir.mid + 6), { l: 46, rows: 9, roof: false, seed: 5, seat: NAVY, accent: RED, fill: 0.55 });
-    const p2 = place(T.Moulin.mid, 56);
-    grandstand(d, p2, head(T.Moulin.mid), { l: 34, rows: 7, roof: false, seed: 9, seat: NAVY, accent: RED, fill: 0.5 });
+  pitBuilding(d, place(pitS, -24.5), head(pitS) + Math.PI, { l: 132, w: 10, accent: RED, name: 'GRAND PRÉ' });
+  let stand = 0;
+  for (const b of map.blocks) {
+    const p: V3 = at(b.x, b.y);
+    const front = (): V3 => at(b.x + Math.sin(b.heading) * (b.w / 2), b.y - Math.cos(b.heading) * (b.w / 2));
+    if (b.kind === 'stand') grandstand(d, front(), b.heading, { l: b.l, rows: b.seed, roof: stand++ === 0, seed: Math.round(b.x), seat: b.seed === 10 ? 0x7a8288 : NAVY, accent: RED, fill: 0.6 });
+    else if (b.kind === 'truck') truck(d, p, b.heading, [0xe9e7e0, RED, NAVY, 0x3a3d40, 0xd9b24a][b.seed % 5], [0x2b2f34, 0xe9e7e0, 0xc8473a][b.seed % 3]);
+    else if (b.kind === 'mill') windmill(d, p, b.heading);
+    else if (b.kind === 'barn') barn(d, p, b.heading, b.seed === 1 ? {} : { l: b.l, w: b.w, h: 4 });
+    else if (b.kind === 'church') church(d, p, b.heading, VILLAGE);
+    else if (b.kind === 'house') house(d, p, b.heading, { l: b.l, w: b.w, h: b.h, style: VILLAGE, seed: b.seed });
   }
   // Le portique du départ.
   {
@@ -105,13 +102,7 @@ export function circuitScene(map: CircuitMap, options: MapSceneOptions): BaseSce
     d.text('GRAND PRÉ', 0, -0.01, 0, 1.05, paint(CREAM, 0.5), { align: 'center' });
     d.world();
   }
-  // La passerelle du Pont, et une autre après l'Épingle.
-  {
-    const s = 0.5 * (T.Pont.s1 + T['Peupliers 1'].s0);
-    footbridge(d, place(s, 0), head(s), { y0: -13, y1: 13, z: 5.6, name: 'LE PONT', color: NAVY, text: CREAM });
-    const s2 = T.Moulin.s1 + 150;
-    footbridge(d, place(s2, 0), head(s2), { y0: -13, y1: 13, z: 5.6, name: 'REVFORGE', color: RED, text: CREAM });
-  }
+  for (const [k, b] of map.bridges.entries()) footbridge(d, place(b.s, 0), head(b.s), { y0: -13, y1: 13, z: 5.6, name: b.name, color: k ? RED : NAVY, text: CREAM });
   // Les panneaux de freinage, du côté extérieur.
   for (const [name, marks2] of [['Lavoir', [200, 150, 100, 50]], ['Moulin', [150, 100, 50]], ['Dévers', [100, 50]], ['Fontaine', [100, 50]], ['Ruchers', [100, 50]], ['Grand Pré', [50]]] as const) {
     const t = T[name];
@@ -157,15 +148,9 @@ export function circuitScene(map: CircuitMap, options: MapSceneOptions): BaseSce
   for (let k = 0; k < 6; k++) hoard(T.Butte.s1 + 130 + k * 22, -13, k);
   for (let k = 0; k < 5; k++) hoard(T.Bascule.s1 + 70 + k * 20, 13.5, k + 1);
   // Le paddock.
-  for (let i = 0; i < 9; i++) truck(d, place(L - 70 + i * 17, -51 - (i % 2) * 2), Math.PI / 2 + 0.02 * (i % 3), [0xe9e7e0, RED, NAVY, 0x3a3d40, 0xd9b24a][i % 5], [0x2b2f34, 0xe9e7e0, 0xc8473a][i % 3]);
   for (let i = 0; i < 10; i++) tent(d, place(L - 74 + i * 15, -39.5 - (i % 2)), 0, 5, [0xf0ede4, 0xf0ede4, RED, 0xf0ede4, NAVY][i % 5]);
   for (let i = 0; i < 7; i++) flag(d, place(L - 60 + i * 20, 46), 0.4, 11, [[RED, CREAM], [NAVY, CREAM], [0xe3b23c, 0x2f6a4c]][i % 3]);
   // Les repères du pays : le moulin de l'Épingle, la grange, le lavoir, les ruches, le village et son clocher.
-  windmill(d, at(34, -512), -0.5);
-  blocks.push({ x: 34, y: -512, heading: 0, l: 8, w: 8, h: 11 });
-  barn(d, at(300, -108), 0.2);
-  barn(d, at(266, -92), 1.75, { l: 14, w: 9, h: 4 });
-  blocks.push({ x: 300, y: -108, heading: 0.2, l: 24, w: 12, h: 7 });
   {
     d.frame(at(540, 64), 0.3);
     const stone = paint(0xb3a68c, 0.95);
@@ -183,19 +168,10 @@ export function circuitScene(map: CircuitMap, options: MapSceneOptions): BaseSce
     d.box(-0.36, -0.36, 1.1, 0.36, 0.36, 1.18, paint(0xb9bcbd, 0.5, 0.4), '');
   }
   d.world();
-  {
-    const v = new Rng(77);
-    church(d, at(-40, 214), 0.5, VILLAGE);
-    for (let i = 0; i < 26; i++) {
-      const a = i * 2.39, r = 26 + 7.5 * Math.sqrt(i) * 2.4;
-      const x = -40 + Math.cos(a) * r * 1.6, y = 214 + Math.sin(a) * r * 0.55;
-      if (y < 150 || y > 282) continue;
-      house(d, at(x, y), a + v.range(-0.3, 0.3), { l: v.range(9, 15), w: v.range(7, 9), h: v.pick([3.2, 5.8, 5.8]), style: VILLAGE, seed: i + 3 });
-      blocks.push({ x, y, heading: a, l: 11, w: 8, h: 7 });
-    }
-  }
   scene.add({ object: fence.finish().object, dispose: () => fence.dispose() });
   scene.add(d.build({ far: 1300, near: q === 'low' ? 90 : 190, shadows: q !== 'low' }));
+
+  await breathe();
 
   // ── Le sol ──
   const G = lookIndex('grass'), M = lookIndex('meadow'), D = lookIndex('dirt');
@@ -270,6 +246,7 @@ vec3 paintTone(float s, float d, float e) { return vec3(0.80, 0.79, 0.75); }
   const lineOf = spline(line, L), gumOf = spline(gumKnots, L);
   const extent = ribbonExtent(ground, 0, 3);
   const tileCells = 64;
+  await breathe();
   scene.addGround(
     material,
     terrainTiles(ground, [extent], CIRCUIT, { ground: cover, cell: 4, tile: tileCells }, material.terrain),
@@ -278,6 +255,7 @@ vec3 paintTone(float s, float d, float e) { return vec3(0.80, 0.79, 0.75); }
   );
 
   // ── Les arbres, l'herbe, les objets ──
+  await breathe();
   const leaf = new PlantLayer(map.plants, { near: q === 'low' ? 24 : q === 'high' ? 70 : 42, middle: q === 'low' ? 60 : q === 'high' ? 170 : 110, far: 2200, sun: sky.direction, sunColor: 0xffecc8, shadows: q !== 'low', ambient: sky.ambient });
   scene.add(leaf);
   if (q !== 'low') {

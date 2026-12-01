@@ -4,7 +4,7 @@ import type { MapSceneOptions } from '../types.ts';
 import { areasGlsl } from '../kit/areas.ts';
 import { fbm, smooth } from '../kit/num.ts';
 import type { Look } from '../kit/road.ts';
-import { BaseScene } from '../scene/base.ts';
+import { BaseScene, breathe } from '../scene/base.ts';
 import { controlTower, flag, truck } from '../scene/buildings.ts';
 import { Decor, paint } from '../scene/decor.ts';
 import { GRASS_KINDS, GrassLayer } from '../scene/grass.ts';
@@ -21,7 +21,7 @@ import { AREAS, COBBLES, GROUNDS_BOX, HUMPS, HUMPS_X, LANES, RAMPS, RING, WASHBO
 /** La finesse de chaque piste : pas le long, pas en travers, matière. */
 export const STRIPS: readonly (readonly [number, number, Look])[] = [[0.15, 0.15, 'concrete'], [0.0875, 1.2, 'concrete'], [0.35, 0.3, 'asphalt'], [0.15, 2, 'asphalt']];
 
-export function essaisScene(map: EssaisMap, options: MapSceneOptions): BaseScene {
+export async function essaisScene(map: EssaisMap, options: MapSceneOptions): Promise<BaseScene> {
   const q = options.quality;
   const sky = new Sky({
     azimuth: -112, elevation: 50, sun: 0xfff6e6, sunPower: 3.6, glow: 0xfff0d8, glowPower: 0.35,
@@ -113,6 +113,8 @@ export function essaisScene(map: EssaisMap, options: MapSceneOptions): BaseScene
   scene.add({ object: fence.finish().object, dispose: () => fence.dispose() });
   scene.add(d.build({ far: 1400, near: q === 'low' ? 100 : 200, shadows: q !== 'low' }));
 
+  await breathe();
+
   // ── Le sol ──
   const G = lookIndex('grass'), M = lookIndex('meadow'), D = lookIndex('dirt');
   const inner = (x: number, y: number): number => Math.hypot(Math.max(0, Math.abs(x) - RING.straight - 60), y) - RING.radius - 30;
@@ -192,6 +194,7 @@ vec3 paintTone(float s, float d, float e) { return vec3(0.78, 0.78, 0.75); }
   const ribbons: LodTile[] = [];
   ground.roads.forEach((_, i) => ribbons.push(...ribbonTiles(ground, i, extents[i], { ground: cover, gum: () => (i === 0 ? 0.12 : 0.3), line: i === 0 ? () => -2.6 : undefined }, material.material)));
   const strips = map.lanes.map((l, i) => fineStrip(ground, l.box, ...STRIPS[i], material.fine, l.spec.fade));
+  await breathe();
   scene.addGround(
     material,
     terrainTiles(ground, extents, GROUNDS_BOX, { ground: cover, cell: 4, tile: 64 }, material.terrain),
@@ -203,6 +206,7 @@ vec3 paintTone(float s, float d, float e) { return vec3(0.78, 0.78, 0.75); }
       radius: 7000, rings: 36, around: 240,
     }, material.terrain),
   );
+  await breathe();
   const leaf = new PlantLayer(map.plants, { near: q === 'low' ? 24 : q === 'high' ? 70 : 42, middle: q === 'low' ? 60 : q === 'high' ? 170 : 105, far: 1700, sun: sky.direction, sunColor: 0xfff4dc, shadows: q !== 'low', ambient: sky.ambient });
   scene.add(leaf);
   if (q !== 'low') {

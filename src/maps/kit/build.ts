@@ -117,3 +117,22 @@ export interface BuiltMap extends GameMap {
 export function finishMap(id: MapId, ground: Ground, o: Omit<GameMap, 'id' | 'ground'>): BuiltMap {
   return { id, ground: (x, y, out) => ground.sample(x, y, out), groundModel: ground, ...o };
 }
+
+/** Un bâtiment : son emprise, que la carte change en mur, et de quoi le dessiner. */
+export interface Block {
+  kind: string;
+  x: number;
+  y: number;
+  heading: number;
+  l: number;
+  w: number;
+  h: number;
+  seed: number;
+}
+
+/** Le mur fermé d'une emprise. */
+export function blockWall(ground: Ground, b: Block): Wall {
+  const c = Math.cos(b.heading), s = Math.sin(b.heading);
+  const P = (u: number, v: number): [number, number] => [b.x + c * u - s * v, b.y + s * u + c * v];
+  return wallThrough(ground, [P(-b.l / 2, -b.w / 2), P(b.l / 2, -b.w / 2), P(b.l / 2, b.w / 2), P(-b.l / 2, b.w / 2)], { kind: 'building', height: b.h, thickness: 0.2, closed: true });
+}
