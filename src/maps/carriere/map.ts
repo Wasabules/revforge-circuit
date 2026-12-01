@@ -47,7 +47,7 @@ export const MUD: AreaSpec = {
 };
 /** Les tas de granulats : cônes au talus naturel (centre, rayon, hauteur). */
 export const PILES: readonly { x: number; y: number; r: number; h: number }[] = [
-  { x: -128, y: 12, r: 13, h: 7.4 }, { x: -104, y: 26, r: 10, h: 5.6 }, { x: -78, y: 14, r: 8, h: 4.2 }, { x: 8, y: 30, r: 9, h: 5 }, { x: -140, y: -44, r: 7, h: 3.6 }, { x: 148, y: -160, r: 10, h: 5.6 }, { x: 122, y: -172, r: 8, h: 4.4 }, { x: -24, y: -142, r: 6, h: 2.4 }, { x: 146, y: -56, r: 6, h: 2.6 }, { x: -46, y: -66, r: 5.4, h: 2 }, { x: -158, y: -108, r: 6, h: 2.6 },
+  { x: -128, y: 12, r: 13, h: 7.4 }, { x: -104, y: 26, r: 10, h: 5.6 }, { x: -78, y: 14, r: 8, h: 4.2 }, { x: 8, y: 30, r: 9, h: 5 }, { x: -140, y: -44, r: 7, h: 3.6 }, { x: 148, y: -160, r: 10, h: 5.6 }, { x: 122, y: -172, r: 8, h: 4.4 }, { x: -24, y: -142, r: 6, h: 2.4 }, { x: 146, y: -56, r: 6, h: 2.6 }, { x: -46, y: -66, r: 5.4, h: 2 }, { x: -140, y: -60, r: 6, h: 2.6 },
 ];
 /** Les cordons de terre que la lame a poussés, le long des passages d'engins (d'un bout à l'autre). */
 export const WINDROWS: readonly (readonly [number, number, number, number])[] = [[-84, -158, 92, -150], [112, -96, 106, -22], [-134, -112, -126, -34], [-92, -4, -30, 32], [-112, -56, -92, -20], [6, -8, 34, 14], [70, -100, 24, -84]];

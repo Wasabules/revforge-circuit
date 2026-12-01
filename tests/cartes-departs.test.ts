@@ -35,8 +35,8 @@ describe.each([['lac', buildLac], ['carriere', buildCarriere]] as const)('%s, le
   });
   test('douze secondes après, personne n’est contre un mur, et personne n’en a tapé un fort', async () => {
     const lib = await library();
-    const s = new Simulation(lib, map, { cars: [{ body: 'city' }, ...BODY_IDS.map((body) => ({ body }))], settings: { ...DEFAULT_SETTINGS } });
     for (let k = 0; k < map.spawns.length; k++) {
+      const s = new Simulation(lib, map, { cars: [{ body: 'city' }, ...BODY_IDS.map((body) => ({ body }))], settings: { ...DEFAULT_SETTINGS } });
       s.command({ name: 'start', spawn: k });
       s.command({ name: 'auto', on: true });
       const worst = s.seats.map(() => 0), near = s.seats.map(() => Infinity);
@@ -59,7 +59,10 @@ describe.each([['lac', buildLac], ['carriere', buildCarriere]] as const)('%s, le
       console.log(`${id}, départ ${k} : choc de mur au pire ${Math.max(...worst).toFixed(1)} m/s, au plus près ${Math.min(...near).toFixed(1)} m d’un mur, ${Math.min(...s.seats.map((q) => q.car.forwardSpeed)).toFixed(1)} m/s pour le plus lent`);
       expect(still, `départ ${k}`).toEqual([]);
       expect(Math.max(...worst), `départ ${k}`).toBeLessThan(3);
+      // Personne n'est perdu non plus, sauf la dernière au cercle : sur la glace vive, elle met plus de quatre secondes à passer 1 m/s.
+      const lost = s.seats.slice(1).flatMap((q, j) => (q.rescues ? [`${q.car.setup.body} ${j + 1}`] : []));
+      if (map.spawns[k] !== map.spawns.at(-1) || id !== 'lac') expect(lost, `départ ${k}, remises en place`).toEqual([]);
+      s.destroy();
     }
-    s.destroy();
   }, 240000);
 });
