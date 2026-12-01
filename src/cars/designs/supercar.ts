@@ -7,7 +7,7 @@ import type { CarPhysics } from '../physics.ts';
 import { BodyKit, PRIVACY_LOOK, type Lod } from '../body/kit.ts';
 import { blade, columnsOf, contour, doorMirror, fixWinding, grille, handle, honeycomb, lamp, LENS, lightGuide, lightPanel, projector, rowsOf, wiper } from '../body/details.ts';
 import { wheelCenterOf } from '../cabin/cabin.ts';
-import { BLACK, dense, doorCut, fin, screen, sideWindows } from './common.ts';
+import { BLACK, dense, doorCut, fin, finFoot, screen, sideWindows } from './common.ts';
 import { discRadius, type BuiltDesign, type Design } from './design.ts';
 
 /**
@@ -188,7 +188,7 @@ function build(p: CarPhysics, lod: Lod): BuiltDesign {
   const [diff, t2] = kit.split(tail, (_x, y, z) => z - (0.39 - 0.1 * ramp(0.72, 0.86, Math.abs(y))), 0.001);
   kit.trim(diff, carbon, 0.004);
   for (const y of [0.0, 0.16, 0.32, 0.48, 0.64]) {
-    const g = fin([T(y, 0.34).p[0] + 0.28, y, 0.13], 0.3, 0.19, 0.005);
+    const g = fin([T(y, 0.34).p[0] + 0.26, y, finFoot(kit, T(y, 0.34).p[0] + 0.02, -0.025)], 0.3, 0.16, 0.005);
     if (y === 0) kit.out.trim.add(g, carbon);
     else kit.out.trim.addBoth(g, carbon);
   }

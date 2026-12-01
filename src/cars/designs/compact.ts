@@ -6,7 +6,7 @@ import type { V3 } from '../kit/vec.ts';
 import type { CarPhysics } from '../physics.ts';
 import { BodyKit, type Lod } from '../body/kit.ts';
 import { wheelCenterOf } from '../cabin/cabin.ts';
-import { dense, fin } from './common.ts';
+import { dense, fin, finFoot } from './common.ts';
 import { discRadius, type BuiltDesign, type Design } from './design.ts';
 import { blade, contour, doorMirror, fixWinding, grille, handle, honeycomb, lamp, LENS, lightGuide, lightPanel, plate, projector, sharkFin, wipers } from '../body/details.ts';
 
@@ -194,8 +194,8 @@ function build(p: CarPhysics, lod: Lod): BuiltDesign {
   kit.paint(rest);
   kit.pierced(diff, black, 0.003, 0.02, 0.06);
   for (const y of [0.1, 0.22]) {
-    const s = spotR(y, 0.25);
-    kit.out.trim.addBoth(fin([s.p[0] + 0.15, y, 0.19], 0.15, 0.1), black);
+    const s = spotR(y, 0.3);
+    kit.out.trim.addBoth(fin([s.p[0] + 0.1, y, finFoot(kit, s.p[0] + 0.02)], 0.13, 0.1), black);
   }
   const reflector = spotR(0.68, 0.47);
   kit.out.trim.addBoth(blade([spotR(0.6, 0.47), spotR(0.64, 0.47), reflector, spotR(0.72, 0.47), spotR(0.75, 0.47)], [[0, -0.011], [0.003, -0.011], [0.003, 0.011], [0, 0.011]]), { color: 0x8c0a12, rough: 0.15, metal: 0.1 });
