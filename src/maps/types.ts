@@ -81,12 +81,19 @@ export interface MapScene {
   /** Pose le ciel, le brouillard, le soleil et l'exposition de la carte. `focus` : où l'ombre portée doit être fine. */
   light(scene: Scene, renderer: WebGLRenderer, focus: V3): void;
   dispose(): void;
+  /** Change les ombres portées sans reconstruire le décor. */
+  setShadows?(level: ShadowLevel): void;
   /** La carte est sombre (nuit, sous-bois) : le jeu allume les phares. Absent, il en juge à la lumière posée. */
   dark?: boolean;
 }
 
+/** Les ombres portées : aucune, puis de plus en plus fines et de plus en plus loin. */
+export type ShadowLevel = 'off' | 'low' | 'medium' | 'high';
+
 export interface MapSceneOptions {
   quality: 'low' | 'medium' | 'high';
+  /** Par défaut, celles de la qualité. */
+  shadows?: ShadowLevel;
 }
 
 /** Ce qu'exporte le registre (`src/maps/index.ts`) : le sol d'abord, le décor à la demande. */
