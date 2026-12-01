@@ -104,7 +104,9 @@ ou quatre) :
 | Rétro | 3 | 6 776 | 4 | 980 | 4460 | 1136 | 200 | 0 | 7223 | 0.3 Mo |
 
 Le niveau se choisit à la hauteur de la voiture à l'écran (210, 85, 30 pixels). Huit voitures en poursuite, ombres comprises, en 1920 × 1080
-avec anticrénelage, sur un Intel UHD 630 (2018) : 16 ms par image finie (107 appels, 0,7 million de triangles) ; de la tribune, 13 ms.
+avec anticrénelage, sur un Intel UHD 630 (2018), la carte graphique attendue à chaque image : médiane de 14,5 à 16,6 ms en
+poursuite (107 appels, 0,7 million de triangles), 13 à 14 ms de la tribune ; 95 % des images sous 16 à 21 ms. Pendant que d'autres calculs chargeaient la
+machine (charge moyenne de 8 à 11 pour 12 fils), une mesure a donné 21 et 22 ms. La scène n'a qu'un sol et une lumière : le circuit prendra sa part.
 
 ## Ce qui est simplifié
 

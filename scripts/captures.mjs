@@ -32,7 +32,7 @@ for (const car of cars) {
   await shot(`${car}-7-train-arriere`);
   await page.evaluate(() => { const s = globalThis.showroom; s.shell('ghost'); s.view('threeQuarter'); });
   await shot(`${car}-8-transparente`);
-  await page.evaluate(() => { const s = globalThis.showroom; s.shell('exploded'); const p = s.model().physics; s.camera(38, 12, 10.2 * p.length / 4.4, [0, 0, 1.25 * (0.6 + 0.4 * p.height) + 0.12], 28); });
+  await page.evaluate(() => { const s = globalThis.showroom; s.shell('exploded'); const p = s.model().physics; s.camera(38, 12, 11.6 * p.length / 4.4 + 0.6, [0, 0, 1.1 * (0.6 + 0.4 * p.height) + 0.1], 28); });
   await shot(`${car}-9-eclate`);
   await page.evaluate(() => globalThis.showroom.shell('solid'));
 }
