@@ -10,10 +10,18 @@ import type { ShadowSource } from './sunShadows.ts';
 /** Rend la main à la page entre deux étapes d'une construction. */
 export const breathe = (): Promise<void> => new Promise((r) => setTimeout(r, 0));
 
+/** Ce qu'une couche peut lire du décor : de quoi dessiner à part, et le sol. */
+export interface Stage {
+  renderer: THREE.WebGLRenderer;
+  /** Les tuiles du sol, terrain et rubans, et leur matière. */
+  tiles: readonly LodTile[];
+  ground: GroundMaterial | null;
+}
+
 export interface Layer {
   object?: THREE.Object3D;
-  /** `eye` : l'œil dans le repère de la carte. */
-  update?(eye: THREE.Vector3, camera: THREE.PerspectiveCamera, seconds: number): void;
+  /** `eye` : l'œil dans le repère de la carte ; `stage` : absent tant que rien n'a été éclairé. */
+  update?(eye: THREE.Vector3, camera: THREE.PerspectiveCamera, seconds: number, stage?: Stage): void;
   /** Ce qui porte ombre sans bouger (sunShadows.ts). */
   collect?: ShadowSource['collect'];
   loose?: ShadowSource['loose'];
@@ -30,6 +38,7 @@ export class BaseScene implements MapScene {
   private readonly eye = new THREE.Vector3();
   private readonly focus: V3 = [0, 0, 0];
   private renderer: THREE.WebGLRenderer | null = null;
+  private stage: Stage | null = null;
   private ground: GroundMaterial | null = null;
   private terrainSteps: number[] = [150, 330, 700];
   private ribbonSteps: number[] = [110, 260];
@@ -57,6 +66,7 @@ export class BaseScene implements MapScene {
       this.root.add(t.mesh);
     }
     if (far) this.root.add(far);
+    this.stage = null;
   }
 
   add(layer: Layer): void {
@@ -81,7 +91,8 @@ export class BaseScene implements MapScene {
     pick(this.terrain, this.terrainSteps);
     pick(this.ribbons, this.ribbonSteps);
     this.sky.update(e, seconds);
-    for (const l of this.layers) l.update?.(e, camera, seconds);
+    if (this.renderer && this.stage?.renderer !== this.renderer) this.stage = { renderer: this.renderer, tiles: [...this.terrain, ...this.ribbons], ground: this.ground };
+    for (const l of this.layers) l.update?.(e, camera, seconds, this.stage ?? undefined);
     // Les ombres suivent l'œil et la voiture : en dernier, la place de la caméra étant connue.
     if (this.renderer) this.sky.shadows.update(this.renderer, camera, this.focus, seconds);
   }

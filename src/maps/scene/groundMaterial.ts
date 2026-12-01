@@ -5,6 +5,9 @@ import * as THREE from 'three';
 import type { Look } from '../kit/road.ts';
 import { detailTexture, noiseTexture } from './textures.ts';
 
+/** Ce que le contre-jour ajoute à l'herbe (GLSL), au sol comme dans les touffes : un vert qui a traversé les brins. */
+export const GLOW = 'vec3(0.26, 0.31, 0.14)';
+
 /** L'ordre des poids d'un sommet. */
 export const LOOKS = ['asphalt', 'concrete', 'gravel', 'dirt', 'grass', 'meadow', 'rock', 'kerb'] as const;
 export const lookIndex = (l: Look): number => (l === 'smooth' ? 1 : l === 'paint' ? 0 : LOOKS.indexOf(l as (typeof LOOKS)[number]));
@@ -56,6 +59,10 @@ export interface GroundMaterial {
   terrain: THREE.MeshLambertMaterial;
   /** Les bandes fines posées sur le terrain : elles passent devant lui. */
   fine: THREE.MeshLambertMaterial;
+  /** La couleur seule de ce qui porte l'herbe, vue de haut : la racine carrée de l'albédo, et la part d'herbe (groundTint.ts). */
+  tint: THREE.MeshLambertMaterial;
+  /** L'ombre cuite, pour ce qui y pousse. */
+  shade: { uShade: THREE.IUniform; uShadeBox: THREE.IUniform };
   dispose(): void;
 }
 
@@ -123,12 +130,14 @@ const LAYER_GLSL = /* glsl */ `
     } else if (i == 4 || i == 5) {
       float dry = i == 4 ? 0.5 + 1.2 * (n2.r - 0.5) + 0.7 * (n3.r - 0.5) + 0.35 * (n1.r - 0.5) : 0.5 + 1.0 * (n3.g - 0.5) + 1.1 * (n2.g - 0.5) + 0.6 * (n1.g - 0.5);
       mixTone = clamp(dry, 0.0, 1.0);
-      c = mix(uTone[2 * i], uTone[2 * i + 1], mixTone) * (0.5 + 1.0 * t.r);
+      // La nappe des touffes : claire en haut, sombre entre elles, son relief au soleil. De moyenne nulle : au loin, il n'en reste que la teinte.
+      c = mix(uTone[2 * i], uTone[2 * i + 1], clamp(mixTone + (i == 4 ? 0.7 : 1.0) * clump, 0.0, 1.0)) * (0.95 + 1.5 * (t.r - 0.451));
+      c *= 1.0 + (i == 4 ? 0.7 : 0.95) * (clump + 0.8 * lee);
       if (i == 4 && uMow > 0.0 && e < 15.0) {
         float band = dash((e - 1.2) / 4.4 + 0.12 * (n1.r - 0.5), 0.5);
         c *= 1.0 + uMow * (band - 0.5) * smoothstep(15.0, 9.0, e);
       }
-      bump = 0.55;
+      bump = 0.8;
     } else if (i == 6) {
       mixTone = clamp(0.5 + 0.9 * (n2.g - 0.5) + 0.5 * (n1.r - 0.5), 0.0, 1.0);
       float strata = texture2D(uNoise, vec2(vGround.z / 5.0 + 0.6 * n2.r, 0.3)).g;
@@ -153,6 +162,7 @@ const LAYER_GLSL = /* glsl */ `
     vec2 sl = (t.ba - 0.5) * 2.0;
     slope += k * bump * sl;
     total += k;
+    if (i == 4 || i == 5) sward += k;
 `;
 
 const DEFAULT_PAINT = /* glsl */ `
@@ -184,8 +194,9 @@ export function groundMaterial(style: GroundStyle): GroundMaterial {
     uShadeBox: { value: new THREE.Vector4(box.x0, box.y0, 1 / (box.x1 - box.x0), 1 / (box.y1 - box.y0)) },
     ...style.ambient,
   };
-  const make = (push: number): THREE.MeshLambertMaterial => {
+  const make = (push: number, tint = false): THREE.MeshLambertMaterial => {
   const m = new THREE.MeshLambertMaterial();
+  if (tint) m.defines = { GROUND_TINT: 1 };
   m.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, uniforms, { uPush: { value: push } });
     s.vertexShader = s.vertexShader
@@ -245,6 +256,7 @@ varying vec3 vEx;
 varying vec3 vEy;
 varying vec3 vUp;
 float gRough;
+float gSward;
 vec2 gSlope;
 /** Une barre de demi-largeur h autour de x = 0, filtrée : elle garde son énergie quand elle passe sous le pixel. */
 float bar(float x, float h) {
@@ -290,14 +302,40 @@ vec4 layerAt(int l, vec2 uv, vec2 uv2, float blend) {
   wMat[4] = vMatB.x; wMat[5] = vMatB.y; wMat[6] = vMatB.z; wMat[7] = vMatB.w;
   float s = vRoad.x, d = vRoad.y, e = vRoad.z, line = vRoad.w, wet = 0.0, rubber = 0.0;
   ${style.areas ?? ''}
+#ifdef GROUND_TINT
+  // L'herbe seule : la couleur de ce qui la borde ne déborde pas sur les touffes ; sa part, aussi franche qu'à l'écran.
+  float lush = wMat[4] + wMat[5], bare = wMat[0] + wMat[1] + wMat[2] + wMat[3] + wMat[6] + wMat[7];
+  lush = lush * lush * lush / max(lush * lush * lush + bare * bare * bare, 1e-6);
+  for (int i = 0; i < 8; i++) if (i != 4 && i != 5) wMat[i] = 0.0;
+  if (wMat[4] + wMat[5] < 0.1) wMat[4] = 1.0;
+#endif
+  float clump = 0.0, lee = 0.0;
+  if (wMat[4] + wMat[5] >= 0.04) {
+    vec2 cu = R * gp / 5.9 + 0.13;
+    float tuft = texture2D(uNoise, cu).b;
+    // De tout près, ce sont les brins qui se voient : la nappe s'efface.
+    float seen = mix(0.45, 1.0, smoothstep(0.004, 0.035, texel));
+    clump = seen * (0.62 * tuft + 0.38 * texture2D(uNoise, gp / 14.3 + 0.6).g - 0.5);
+#if NUM_DIR_LIGHTS > 0
+    // Le côté d'une touffe qui regarde le soleil est clair, l'autre sombre : d'autant plus que le soleil est bas.
+    vec3 sun = directionalLights[0].direction;
+    vec2 across = vec2(dot(sun, normalize(vEx)), dot(sun, normalize(vEy)));
+    lee = seen * (tuft - texture2D(uNoise, cu + R * across * (0.2 / 5.9)).b);
+#endif
+  }
   vec3 sum = vec3(0.0);
-  float total = 0.0, rSum = 0.0;
+  float total = 0.0, rSum = 0.0, sward = 0.0;
   vec2 slope = vec2(0.0);
 ${[0, 1, 2, 3, 4, 5, 6, 7].map((k) => `{ const int i = ${k}; float w = wMat[${k}]; if (w >= 0.04) {\n${LAYER_GLSL}\n} }`).join('\n')}
   total = max(total, 1e-5);
   sum *= 1.0 - 0.42 * wet;
   rSum = mix(rSum, 0.16 * total, wet);
   slope *= 1.0 - 0.75 * wet;
+#ifdef GROUND_TINT
+  gl_FragColor = vec4(sqrt(clamp(sum / total * vExtra.y, 0.0, 1.0)), lush);
+  return;
+#endif
+  gSward = sward / total;
   diffuseColor.rgb *= sum / total * vExtra.y;
   gRough = rSum / total;
   gSlope = slope / total;
@@ -327,6 +365,9 @@ normal = normalize(normal + normalize(vEx) * gSlope.x + normalize(vEy) * gSlope.
   float dd = ndh * ndh * (a2 - 1.0) + 1.0;
   float spec = a2 / (PI * dd * dd) * (0.04 + 0.96 * pow(1.0 - vdh, 5.0)) * 0.25 / max(ndl + ndv * 0.5, 0.15);
   reflectedLight.directDiffuse *= mix(1.0, baked, far);
+  // L'herbe à contre-jour : la lumière traverse les brins, comme dans les touffes (grass.ts).
+  float through = clamp(0.5 - 0.5 * dot(V, L), 0.0, 1.0);
+  reflectedLight.directDiffuse += gSward * ${GLOW} * through * through * through * lit * directionalLights[0].color * diffuseColor.rgb * RECIPROCAL_PI;
   reflectedLight.directDiffuse += spec * ndl * lit * directionalLights[0].color;
   float fres = (0.02 + 0.98 * pow(1.0 - ndv, 5.0)) * (1.0 - gRough) * (1.0 - gRough) * 1.1;
   reflectedLight.indirectDiffuse += uSkyRim * fres;
@@ -337,11 +378,11 @@ normal = normalize(normal + normalize(vEx) * gSlope.x + normalize(vEy) * gSlope.
   m.customProgramCacheKey = () => `revforge-ground-${style.paint ?? ''}${style.glsl ?? ''}${style.areas ?? ''}`;
   return m;
   };
-  const material = make(0), terrain = make(0.006), fine = Object.assign(make(0), { polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -6 });
+  const material = make(0), terrain = make(0.006), tint = make(0, true), fine = Object.assign(make(0), { polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -6 });
   const dispose = (): void => {
-    for (const m of [material, terrain, fine]) m.dispose();
+    for (const m of [material, terrain, fine, tint]) m.dispose();
     style.shade?.dispose();
     white.dispose();
   };
-  return { material, terrain, fine, dispose };
+  return { material, terrain, fine, tint, shade: { uShade: uniforms.uShade, uShadeBox: uniforms.uShadeBox }, dispose };
 }
