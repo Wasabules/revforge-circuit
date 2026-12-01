@@ -248,6 +248,21 @@ export function offset(g: Panel, by: number, flip = false): Panel {
     if (flip) out.t.push(g.t[k], g.t[k + 2], g.t[k + 1]);
     else out.t.push(g.t[k], g.t[k + 1], g.t[k + 2]);
   }
+  out.t = unfolded(out.p, out.n, out.t);
+  return out;
+}
+
+/** Les triangles qui regardent du côté de leurs normales : décalée trop loin d'un pli, une peau se retourne, et ces triangles-là tombent. */
+export function unfolded(p: number[], n: number[], t: number[]): number[] {
+  const out: number[] = [];
+  for (let k = 0; k < t.length; k += 3) {
+    const a = 3 * t[k], b = 3 * t[k + 1], c = 3 * t[k + 2];
+    const ux = p[b] - p[a], uy = p[b + 1] - p[a + 1], uz = p[b + 2] - p[a + 2];
+    const vx = p[c] - p[a], vy = p[c + 1] - p[a + 1], vz = p[c + 2] - p[a + 2];
+    const nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx;
+    if (Math.hypot(nx, ny, nz) < 1e-11) continue;
+    if (nx * (n[a] + n[b] + n[c]) + ny * (n[a + 1] + n[b + 1] + n[c + 1]) + nz * (n[a + 2] + n[b + 2] + n[c + 2]) > 0) out.push(t[k], t[k + 1], t[k + 2]);
+  }
   return out;
 }
 
@@ -331,6 +346,7 @@ export function flange(g: Panel, o: FlangeOptions): { lip: Geo; wall: Geo } {
     }
     wallT.push(ra.wall, ra.wall + 1, rb.wall + 1, ra.wall, rb.wall + 1, rb.wall);
   }
+  lip.i = unfolded(lip.p, lip.n, lip.i);
   return { lip, wall: creased(wallP, wallT, 0.7) };
 }
 

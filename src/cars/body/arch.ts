@@ -16,18 +16,20 @@ export interface Arch {
   linerRadius: number;
   linerRaise: number;
   innerY: number;
+  /** Jusqu'où va la doublure dans la direction `t` (0 : vers l'avant, π/2 : en haut) : la roue braquée balaie moins large vers le haut. */
+  inner: (t: number) => number;
 }
 
 /** Le jeu entre le pneu et la tôle à la pire position (m), et avec la doublure. */
 const CLEAR = 0.005;
-const LINER_CLEAR = 0.012;
+const LINER_CLEAR = 0.008;
 
 export function archOf(p: CarPhysics, axle: 0 | 1): Arch {
   const R = p.tyreRadius[axle], w = p.tyreWidth[axle], rim = p.rimRadius[axle];
   const d = p.width / 2 - p.halfTrack[axle];
   const inset = d - w / 2;
   const lip = Math.min(0.018, Math.max(inset - 0.003, 0.004));
-  const d0 = d - 0.002 - lip, d1 = d + 0.004;
+  const d0 = Math.max(d - 0.006 - lip, w / 2 + 0.002), d1 = d + 0.004;
   const radiusAt = tyreRadiusAt(R, w, rim);
   const steers = axle === 0 ? Array.from({ length: 15 }, (_, k) => (p.maxSteer * k) / 14) : [0];
   // Les points du pneu au droit de la tôle, roue à la pleine compression : (x, z) depuis le centre à l'équilibre.
@@ -42,7 +44,7 @@ export function archOf(p: CarPhysics, axle: 0 | 1): Arch {
         const ang = (2 * Math.PI * k) / 90;
         const u = r * Math.cos(ang), z = r * Math.sin(ang);
         const x = u * c - a * n, y = u * n + a * c;
-        if (y < d0 - 0.004 || y > d1) continue;
+        if (y < d0 - 0.003 || y > d1) continue;
         pts.push([Math.abs(x), z]);
       }
     }
@@ -60,7 +62,8 @@ export function archOf(p: CarPhysics, axle: 0 | 1): Arch {
     const cost = raise + r + 0.9 * r;
     if (cost < best.cost) best = { cost, raise, radius: r };
   }
-  const reach = Math.hypot(R, w / 2) + LINER_CLEAR;
+  const reach = Math.hypot(R - 0.012, w / 2) + LINER_CLEAR;
+  const lock = axle === 0 ? p.maxSteer : 0;
   const sweep = axle === 0 ? R * Math.sin(p.maxSteer) + (w / 2) * Math.cos(p.maxSteer) : w / 2;
   return {
     axle,
@@ -72,6 +75,7 @@ export function archOf(p: CarPhysics, axle: 0 | 1): Arch {
     linerRadius: reach,
     linerRaise: bump,
     innerY: p.halfTrack[axle] - sweep - 0.02,
+    inner: (t) => p.halfTrack[axle] - (R * Math.abs(Math.cos(t)) * Math.sin(lock) + (w / 2) * (Math.abs(Math.cos(t)) * Math.cos(lock) + 1 - Math.abs(Math.cos(t)))) - 0.022,
   };
 }
 

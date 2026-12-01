@@ -15,7 +15,7 @@ import { discRadius, type BuiltDesign, type Design } from './design.ts';
  * coulissante sur son rail, deux battants derrière, feux verticaux en colonne, boucliers et bas de caisse en plastique brut, jantes tôle.
  */
 function build(p: CarPhysics, lod: Lod): BuiltDesign {
-  const xf = p.front, xr = p.rear, hw = p.width / 2, H = p.height;
+  const xf = p.front, xr = p.rear, H = p.height;
   const [fa, ra] = p.axleX;
   const belt: Fn = spline([[fa + 0.2, 1.06], [1.0, 1.11], [0, 1.16], [ra, 1.18], [xr, 1.18]]);
   const edge: Fn = soft([[xf, 0.5], [xf - 0.15, 0.66], [fa + 0.2, 0.77], [fa, 0.79], [1.45, 0.76], [1.0, 0.71], [0.72, 0.695], [0, 0.705], [-1.6, 0.705], [xr, 0.69]], 0.06);
@@ -38,8 +38,8 @@ function build(p: CarPhysics, lod: Lod): BuiltDesign {
           { z: rib2, depth: soft([[fa - 0.45, 0], [0.9, 0.01], [xr + 0.2, 0.012]], 0.06), width: 0.045, soft: 0.004, over: true },
         ],
         flares: [
-          { x: fa, z: p.wheelZ[0] + 0.03, r: 0.4, amp: hw - 0.92, width: 0.2, lip: 0.003 },
-          { x: ra, z: p.wheelZ[1] + 0.03, r: 0.37, amp: hw - 0.928, width: 0.2, lip: 0.003 },
+          { x: fa, z: p.wheelZ[0] + 0.03, r: 0.4, width: 0.2 },
+          { x: ra, z: p.wheelZ[1] + 0.03, r: 0.37, width: 0.2 },
         ],
         rocker: { z: constant(0.33), slope: 0.1, soft: 0.02 },
         deck: spline([[xf, 0.9], [xf - 0.15, 0.99], [fa + 0.2, 1.1], [fa, 1.16], [1.4, 1.2], [0, 1.2], [xr, 1.2]]),

@@ -16,7 +16,7 @@ import { discRadius, type BuiltDesign, type Design } from './design.ts';
  * tout autour des roues, toit contrastant qui semble flotter, hayon droit.
  */
 function build(p: CarPhysics, lod: Lod): BuiltDesign {
-  const xf = p.front, xr = p.rear, hw = p.width / 2, H = p.height;
+  const xf = p.front, xr = p.rear, H = p.height;
   const [fa, ra] = p.axleX;
   const belt: Fn = spline([[fa, 0.965], [0.3, 0.965], [-0.6, 0.985], [ra, 1.04], [xr, 1.1]]);
   const edge: Fn = soft([[xf, 0.46], [xf - 0.2, 0.6], [fa + 0.1, 0.675], [fa - 0.15, 0.675], [0.75, 0.63], [0.36, 0.575], [-0.4, 0.565], [-1.1, 0.555], [xr, 0.52]], 0.07);
@@ -34,8 +34,8 @@ function build(p: CarPhysics, lod: Lod): BuiltDesign {
         lean: constant(0.055),
         creases: [{ z: line, depth: soft([[fa, 0], [0.5, 0.008], [-0.7, 0.016], [ra + 0.05, 0.012], [xr, 0]], 0.1), width: 0.08, soft: 0.006 }],
         flares: [
-          { x: fa, z: p.wheelZ[0] + 0.03, r: 0.37, amp: hw - 0.815, width: 0.22 },
-          { x: ra, z: p.wheelZ[1] + 0.03, r: 0.35, amp: hw - 0.82, width: 0.24 },
+          { x: fa, z: p.wheelZ[0] + 0.03, r: 0.37, width: 0.22 },
+          { x: ra, z: p.wheelZ[1] + 0.03, r: 0.35, width: 0.24 },
         ],
         rocker: { z: constant(0.3), slope: 0.12, soft: 0.02 },
         deck: spline([[xf, 0.76], [xf - 0.2, 0.86], [fa + 0.1, 0.945], [fa - 0.15, 0.99], [0, 1.0], [ra, 1.05], [xr, 1.06]]),

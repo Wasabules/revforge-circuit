@@ -19,10 +19,9 @@ export interface Flare {
   x: number;
   z: number;
   r: number;
-  /** Ce qu'elle ajoute au bord (m), la largeur sur laquelle elle s'éteint, et le bourrelet du bord. */
-  amp: number;
+  /** La largeur sur laquelle elle s'éteint (m) ; la demi-largeur qu'elle atteint au bord (posée par l'atelier : celle de la voiture). */
   width: number;
-  lip?: number;
+  target?: number;
   /** Écrase l'aile vers le haut (1 : ronde). */
   tall?: number;
 }
@@ -127,14 +126,13 @@ export function sideOf(l: LowerSpec): (x: number, z: number) => number {
       const u = softPlus(t, c.soft / c.width);
       w -= d * u * Math.exp(1 - u);
     }
+    if (l.rocker) w -= l.rocker.slope * softPlus(l.rocker.z(x) - z, l.rocker.soft);
+    // Les ailes : au bord du passage de roue, la tôle est à la largeur de la voiture ; elle y va en douceur.
     for (const f of flares) {
       const dz = Math.max(z - f.z, 0) / (f.tall ?? 1), dx = x - f.x;
-      const r = Math.hypot(dx, dz) - f.r;
-      const t = r / f.width;
-      w += f.amp * (t < 0 ? 1 : bump(Math.min(t, 1)));
-      if (f.lip) w += f.lip * Math.exp(-((r / 0.028) ** 2));
+      const t = (Math.hypot(dx, dz) - f.r) / f.width;
+      if (t < 1) w += ((f.target ?? w) - w) * (t < 0 ? 1 : bump(t));
     }
-    if (l.rocker) w -= l.rocker.slope * softPlus(l.rocker.z(x) - z, l.rocker.soft);
     return w;
   };
 }
@@ -174,6 +172,8 @@ export function buildField(s: ShapeSpec): Field {
       const roof = z - (h.roof(x) - h.roofCrown * (y / hw) * (y / hw));
       let r = smax(roof, front(x, y, z), h.rFront);
       r = smax(r, back(x, y, z), h.rBack);
+      // Les vitres se prolongent sous la ceinture, jamais au-delà du nez ni de la poupe.
+      r = smax(r, ends, 0.03);
       g = smax(g, r, rCant(x));
       g = smax(g, belt - skirt - z, 0.05);
       f = smin(f, g, h.blend(x, z));

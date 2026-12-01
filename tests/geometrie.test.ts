@@ -1,0 +1,159 @@
+// Les maillages : sains, orientés, aux dimensions de la physique, et les roues libres dans leurs passages.
+import { describe, expect, test } from 'vitest';
+import { gradient } from '../src/cars/body/panel.ts';
+import { BODY_IDS, DESIGNS, buildSoups } from '../src/cars/index.ts';
+import type { Lod } from '../src/cars/body/kit.ts';
+import type { Soup } from '../src/cars/kit/soup.ts';
+import { tyreRadiusAt } from '../src/cars/wheel/tyre.ts';
+import { allPhysics } from './outils.ts';
+
+const physics = await allPhysics();
+const LODS: Lod[] = [0, 1, 2, 3];
+
+describe.each(BODY_IDS)('%s', (id) => {
+  const p = physics[id];
+  const built = new Map<Lod, ReturnType<typeof buildSoups>>();
+  const soupsOf = (lod: Lod) => {
+    if (!built.has(lod)) built.set(lod, buildSoups(p, lod));
+    return Object.entries(built.get(lod)!.soups) as [string, Soup][];
+  };
+
+  test.each(LODS)('niveau %i : positions finies, normales unitaires, pas de face dégénérée, faces du côté de leurs normales', (lod) => {
+    for (const [name, s] of soupsOf(lod)) {
+      if (s.triangles === 0) continue;
+      for (const v of s.pos) if (!Number.isFinite(v)) throw new Error(`${name} : position non finie`);
+      for (let i = 0; i < s.nor.length; i += 3) {
+        const l = Math.hypot(s.nor[i], s.nor[i + 1], s.nor[i + 2]);
+        if (!(Math.abs(l - 1) < 1e-3)) throw new Error(`${name} : normale de longueur ${l}`);
+      }
+      let flat = 0, against = 0;
+      for (let k = 0; k < s.idx.length; k += 3) {
+        const [a, b, c] = [3 * s.idx[k], 3 * s.idx[k + 1], 3 * s.idx[k + 2]];
+        const u = [0, 1, 2].map((q) => s.pos[b + q] - s.pos[a + q]), v = [0, 1, 2].map((q) => s.pos[c + q] - s.pos[a + q]);
+        const n = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]];
+        const area = Math.hypot(n[0], n[1], n[2]);
+        if (area < 1e-11) flat++;
+        let d = 0;
+        for (const i of [a, b, c]) d += n[0] * s.nor[i] + n[1] * s.nor[i + 1] + n[2] * s.nor[i + 2];
+        if (d < 0 && area > 2e-8) against++;
+      }
+      expect(flat, `${name} : faces dégénérées`).toBe(0);
+      expect(against / s.triangles, `${name} : faces retournées (${against} sur ${s.triangles})`).toBeLessThan(0.0005);
+    }
+  });
+
+  test('les indices sont valides et chaque os existe', () => {
+    for (const lod of LODS) for (const [name, s] of soupsOf(lod)) {
+      const n = s.vertices;
+      for (const i of s.idx) if (!(i >= 0 && i < n)) throw new Error(`${name} : indice ${i} sur ${n}`);
+      const bones = built.get(lod)!.chassis.rig.bones.length;
+      if (name === 'rig') for (const b of s.skinI) if (!(b >= 0 && b < bones)) throw new Error(`os ${b} sur ${bones}`);
+    }
+  });
+
+  test('la longueur, la largeur et la hauteur sont celles de la bibliothèque', () => {
+    let x0 = Infinity, x1 = -Infinity, y1 = 0;
+    for (const [name, s] of soupsOf(0)) {
+      if (name !== 'paint' && name !== 'trim' && name !== 'accent') continue;
+      for (let i = 0; i < s.pos.length; i += 3) {
+        x0 = Math.min(x0, s.pos[i]);
+        x1 = Math.max(x1, s.pos[i]);
+        // La largeur se mesure sous les rétroviseurs, comme une carte grise.
+        if (s.pos[i + 2] < 0.62) y1 = Math.max(y1, Math.abs(s.pos[i + 1]));
+      }
+    }
+    expect(x1 - x0).toBeGreaterThan(p.length - 0.03);
+    expect(x1 - x0).toBeLessThan(p.length + 0.03);
+    expect(2 * y1).toBeGreaterThan(p.width - 0.03);
+    expect(2 * y1).toBeLessThan(p.width + 0.03);
+    const { kit } = DESIGNS[id].build(p, 3);
+    let top = 0;
+    for (let x = p.rear + 0.3; x < p.front - 0.3; x += 0.02) top = Math.max(top, kit.onTop(x, 0).p[2]);
+    expect(top).toBeGreaterThan(p.height - 0.015);
+    expect(top).toBeLessThan(p.height + 0.015);
+  });
+
+  test('les roues passent dans leurs passages, de la détente à la compression et d\'une butée de direction à l\'autre', () => {
+    // Les sommets et les milieux des triangles de la coque, autour de chaque roue.
+    for (const axle of [0, 1] as const) {
+      const R = p.tyreRadius[axle], w = p.tyreWidth[axle];
+      const radiusAt = tyreRadiusAt(R, w, p.rimRadius[axle]);
+      const pts: number[] = [];
+      for (const [name, s] of soupsOf(0)) {
+        if (name !== 'paint' && name !== 'trim' && name !== 'accent') continue;
+        for (let k = 0; k < s.idx.length; k += 3) {
+          const v = [3 * s.idx[k], 3 * s.idx[k + 1], 3 * s.idx[k + 2]];
+          const c = [0, 1, 2].map((q) => (s.pos[v[0] + q] + s.pos[v[1] + q] + s.pos[v[2] + q]) / 3);
+          for (const q of [...v.map((i) => [s.pos[i], s.pos[i + 1], s.pos[i + 2]]), c]) {
+            if (Math.abs(q[0] - p.axleX[axle]) < R + 0.3 && q[1] > p.halfTrack[axle] - 0.5 && q[2] < p.wheelZ[axle] + R + 0.3) pts.push(q[0], q[1], q[2]);
+          }
+        }
+      }
+      expect(pts.length).toBeGreaterThan(1000);
+      let deepest = 0, where = '';
+      const steers = axle === 0 ? [-1, -0.75, -0.5, -0.25, 0, 0.25, 0.5, 0.75, 1] : [0];
+      for (const f of steers) for (const g of [-1, -0.5, 0, 0.25, 0.5, 0.75, 1]) {
+        const steer = f * p.maxSteer, z = p.wheelZ[axle] + (g > 0 ? g * p.bump[axle] : g * p.rebound[axle]);
+        const c = Math.cos(steer), n = Math.sin(steer);
+        for (let i = 0; i < pts.length; i += 3) {
+          const x = pts[i] - p.axleX[axle], y = pts[i + 1] - p.halfTrack[axle], zz = pts[i + 2] - z;
+          const a = -x * n + y * c;
+          const r = radiusAt(a);
+          if (r === 0) continue;
+          const inside = r - Math.hypot(x * c + y * n, zz);
+          if (inside > deepest) { deepest = inside; where = `essieu ${axle}, braquage ${f}, débattement ${g}, point ${pts[i].toFixed(3)} ${pts[i + 1].toFixed(3)} ${pts[i + 2].toFixed(3)}`; }
+        }
+      }
+      expect(deepest, where).toBeLessThan(0.001);
+    }
+  });
+
+  test('la doublure des passages ne perce pas la carrosserie', () => {
+    const { kit } = DESIGNS[id].build(p, 0);
+    for (const a of kit.arches) for (let k = 0; k <= 24; k++) {
+      const t = (Math.PI * k) / 24;
+      const x = a.x + a.linerRadius * Math.cos(t), z = a.wheelZ + a.linerRaise + a.linerRadius * Math.sin(t);
+      const y = a.inner(t);
+      expect(kit.F(x, y, z), `essieu ${a.axle}, ${((t * 180) / Math.PI).toFixed(0)}°`).toBeLessThan(0.002);
+    }
+  });
+
+  test('les sorties d\'échappement sont où la physique les met', () => {
+    const s = soupsOf(0).find(([n]) => n === 'platform')![1];
+    for (const o of p.outlets) {
+      let near = 0;
+      for (let i = 0; i < s.pos.length; i += 3) if (Math.abs(s.pos[i] - o.at[0]) < 0.004 && Math.abs(Math.hypot(s.pos[i + 1] - o.at[1], s.pos[i + 2] - o.at[2]) - o.radius * 1.15) < o.radius * 0.2) near++;
+      expect(near).toBeGreaterThan(10);
+    }
+  });
+
+  test('les normales de la tôle sont celles de sa surface', () => {
+    const { kit } = DESIGNS[id].build(p, 1);
+    const s = kit.out.paint;
+    const n: number[] = [0, 0, 0];
+    let off = 0, count = 0;
+    for (let i = 0; i < s.pos.length; i += 3 * 37) {
+      // Seulement les sommets posés sur la peau (pas les chanfreins, ni les pièces rapportées).
+      if (Math.abs(kit.F(s.pos[i], s.pos[i + 1], s.pos[i + 2])) > 1e-5) continue;
+      gradient(kit.F, s.pos[i], s.pos[i + 1], s.pos[i + 2], n, 0);
+      count++;
+      if (n[0] * s.nor[i] + n[1] * s.nor[i + 1] + n[2] * s.nor[i + 2] < 0.97) off++;
+    }
+    expect(count).toBeGreaterThan(100);
+    expect(off / count).toBeLessThan(0.08);
+  });
+});
+
+test('les six silhouettes sont franchement différentes', () => {
+  // La hauteur du profil médian, en vingt points de la longueur, rapportée à la longueur : deux voitures s'écartent d'au moins 3 %.
+  const profile = (id: (typeof BODY_IDS)[number]): number[] => {
+    const p = physics[id];
+    const { kit } = DESIGNS[id].build(p, 3);
+    return Array.from({ length: 20 }, (_, k) => kit.onTop(p.rear + 0.12 + ((p.length - 0.24) * k) / 19, 0).p[2] / p.length);
+  };
+  const all = BODY_IDS.map(profile);
+  for (let a = 0; a < all.length; a++) for (let b = a + 1; b < all.length; b++) {
+    const rms = Math.sqrt(all[a].reduce((s, v, k) => s + (v - all[b][k]) ** 2, 0) / 20);
+    expect(rms, `${BODY_IDS[a]} et ${BODY_IDS[b]}`).toBeGreaterThan(0.015);
+  }
+});

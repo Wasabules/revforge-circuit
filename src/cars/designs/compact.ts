@@ -15,7 +15,7 @@ import { blade, contour, doorMirror, fixWinding, grille, handle, honeycomb, lamp
  * toit et diffuseur.
  */
 function build(p: CarPhysics, lod: Lod): BuiltDesign {
-  const xf = p.front, xr = p.rear, hw = p.width / 2;
+  const xf = p.front, xr = p.rear;
   const [fa, ra] = p.axleX;
   const belt: Fn = spline([[fa - 0.2, 0.945], [0.2, 0.965], [-0.5, 1.0], [ra + 0.2, 1.05], [xr + 0.2, 1.1]]);
   const edge: Fn = soft([[xf, 0.5], [xf - 0.25, 0.66], [fa + 0.1, 0.715], [fa - 0.35, 0.715], [0.55, 0.655], [0.12, 0.605], [-0.5, 0.59], [-1.2, 0.575], [xr, 0.53]], 0.07);
@@ -39,8 +39,8 @@ function build(p: CarPhysics, lod: Lod): BuiltDesign {
           { z: low, depth: soft([[fa - 0.3, 0], [0.45, 0.014], [-0.8, 0.02], [ra + 0.3, 0]], 0.08), width: 0.055, soft: 0.004, over: true },
         ],
         flares: [
-          { x: fa, z: p.wheelZ[0] + 0.02, r: 0.385, amp: hw - 0.87, width: 0.23, lip: 0.003 },
-          { x: ra, z: p.wheelZ[1] + 0.02, r: 0.37, amp: hw - 0.874, width: 0.26, lip: 0.003 },
+          { x: fa, z: p.wheelZ[0] + 0.02, r: 0.385, width: 0.23 },
+          { x: ra, z: p.wheelZ[1] + 0.02, r: 0.37, width: 0.26 },
         ],
         rocker: { z: constant(0.255), slope: 0.4, soft: 0.02 },
         deck: spline([[xf, 0.75], [xf - 0.2, 0.83], [fa + 0.3, 0.9], [fa, 0.94], [fa - 0.35, 0.985], [0, 1.0], [ra, 1.06], [xr, 1.06]]),
@@ -163,7 +163,7 @@ function build(p: CarPhysics, lod: Lod): BuiltDesign {
   kit.paint(bump);
   kit.paint(wing);
   const chin = contour(kit, 0.2, 1, fa + p.tyreRadius[0] + 0.1);
-  kit.out.trim.addBoth(blade(chin, [[-0.06, -0.012], [0.03, -0.012], [0.036, -0.006], [0.03, 0.002], [-0.06, 0.006]]), LOOK.piano);
+  kit.out.trim.addBoth(blade(chin, [[-0.06, -0.012], [0.03, -0.012], [0.036, -0.006], [0.03, 0.002], [-0.06, 0.006]], 0.15), LOOK.piano);
   plate(kit, spotE(0, 0.615).p.map((v, k) => v + (k === 0 ? 0.004 : 0)) as V3, [1, 0, 0.06]);
 
   // ── L'arrière ──
@@ -195,7 +195,7 @@ function build(p: CarPhysics, lod: Lod): BuiltDesign {
   kit.pierced(diff, black, 0.003, 0.02, 0.06);
   for (const y of [0.1, 0.22]) {
     const s = spotR(y, 0.25);
-    kit.out.trim.addBoth(fin([s.p[0] + 0.1, y, 0.2], 0.16, 0.1), black);
+    kit.out.trim.addBoth(fin([s.p[0] + 0.15, y, 0.19], 0.15, 0.1), black);
   }
   const reflector = spotR(0.68, 0.47);
   kit.out.trim.addBoth(blade([spotR(0.6, 0.47), spotR(0.64, 0.47), reflector, spotR(0.72, 0.47), spotR(0.75, 0.47)], [[0, -0.011], [0.003, -0.011], [0.003, 0.011], [0, 0.011]]), { color: 0x8c0a12, rough: 0.15, metal: 0.1 });

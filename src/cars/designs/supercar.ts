@@ -32,21 +32,21 @@ function build(p: CarPhysics, lod: Lod): BuiltDesign {
         tuck: spline([[fa, 0.05], [0.3, 0.085], [-0.4, 0.09], [ra, 0.06]]),
         sill: 0.12,
         tuckPow: 1.5,
-        lean: spline([[xf, 0.2], [fa + 0.3, 0.12], [fa, 0.1], [0.4, 0.15], [-0.4, 0.13], [ra, 0.12], [xr, 0.16]]),
+        lean: spline([[xf, 0.2], [fa + 0.3, 0.12], [fa, 0.06], [0.4, 0.15], [-0.4, 0.13], [ra, 0.12], [xr, 0.16]]),
         creases: [
           { z: line, depth: soft([[fa - 0.2, 0], [0.75, 0.022], [0.1, 0.038], [-0.35, 0.03], [-0.8, 0.004], [ra + 0.3, 0]], 0.1), width: 0.08, soft: 0.003 },
           { z: low, depth: soft([[fa - 0.4, 0], [0.4, 0.018], [-0.6, 0.03], [ra + 0.4, 0.006], [ra + 0.2, 0]], 0.08), width: 0.06, soft: 0.004, over: true },
         ],
         flares: [
-          { x: fa, z: p.wheelZ[0] + 0.02, r: 0.395, amp: hw - 0.943, width: 0.26 },
-          { x: ra, z: p.wheelZ[1] + 0.02, r: 0.395, amp: hw - 0.96, width: 0.32, tall: 1.1 },
+          { x: fa, z: p.wheelZ[0] + 0.02, r: 0.395, width: 0.26 },
+          { x: ra, z: p.wheelZ[1] + 0.02, r: 0.395, width: 0.32, tall: 1.1 },
         ],
         rocker: { z: constant(0.2), slope: 0.3, soft: 0.02 },
         deck: spline([[xf, 0.4], [xf - 0.2, 0.465], [xf - 0.5, 0.545], [fa, 0.6], [1.0, 0.675], [0.4, 0.735], [-0.3, 0.775], [-1.0, 0.81], [ra - 0.3, 0.815], [xr + 0.15, 0.825], [xr, 0.84]]),
         crown: spline([[xf, 0.03], [fa, 0.02], [0, 0.03], [ra, 0.03], [xr, 0.03]]),
         crests: [
           // L'aile avant, haute au-dessus de la roue, et le creux du capot entre les deux.
-          { y: spline([[xf, 0.7], [fa + 0.3, 0.8], [fa, 0.83], [0.5, 0.8]]), h: soft([[xf, 0.02], [xf - 0.35, 0.12], [fa + 0.3, 0.2], [fa, 0.228], [0.95, 0.14], [0.5, 0.03], [0.2, 0]], 0.1), w: spline([[xf, 0.2], [fa, 0.23], [0.4, 0.18]]) },
+          { y: spline([[xf, 0.7], [fa + 0.3, 0.81], [fa, 0.84], [0.5, 0.8]]), h: soft([[xf, 0.02], [xf - 0.35, 0.12], [fa + 0.3, 0.215], [fa, 0.247], [0.95, 0.155], [0.5, 0.03], [0.2, 0]], 0.1), w: spline([[xf, 0.24], [fa + 0.2, 0.31], [fa, 0.3], [0.4, 0.18]]) },
           { y: spline([[-0.4, 0.8], [ra, 0.8], [xr, 0.78]]), h: soft([[-0.2, 0], [-0.7, 0.05], [ra, 0.08], [ra - 0.5, 0.02], [xr, 0]], 0.12), w: constant(0.2) },
         ],
         nose: spline([[0.06, xf - 0.16], [0.12, xf - 0.04], [0.18, xf], [0.28, xf - 0.015], [0.36, xf - 0.05], [0.46, xf - 0.11], [0.6, xf - 0.24], [0.75, xf - 0.39], [0.9, xf - 0.54]]),
@@ -56,7 +56,7 @@ function build(p: CarPhysics, lod: Lod): BuiltDesign {
         tailBow: spline([[0.15, 0.12], [0.5, 0.13], [0.9, 0.16]]),
         tailBowPow: 3,
         bottom: soft([[xf, 0.125], [xf - 0.3, 0.11], [fa, 0.11], [ra, 0.11], [xr + 0.3, 0.14], [xr, 0.22]], 0.1),
-        rTop: spline([[xf, 0.1], [fa, 0.16], [0.5, 0.12], [-0.6, 0.14], [ra, 0.16], [xr, 0.12]]),
+        rTop: spline([[xf, 0.1], [fa + 0.25, 0.1], [fa, 0.09], [0.5, 0.11], [-0.6, 0.14], [ra, 0.16], [xr, 0.12]]),
         rNose: spline([[0.1, 0.06], [0.25, 0.08], [0.4, 0.06]]),
         rTail: spline([[0.2, 0.1], [0.5, 0.1], [0.75, 0.07], [0.9, 0.03]]),
         rNoseTop: 0.1,
@@ -154,7 +154,7 @@ function build(p: CarPhysics, lod: Lod): BuiltDesign {
   kit.paint(bump);
   kit.paint(wing);
   const chin = contour(kit, 0.125, 1, fa + p.tyreRadius[0] + 0.08);
-  kit.out.trim.addBoth(blade(chin, [[-0.1, -0.008], [0.04, -0.008], [0.048, -0.002], [0.04, 0.004], [-0.1, 0.008]]), carbon);
+  kit.out.trim.addBoth(blade(chin, [[-0.1, -0.008], [0.04, -0.008], [0.048, -0.002], [0.04, 0.004], [-0.1, 0.008]], 0.1), carbon);
   const skirtLine = Array.from({ length: 30 }, (_, k) => kit.onSide(fa - 0.5 - ((fa - 0.5 - (ra + 0.5)) * k) / 29, 0.16));
   kit.out.trim.addBoth(blade(skirtLine, [[-0.02, -0.035], [0.03, -0.035], [0.034, -0.03], [0.03, -0.024], [-0.02, -0.015]]), carbon);
 

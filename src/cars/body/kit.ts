@@ -60,6 +60,8 @@ export class BodyKit {
     lines: Omit<SheetLines, 'step' | 'frontCorner' | 'rearCorner'>,
     readonly lod: Lod,
   ) {
+    // L'aile couvre le pneu : sa tôle reste dehors du flanc, d'un peu plus que le retour.
+    for (const f of shape.lower.flares ?? []) f.target = physics.width / 2 - 0.003;
     this.F = buildField(shape);
     const step = STEPS[lod];
     this.lines = { ...lines, step, frontCorner: corner(lines.edge, lines.frontEdge, physics.axleX[0] + 0.5), rearCorner: corner(lines.edge, lines.rearEdge, physics.axleX[1] - 0.2) };
@@ -115,7 +117,7 @@ export class BodyKit {
     const base: Look = { color: 0xffffff, rough: 0.4, metal: 0 };
     into.add(toGeo(g), base).add(toGeo(mirrorPanel(g)), base);
     if (this.lod <= 1) {
-      const { lip, wall } = flange(g, { depth: o.depth ?? 0.014, round: this.lod === 0 ? (o.round ?? 0.0022) : 0, where: (x, y, z) => y > 0.004 && !this.nearArch(x, z) });
+      const { lip, wall } = flange(g, { depth: o.depth ?? 0.009, round: this.lod === 0 ? (o.round ?? 0.0022) : 0, where: (x, y, z) => y > 0.004 && !this.nearArch(x, z) });
       into.addBoth(lip, base);
       this.out.trim.addBoth(wall, LOOK.cavity);
     }
@@ -216,8 +218,12 @@ export class BodyKit {
       const wide = outline(a.linerRadius, a.wheelZ + a.linerRaise);
       const skin = open.map(([x, z]) => this.onSide(x, Math.max(z, bottom)).p[1]);
       const at = (o: [number, number][], y: (k: number) => number): V3[] => o.map(([x, z], k) => [x, y(k), z]);
-      const lipIn = at(open, (k) => skin[k] - a.lip);
-      const rings = [lipIn, at(wide, (k) => Math.min(skin[k] - a.lip - 0.004, skin[k] - 0.014)), at(wide, () => a.innerY)];
+      // Le retour, sans jamais atteindre le flanc du pneu.
+      const face = this.physics.halfTrack[a.axle] + this.physics.tyreWidth[a.axle] / 2 + 0.003;
+      const depth = skin.map((y) => Math.max(0.003, Math.min(a.lip, y - face)));
+      const lipIn = at(open, (k) => skin[k] - depth[k]);
+      const turn = (k: number): number => (k === 0 ? 0 : k === N + 2 ? Math.PI : (Math.PI * (k - 1)) / N);
+      const rings = [lipIn, at(wide, (k) => skin[k] - depth[k] - 0.001), at(wide, (k) => a.inner(turn(k)))];
       const p: number[] = [], t: number[] = [];
       for (const r of rings) for (const v of r) p.push(v[0], v[1], v[2]);
       const m = open.length;
@@ -232,7 +238,7 @@ export class BodyKit {
       this.out.trim.addBoth(facing(creased(p, t, 0.5), [a.x, a.innerY + 0.12, a.wheelZ]), LOOK.liner);
       // Le retour de l'aile : de la peau vers l'intérieur.
       const lp: number[] = [], lt: number[] = [];
-      for (const [k, [x, z]] of open.entries()) lp.push(x, skin[k], z, x, skin[k] - a.lip, z);
+      for (const [k, [x, z]] of open.entries()) lp.push(x, skin[k], z, x, skin[k] - depth[k], z);
       for (let k = 0; k + 1 < m; k++) lt.push(2 * k, 2 * k + 1, 2 * k + 3, 2 * k, 2 * k + 3, 2 * k + 2);
       const lipGeo = facing(creased(lp, lt, 0.6), [a.x, skin[0], a.wheelZ]);
       if (lipLook) this.out.trim.addBoth(lipGeo, lipLook);

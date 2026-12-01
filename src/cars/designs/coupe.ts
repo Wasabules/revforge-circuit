@@ -15,11 +15,11 @@ import { discRadius, type BuiltDesign, type Design } from './design.ts';
  * courte poupe. Le nez penche en avant au-dessus d'une large bouche ; un bandeau de feux d'une aile à l'autre.
  */
 function build(p: CarPhysics, lod: Lod): BuiltDesign {
-  const xf = p.front, xr = p.rear, hw = p.width / 2, H = p.height;
+  const xf = p.front, xr = p.rear, H = p.height;
   const [fa, ra] = p.axleX;
   const belt: Fn = spline([[0.9, 0.885], [0.3, 0.895], [-0.5, 0.925], [-1.1, 0.965], [ra, 0.985], [xr, 1.0]]);
   const edge: Fn = soft([[xf, 0.5], [xf - 0.25, 0.64], [fa + 0.1, 0.7], [0.75, 0.705], [0.5, 0.66], [0.05, 0.585], [-0.4, 0.555], [-1.0, 0.53], [-1.5, 0.57], [ra - 0.3, 0.6], [xr, 0.62]], 0.08);
-  const roof: Fn = spline([[0.1, H - 0.045], [-0.15, H - 0.01], [-0.42, H], [-0.9, H - 0.035], [-1.4, H - 0.12]]);
+  const roof: Fn = spline([[0.1, H - 0.03], [-0.15, H + 0.004], [-0.42, H + 0.013], [-0.9, H - 0.022], [-1.4, H - 0.11]]);
   const line: Fn = spline([[fa + 0.2, 0.69], [0.4, 0.7], [-0.4, 0.73], [ra, 0.81], [xr, 0.83]]);
   const low: Fn = spline([[fa, 0.28], [0.2, 0.3], [ra + 0.2, 0.4]]);
   const kit = new BodyKit(
@@ -38,8 +38,8 @@ function build(p: CarPhysics, lod: Lod): BuiltDesign {
           { z: low, depth: soft([[fa - 0.35, 0], [0.5, 0.016], [-0.7, 0.026], [ra + 0.4, 0.008], [ra + 0.2, 0]], 0.08), width: 0.06, soft: 0.004, over: true },
         ],
         flares: [
-          { x: fa, z: p.wheelZ[0] + 0.02, r: 0.385, amp: hw - 0.89, width: 0.25, lip: 0.002 },
-          { x: ra, z: p.wheelZ[1] + 0.03, r: 0.375, amp: hw - 0.902, width: 0.34, lip: 0.002, tall: 1.1 },
+          { x: fa, z: p.wheelZ[0] + 0.02, r: 0.385, width: 0.25 },
+          { x: ra, z: p.wheelZ[1] + 0.03, r: 0.375, width: 0.34, tall: 1.1 },
         ],
         rocker: { z: constant(0.235), slope: 0.45, soft: 0.02 },
         deck: spline([[xf, 0.66], [xf - 0.2, 0.735], [fa + 0.25, 0.81], [fa - 0.1, 0.85], [0.7, 0.895], [0, 0.91], [-1.2, 0.965], [ra - 0.35, 0.955], [xr + 0.12, 0.95], [xr, 0.955]]),
@@ -146,7 +146,7 @@ function build(p: CarPhysics, lod: Lod): BuiltDesign {
   kit.paint(bump);
   kit.paint(wing);
   const chin = contour(kit, 0.165, 1, fa + p.tyreRadius[0] + 0.1);
-  kit.out.trim.addBoth(blade(chin, [[-0.08, -0.01], [0.042, -0.01], [0.048, -0.004], [0.042, 0.003], [-0.08, 0.008]]), LOOK.piano);
+  kit.out.trim.addBoth(blade(chin, [[-0.08, -0.01], [0.042, -0.01], [0.048, -0.004], [0.042, 0.003], [-0.08, 0.008]], 0.12), LOOK.piano);
   plate(kit, [E(0, 0.335).p[0] + 0.006, 0, 0.337], [1, 0, 0.0], 0.46, 0.1);
 
   // ── L'arrière : un bandeau de feux, un large diffuseur ──

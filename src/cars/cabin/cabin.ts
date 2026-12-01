@@ -121,7 +121,9 @@ export function buildCabin(kit: BodyKit, c: CabinSpec, rigSoup: Soup, wheelBone:
   // ── La coque intérieure : panneaux de portes et montants ──
   if (lod <= 2) {
     const side = sideSheet(kit.F, coarse);
-    const within: Field = (x) => Math.max(x - (c.cowlX + 0.05), c.backX - x);
+    // Ni dans les passages de roue : ils ont leur doublure.
+    const within: Field = (x, _y, z) => Math.max(x - (c.cowlX + 0.05), c.backX - x, 0.075 - kit.archDist[0](x, z), 0.075 - kit.archDist[1](x, z));
+    const clearOfWheels: Field = (x, _y, z) => Math.max(0.05 - kit.archDist[0](x, z), 0.05 - kit.archDist[1](x, z));
     let inner = keep(keep(side, kit.F, within), kit.F, (_x, _y, z) => c.floorZ - z);
     inner = keep(inner, kit.F, (x, y, z) => 0.012 - c.dlo(x, y, z));
     const low = keep(inner, kit.F, (x, _y, z) => z - c.belt(x) - 0.01), high = keep(inner, kit.F, (x, _y, z) => c.belt(x) + 0.01 - z);
@@ -139,7 +141,7 @@ export function buildCabin(kit: BodyKit, c: CabinSpec, rigSoup: Soup, wheelBone:
     }
     // Derrière les jours de portes : une peau noire, pour que rien ne se voie au travers.
     if (lod <= 1) {
-      const back = keep(kit.cutArches(side), kit.F, (x, y, z) => -0.004 - c.dlo(x, y, z));
+      const back = keep(keep(side, kit.F, clearOfWheels), kit.F, (x, y, z) => -0.004 - c.dlo(x, y, z));
       kit.out.trim.addBoth(toGeo(offset(back, -0.032)), LOOK.cavity);
     }
   }

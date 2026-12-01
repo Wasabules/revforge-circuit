@@ -1,6 +1,6 @@
 // Ce que la voiture dessinée lit à chaque image, et comment le tirer des sorties de la brique véhicule (RevforgeVehicle.output).
 import type { VehicleOutput } from '#revforge';
-import type { CarPhysics } from './physics.ts';
+import type { CarPhysics, SuspensionKind } from './physics.ts';
 import type { V3 } from './kit/vec.ts';
 
 /** Une roue, dans le repère de la voiture (au sol, au milieu de la longueur ; x avant, y gauche, z haut). */
@@ -105,4 +105,38 @@ export function heatDiscs(s: CarVisualState, dt: number): void {
     const kw = Math.abs(w.brakeNm * w.omega) / 1000;
     w.heat = Math.max(0, Math.min(1.2, w.heat + dt * (kw / 900 - w.heat * (0.05 + 0.0012 * Math.abs(w.omega)))));
   }
+}
+
+/** La part du roulis de la caisse que la roue garde par rapport au sol, par architecture (`axleKinematics`, core/src/chassis.cpp). */
+const ROLL_CAMBER: Readonly<Record<SuspensionKind, number>> = { macpherson: 0.85, doubleWishbone: 0.8, multiLink: 0.8, twistBeam: 0.55, rigidAxle: 0 };
+
+/**
+ * Une pose choisie à la main (le banc sans physique) : la caisse s'enfonce, roule et tangue, les roues restent au sol. Écrit l'état des
+ * roues, et rend la pose de la caisse (repère du monde, au centre de gravité).
+ */
+export function poseState(p: CarPhysics, s: CarVisualState, o: { heave: number; roll: number; pitch: number; steer: number }): { position: V3; orientation: [number, number, number, number] } {
+  for (let i = 0; i < 4; i++) {
+    const a = i < 2 ? 0 : 1, side = i % 2 === 0 ? 1 : -1;
+    const w = s.wheels[i];
+    const x = p.axleX[a] - p.offset[0], y = side * p.halfTrack[a];
+    // Positif : la roue remonte dans la caisse.
+    w.travel = Math.max(-p.rebound[a], Math.min(p.bump[a], o.heave - y * o.roll + x * o.pitch));
+    w.center[0] = p.axleX[a];
+    w.center[1] = y;
+    w.center[2] = p.wheelZ[a] + w.travel;
+  }
+  for (const a of [0, 1] as const) {
+    const roll = (s.wheels[2 * a].travel - s.wheels[2 * a + 1].travel) / (2 * p.halfTrack[a]);
+    for (const k of [0, 1]) s.wheels[2 * a + k].camber = -(1 - ROLL_CAMBER[p.suspension[a]]) * roll;
+  }
+  // La direction, sur la loi de la brique : la roue intérieure braque plus.
+  const t = Math.tan(o.steer);
+  const L = p.wheelbase, half = p.halfTrack[0];
+  s.wheels[0].steer = 0.5 * (o.steer + Math.atan((L * t) / (L - half * t)));
+  s.wheels[1].steer = 0.5 * (o.steer + Math.atan((L * t) / (L + half * t)));
+  const inner = o.steer >= 0 ? s.wheels[0].steer : -s.wheels[1].steer;
+  if (inner > p.maxSteer) for (const k of [0, 1]) s.wheels[k].steer *= p.maxSteer / inner;
+  s.steeringWheel = o.steer * p.steeringRatio;
+  const cr = Math.cos(o.roll / 2), sr = Math.sin(o.roll / 2), cp = Math.cos(o.pitch / 2), sp = Math.sin(o.pitch / 2);
+  return { position: [p.offset[0], 0, p.offset[2] - o.heave], orientation: [cr * cp, sr * cp, cr * sp, -sr * sp] };
 }

@@ -14,7 +14,7 @@ import { discRadius, type BuiltDesign, type Design } from './design.ts';
  * quatre phares carrés et calandre à lames, pare-chocs rapportés à baguette, joncs chromés, bandeau de feux à côtes, quatre roues à fentes.
  */
 function build(p: CarPhysics, lod: Lod): BuiltDesign {
-  const xf = p.front, xr = p.rear, hw = p.width / 2, H = p.height;
+  const xf = p.front, xr = p.rear, H = p.height;
   const [fa, ra] = p.axleX;
   // Les pare-chocs dépassent la caisse : c'est eux que mesure la longueur.
   const nf = xf - 0.085, nr = xr + 0.085;
@@ -36,8 +36,8 @@ function build(p: CarPhysics, lod: Lod): BuiltDesign {
         leanPow: 1.5,
         creases: [{ z: line, depth: soft([[nf, 0.008], [fa, 0.012], [ra, 0.012], [nr, 0.008]], 0.1), width: 0.05, soft: 0.0025 }],
         flares: [
-          { x: fa, z: p.wheelZ[0] + 0.02, r: 0.36, amp: hw - 0.797, width: 0.13, lip: 0.004 },
-          { x: ra, z: p.wheelZ[1] + 0.02, r: 0.345, amp: hw - 0.8, width: 0.13, lip: 0.004 },
+          { x: fa, z: p.wheelZ[0] + 0.02, r: 0.36, width: 0.13 },
+          { x: ra, z: p.wheelZ[1] + 0.02, r: 0.345, width: 0.13 },
         ],
         rocker: { z: constant(0.27), slope: 0.5, soft: 0.02 },
         deck: spline([[xf, 0.8], [nf - 0.1, 0.815], [fa, 0.865], [0.75, 0.9], [0, 0.915], [-1.1, 0.925], [-1.5, 0.925], [xr, 0.915]]),
@@ -142,8 +142,8 @@ function build(p: CarPhysics, lod: Lod): BuiltDesign {
   // Le pare-chocs : une lame sur toute la largeur, à baguette chromée.
   const bumperAt = (sign: 1 | -1, xEnd: number): void => {
     const path = contour(kit, 0.505, sign, xEnd, lod === 0 ? 30 : 14);
-    kit.out.trim.addBoth(blade(path, [[-0.01, -0.055], [0.062, -0.055], [0.076, -0.045], [0.082, -0.02], [0.082, 0.02], [0.076, 0.045], [0.062, 0.052], [-0.01, 0.055]]), rubber);
-    kit.out.trim.addBoth(blade(path, [[0.08, 0.018], [0.0855, 0.018], [0.0855, 0.034], [0.08, 0.034]]), LOOK.chrome);
+    kit.out.trim.addBoth(blade(path, [[-0.01, -0.055], [0.062, -0.055], [0.076, -0.045], [0.082, -0.02], [0.082, 0.02], [0.076, 0.045], [0.062, 0.052], [-0.01, 0.055]], 0.06), rubber);
+    kit.out.trim.addBoth(blade(path, [[0.08, 0.018], [0.0855, 0.018], [0.0855, 0.034], [0.08, 0.034]], 0.12), LOOK.chrome);
   };
   bumperAt(1, fa + kit.arches[0].radius + 0.035);
   plate(kit, [E(0, 0.505).p[0] + 0.09, 0, 0.5], [1, 0, 0.0], 0.5, 0.1);

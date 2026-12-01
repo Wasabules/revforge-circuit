@@ -346,11 +346,13 @@ export function contour(kit: BodyKit, z: number, sign: 1 | -1, xEnd: number, n =
 }
 
 /** Une lame qui ceinture le bas (avant, arrière ou côté) : une section (débord, hauteur) balayée le long d'un contour. */
-export function blade(path: Spot[], section: [number, number][]): Geo {
+export function blade(path: Spot[], section: [number, number][], flank = 1): Geo {
   const rings = path.map((s) => {
     const l = Math.hypot(s.n[0], s.n[1]) || 1;
     const o: V3 = [s.n[0] / l, s.n[1] / l, 0];
-    return section.map(([u, v]) => [s.p[0] + o[0] * u, s.p[1] + o[1] * u, s.p[2] + v] as V3);
+    // `flank` : la part du débord qui reste sur les flancs (un pare-chocs dépasse devant, pas sur les côtés).
+    const k = flank + (1 - flank) * Math.min(1, Math.abs(o[0]) * 1.2) ** 2;
+    return section.map(([u, v]) => [s.p[0] + o[0] * (u > 0 ? u * k : u), s.p[1] + o[1] * (u > 0 ? u * k : u), s.p[2] + v] as V3);
   });
   return fixWinding(loft(rings, { caps: true, crease: 0.5 }));
 }

@@ -207,25 +207,36 @@ function macpherson(rig: Rig, p: CarPhysics, spec: ChassisSpec, knuckles: number
     // La fusée : du moyeu à la jambe, à la rotule et au levier de direction.
     const { mountY } = fitOf(w);
     const hub = P(0, yt + mountY - 0.078, z);
-    const lbj = P(0.0, yt + mountY - 0.1, z - Math.min(w.rim * 0.56, 0.135));
+    const lbj = P(0.0, yt + mountY - 0.078, z - Math.min(w.rim * 0.56, 0.135));
     const tieOut = P(-0.118, yt + mountY - 0.115, z + 0.0);
     soup.add(tube([hub, lerp3(hub, clamp, 0.5), clamp], (t) => 0.036 - 0.014 * t, sides(lod, 12)), LOOK.castIron, { bone: k });
     soup.add(tube([hub, lbj], (t) => 0.036 - 0.018 * t, sides(lod, 12)), LOOK.castIron, { bone: k });
     soup.add(tube([hub, lerp3(hub, tieOut, 0.6), tieOut], (t) => 0.028 - 0.016 * t, sides(lod, 10)), LOOK.castIron, { bone: k });
     // Le bras inférieur, en L.
-    const p1 = P(0.015, 0.37, z - 0.11), p2 = P(-0.235, 0.4, z - 0.105);
-    const a = rig.arm(`bras inférieur AV ${s > 0 ? 'G' : 'D'}`, p1, p2, { bone: k, p: lbj }, [0.1, s * 0.22, -0.02]);
-    soup.add(plateArm([lbj, P(0.03, 0.5, z - 0.112), P(0.032, 0.385, z - 0.11), P(-0.005, 0.385, z - 0.11), P(-0.06, 0.48, z - 0.111), P(-0.2, 0.425, z - 0.107), P(-0.255, 0.418, z - 0.105), P(-0.25, 0.385, z - 0.105), P(-0.21, 0.385, z - 0.106), P(-0.05, 0.43, z - 0.111), P(-0.02, 0.36, z - 0.11), P(0.032, 0.358, z - 0.11)].filter((_, i) => ![3, 9, 10].includes(i)), 0.026, lod), spec.look.arm, { bone: a });
+    const inY = Math.min(0.31, yt - 0.43);
+    const p1 = P(0.015, inY, lbj[2] + 0.004), p2 = P(-0.235, inY + 0.04, lbj[2] + 0.008);
+    const a = rig.arm(`bras inférieur AV ${s > 0 ? 'G' : 'D'}`, p1, p2, { bone: k, p: lbj }, [0.1, s * 0.22, -0.02], { tolerance: 0.1 });
+    soup.add(armPlate(lbj, p1, p2, s, lod), spec.look.arm, { bone: a });
     soup.add(bushing(p1, sub(p2, p1), 0.021, 0.05, lod), LOOK.rubber, { bone: a });
     soup.add(bushing(p2, [0, 0, 1], 0.024, 0.04, lod), LOOK.rubber, { bone: a });
     soup.add(ball(lbj, 0.019, lod), LOOK.darkSteel, { bone: k });
-    ends.push(P(-0.06, yt - w.width / 2 - 0.06, z - 0.02));
-    tos.push({ bone: rig.bones.findIndex((b) => b.name === `${name} tube`), p: add(clamp, scale(norm(sub(top, clamp)), 0.13)) });
+    // La biellette de barre monte droit du bout de la barre à la patte du tube.
+    const tab = add(add(clamp, scale(norm(sub(top, clamp)), 0.13)), [0.012, -s * 0.03, 0]);
+    tos.push({ bone: rig.bones.findIndex((b) => b.name === `${name} tube`), p: tab });
+    ends.push([tab[0] + 0.004, tab[1], z - 0.03]);
+    soup.add(beam(add(tab, [-0.012, s * 0.03, 0]), tab, 0.02, 0.012), LOOK.darkSteel, { bone: tos[tos.length - 1].bone });
     hose(rig, P(-0.14, 0.5, z + 0.18), k, P(-0.07, yt + mountY - 0.1, z + 0.08), lod);
     soup.add(roundBox(0.14, 0.14, 0.02, 0.008, 1), LOOK.underbody, { m: translation(add(top, [0, 0, 0.012])) });
   }
   antiRollBar(rig, 'barre AV', barX, barZ, barHalf, [ends[0], ends[1]], [tos[0], tos[1]], 0.011, [0.1, 0, -0.05], lod);
   subframe(rig, p, 0, lod, z - 0.1);
+}
+
+/** Le bras inférieur en L, embouti : de la rotule aux deux silentblocs. */
+function armPlate(b: V3, p1: V3, p2: V3, s: number, lod: Lod): Geo {
+  const o = (p: V3, dx: number, dy: number): V3 => [p[0] + dx, p[1] + s * dy, p[2]];
+  const m = lerp3(b, p1, 0.45);
+  return plateArm([o(b, 0.022, 0.012), o(m, 0.03, 0), o(p1, 0.024, 0.02), o(p1, 0.024, -0.016), o(p1, -0.026, -0.012), o(p1, -0.05, 0.05), o(p2, 0.05, 0.03), o(p2, 0.024, -0.016), o(p2, -0.022, -0.014), o(p2, -0.024, 0.026), o(lerp3(b, p2, 0.5), -0.026, 0.01), o(b, -0.024, 0.01)], 0.026, lod);
 }
 
 function subframe(rig: Rig, p: CarPhysics, axle: 0 | 1, lod: Lod, z: number): void {
@@ -252,12 +263,12 @@ function doubleWishbone(rig: Rig, p: CarPhysics, spec: ChassisSpec, knuckles: nu
     const side = s > 0 ? 'G' : 'D';
     const P = (dx: number, y: number, zz: number): V3 => [x + dx, s * y, zz];
     const hub = P(0, yt + mountY - 0.078, z);
-    const low = P(0.005, yt + mountY - 0.1, z - w.rim * 0.56), up = P(-0.012, yt + mountY - 0.115, z + w.rim * 0.58);
+    const low = P(0.005, yt + mountY - 0.085, z - w.rim * 0.56), up = P(-0.012, yt + mountY - 0.09, z + w.rim * 0.56);
     const tie = P(0.12, yt + mountY - 0.11, z - 0.06);
     soup.add(tube(smoothPath([low, lerp3(low, hub, 0.6), hub, lerp3(hub, up, 0.5), up], 3), (t) => 0.022 + 0.016 * Math.sin(Math.PI * t), sides(lod, 12)), LOOK.alloy, { bone: k });
     soup.add(tube([hub, tie], (t) => 0.026 - 0.012 * t, sides(lod, 10)), LOOK.alloy, { bone: k });
-    const l1 = P(0.17, 0.37, z - w.rim * 0.5), l2 = P(-0.2, 0.37, z - w.rim * 0.48);
-    const u1 = P(0.1, 0.5, z + w.rim * 0.5), u2 = P(-0.16, 0.5, z + w.rim * 0.46);
+    const l1 = P(0.17, 0.35, z - w.rim * 0.54), l2 = P(-0.2, 0.35, z - w.rim * 0.53);
+    const u1 = P(0.1, 0.42, z + w.rim * 0.52), u2 = P(-0.16, 0.42, z + w.rim * 0.5);
     const la = rig.arm(`triangle inférieur AV ${side}`, l1, l2, { bone: k, p: low }, [0.1, s * 0.24, -0.02]);
     const ua = rig.arm(`triangle supérieur AV ${side}`, u1, u2, { bone: k, p: up }, [0.1, s * 0.24, 0.12]);
     soup.add(wishbone(l1, l2, low, 0.0155, lod), spec.look.arm, { bone: la });
@@ -268,8 +279,9 @@ function doubleWishbone(rig: Rig, p: CarPhysics, spec: ChassisSpec, knuckles: nu
     const L = len(sub(top, foot));
     coilover(rig, `combiné AV ${side}`, { bone: la, p: add(foot, [0, 0, 0.03]) }, { bone: 0, p: top }, spec, { tube: L - 0.03 - p.bump[0] * 0.75 - 0.03, rod: p.bump[0] + p.rebound[0] + 0.07, seat: 0.11, radius: 0.052, wire: 0.0062, turns: 6, tubeR: 0.024, bump: p.bump[0] }, [0.1, s * 0.2, 0.1], lod);
     soup.add(beam(add(foot, [0, 0, -0.01]), add(foot, [0, 0, 0.04]), 0.04, 0.04), LOOK.alloy, { bone: la });
-    ends.push(P(0.2, 0.6, z - 0.1));
-    tos.push({ bone: la, p: lerp3(lerp3(l1, l2, 0.2), low, 0.75) });
+    const tab = add(lerp3(lerp3(l1, l2, 0.15), low, 0.66), [0.02, 0, 0.01]);
+    tos.push({ bone: la, p: tab });
+    ends.push(add(tab, [0, 0, 0.12]));
     hose(rig, P(-0.16, 0.52, z + 0.1), k, P(-0.07, yt + mountY - 0.1, z + 0.06), lod);
   }
   antiRollBar(rig, 'barre AV', x + 0.3, z - 0.02, 0.32, [ends[0], ends[1]], [tos[0], tos[1]], 0.0115, [0.1, 0, -0.05], lod);
@@ -310,8 +322,9 @@ function multiLink(rig: Rig, p: CarPhysics, spec: ChassisSpec, knuckles: number[
     const L = len(sub(top, foot)) - 0.03;
     coilover(rig, `combiné AR ${side}`, { bone: la, p: add(foot, [0, 0, 0.03]) }, { bone: 0, p: top }, spec, { tube: L - p.bump[1] * 0.75 - 0.04, rod: p.bump[1] + p.rebound[1] + 0.08, seat: 0.12, radius: 0.054, wire: 0.0066, turns: 6, tubeR: 0.024, bump: p.bump[1] }, [-0.1, s * 0.2, 0.12], lod);
     soup.add(beam(add(foot, [0, 0, -0.01]), add(foot, [0, 0, 0.04]), 0.045, 0.045), LOOK.alloy, { bone: la });
-    ends.push(P(-0.2, 0.58, z - 0.08));
-    tos.push({ bone: la, p: lerp3(lerp3(l1, l2, 0.85), low, 0.72) });
+    const tab = add(lerp3(lerp3(l1, l2, 0.85), low, 0.64), [-0.02, 0, 0.01]);
+    tos.push({ bone: la, p: tab });
+    ends.push(add(tab, [0, 0, 0.12]));
     hose(rig, P(0.16, 0.52, z + 0.12), k, P(0.07, yt + mountY - 0.1, z + 0.06), lod);
   }
   antiRollBar(rig, 'barre AR', x - 0.31, z + 0.01, 0.34, [ends[0], ends[1]], [tos[0], tos[1]], 0.01, [-0.1, 0, -0.05], lod);
@@ -323,7 +336,7 @@ function twistBeam(rig: Rig, p: CarPhysics, spec: ChassisSpec, knuckles: number[
   const w = spec.wheels[1];
   const { soup } = rig;
   const { mountY } = fitOf(w);
-  const lead = Math.min(0.42, 0.2 + w.radius * 0.7);
+  const lead = Math.min(0.5, 0.2 + w.radius * 0.95);
   const arms: number[] = [];
   const armY = yt - w.width / 2 - 0.075;
   for (const s of [1, -1]) {
@@ -345,9 +358,9 @@ function twistBeam(rig: Rig, p: CarPhysics, spec: ChassisSpec, knuckles: number[
     soup.add(cylinder(add(top, [0, 0, -0.002]), add(top, [0, 0, 0.014]), 0.062, sides(lod, 18), 0.003), LOOK.underbody);
     soup.add(tube([add(top, [0, 0, 0]), add(top, [0, 0, -0.05])], 0.02, sides(lod, 12)), { color: 0xc9b458, rough: 0.8, metal: 0 });
     // L'amortisseur, derrière l'axe.
-    const lo = P(-0.13, armY + 0.02, z - 0.03), hi = P(-0.06, armY - 0.005, z - 0.03 + Math.max(0.4, 2.1 * p.bump[1] + 0.22));
+    const lo = P(-0.13, armY + 0.02, z - 0.03), hi = P(-0.06, armY - 0.005, z - 0.03 + 2.9 * p.bump[1] + 1.4 * p.rebound[1] + 0.1);
     const L = len(sub(hi, lo));
-    shock(rig, `amortisseur AR ${side}`, { bone: a, p: lo }, { bone: 0, p: hi }, spec, L - p.bump[1] * 1.45 - 0.04, Math.min(p.bump[1] * 1.4 + p.rebound[1] * 1.4 + 0.1, L - 0.06), 0.022, [-0.14, s * 0.12, 0.12], lod);
+    shock(rig, `amortisseur AR ${side}`, { bone: a, p: lo }, { bone: 0, p: hi }, spec, L - p.bump[1] * 1.4 - 0.03, L - p.bump[1] * 1.4 - 0.03, 0.022, [-0.14, s * 0.12, 0.12], lod);
     hose(rig, P(0.22, armY - 0.06, z + 0.06), k, P(0.06, yt + mountY - 0.1, z + 0.05), lod);
   }
   // La traverse : un U retourné qui se vrille entre les deux bras.
@@ -413,7 +426,7 @@ function rigidAxle(rig: Rig, p: CarPhysics, spec: ChassisSpec, knuckles: number[
     const side = s > 0 ? 'G' : 'D';
     const P = (dx: number, y: number, zz: number): V3 => [x + dx, s * y, zz];
     // Les tirants inférieurs (longs) et supérieurs (en biais, qui tiennent le pont en travers avec la barre Panhard).
-    const l0 = P(0.5, 0.45, z + 0.005), l1 = P(0.0, 0.5, z - 0.085);
+    const l0 = P(0.56, 0.45, z - 0.055), l1 = P(0.0, 0.5, z - 0.085);
     const lo = rig.link(`tirant inférieur ${side}`, { bone: 0, p: l0 }, { bone: axle, p: l1 }, [-0.1, s * 0.1, -0.05], { tolerance: 0.04 });
     soup.add(linkGeo(l0, l1, 0.016, lod, { flat: true, eye: 0.024 }), spec.look.arm, { bone: lo });
     soup.add(beam(P(0, 0.5, z - 0.01), P(0, 0.5, z - 0.1), 0.045, 0.03), LOOK.castIron, { bone: axle });
@@ -454,36 +467,37 @@ function steering(rig: Rig, p: CarPhysics, spec: ChassisSpec, knuckles: number[]
   const dx = wishboneFront ? 0.12 : -0.118;
   const out = (s: number): V3 => (wishboneFront ? [x + dx, s * (yt + mountY - 0.11), z - 0.06] : [x + dx, s * (yt + mountY - 0.115), z]);
   const rackX = x + dx * 1.12, rackZ = wishboneFront ? z - 0.05 : z + 0.005;
-  const inner = (s: number): V3 => [rackX, s * 0.335, rackZ];
+  const inner = (s: number): V3 => [rackX, s * 0.28, rackZ];
   const anchors = [1, -1].map((s) => ({ bone: knuckles[s > 0 ? 0 : 1], p: out(s) }));
   const l0 = len(sub(out(1), inner(1)));
-  // La crémaillère se déplace de ce qui garde, en moyenne, la longueur des deux biellettes.
-  const rack = rig.bone('crémaillère', [0.18, 0, -0.04], (_s, o) => {
-    let y = 0;
-    for (const [k, s] of [[0, 1], [1, -1]] as const) {
-      const b = rig.at(anchors[k]), i = inner(s);
-      const d2 = l0 * l0 - (b[0] - i[0]) ** 2 - (b[2] - i[2]) ** 2;
-      y += 0.5 * (b[1] - s * Math.sqrt(Math.max(d2, 1e-6)) - i[1]);
-    }
-    o.set(translation([0, y, 0]));
-  });
+  // Chaque bout de la crémaillère se place pour que sa biellette garde sa longueur au braquage que donne la physique (l'épure d'Ackermann
+  // sépare un peu les deux bouts : la barre, cachée dans son carter, prend l'écart). Le débattement, lui, ne la bouge pas.
+  const racks = ([[0, 1], [1, -1]] as const).map(([k, s]) => rig.bone(`crémaillère ${s > 0 ? 'G' : 'D'}`, [0.18, 0, -0.04], (st, o) => {
+    const c: V3 = [x, s * yt, z];
+    const r = sub(out(s), c);
+    const cs = Math.cos(st.wheels[k].steer), sn = Math.sin(st.wheels[k].steer);
+    const b: V3 = [c[0] + r[0] * cs - r[1] * sn, c[1] + r[0] * sn + r[1] * cs, c[2] + r[2]];
+    const i = inner(s);
+    const d2 = l0 * l0 - (b[0] - i[0]) ** 2 - (b[2] - i[2]) ** 2;
+    o.set(translation([0, b[1] - s * Math.sqrt(Math.max(d2, 1e-6)) - i[1], 0]));
+  }));
   const n = sides(lod, 14);
-  rig.soup.add(cylinder([rackX, 0.34, rackZ], [rackX, -0.34, rackZ], 0.013, n), LOOK.steel, { bone: rack });
-  rig.soup.add(cylinder([rackX, 0.255, rackZ], [rackX, -0.255, rackZ], 0.027, n, 0.004), LOOK.alloy);
-  rig.soup.add(cylinder([rackX - 0.03, 0.2, rackZ - 0.02], [rackX + 0.02, 0.2, rackZ + 0.06], 0.03, n, 0.004), LOOK.alloy);
+  [1, -1].forEach((s, k) => rig.soup.add(cylinder([rackX, s * 0.02, rackZ], inner(s), 0.0125, n), LOOK.steel, { bone: racks[k] }));
+  rig.soup.add(cylinder([rackX, 0.2, rackZ], [rackX, -0.2, rackZ], 0.027, n, 0.004), LOOK.alloy);
+  rig.soup.add(cylinder([rackX - 0.02, 0.15, rackZ - 0.02], [rackX + 0.012, 0.15, rackZ + 0.06], 0.03, n, 0.004), LOOK.alloy);
   [1, -1].forEach((s, k) => {
-    const id = rig.link(`biellette de direction ${s > 0 ? 'G' : 'D'}`, { bone: rack, p: inner(s) }, anchors[k], [0.12, s * 0.28, 0], { tolerance: 0.05 });
+    const id = rig.link(`biellette de direction ${s > 0 ? 'G' : 'D'}`, { bone: racks[k], p: inner(s) }, anchors[k], [0.12, s * 0.28, 0], { tolerance: 0.07 });
     rig.soup.add(linkGeo(inner(s), out(s), 0.0085, lod, { eye: 0.016 }), LOOK.steel, { bone: id });
     rig.soup.add(ball(out(s), 0.016, lod), LOOK.darkSteel, { bone: knuckles[k] });
     if (lod === 0) {
-      const a: V3 = [rackX, s * 0.25, rackZ], b: V3 = add(inner(s), scale(norm(sub(out(s), inner(s))), 0.02));
-      rig.soup.add(bellows(a, b, 0.028, 0.013, 6, lod), LOOK.rubber, { bone: 0, bone2: rack, weight: (q) => (Math.abs(q[1]) - 0.25) / 0.1 });
+      const a: V3 = [rackX, s * 0.2, rackZ], b: V3 = add(inner(s), scale(norm(sub(out(s), inner(s))), 0.02));
+      rig.soup.add(bellows(a, b, 0.028, 0.013, 6, lod), LOOK.rubber, { bone: 0, bone2: racks[k], weight: (q) => (Math.abs(q[1]) - 0.2) / 0.1 });
     }
   });
   // La colonne : du volant au pignon, par deux joints.
   const m = columnFrame(spec);
   const c0 = point(m, [0, 0, -0.05]), c1 = point(m, [0, 0, -0.42]);
-  const pin: V3 = [rackX + 0.012, 0.2, rackZ + 0.065];
+  const pin: V3 = [rackX + 0.012, 0.15, rackZ + 0.065];
   const turn = (s: { steeringWheel: number }): number => -s.steeringWheel;
   const c = rig.link('colonne', { bone: 0, p: c0 }, { bone: 0, p: c1 }, [0, 0, 0.5], { spin: turn, tolerance: 0.001 });
   rig.soup.add(cylinder(c0, c1, 0.014, sides(lod, 10)), LOOK.darkSteel, { bone: c });
