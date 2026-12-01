@@ -25,7 +25,7 @@ test('choisir, rouler dix secondes au clavier, changer de caméra, de voiture et
   await expect(page.locator('.map')).not.toHaveCount(0);
   await expect(page.locator('.garage .car')).toHaveCount(6);
   await page.locator('[data-map="secours"]').click();
-  await expect(page.locator('[data-map="secours"] .meta')).toContainText('786 m');
+  await expect(page.locator('[data-map="secours"] .meta')).toContainText('786 m', { timeout: 60_000 });
   await page.locator('[data-car="compact"]').click();
   await page.locator('#home > .go').click();
   await racing(page);

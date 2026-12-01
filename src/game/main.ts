@@ -82,7 +82,7 @@ async function main(): Promise<void> {
   let last = 0;
 
   const home = new Home({
-    renderer, library, client, garage, root: $('home'), maps, options: kept.options,
+    renderer, library, garage, scout: () => new SimClient(params.get('worker') !== '0'), root: $('home'), maps, options: kept.options,
     go: () => void start(), changed: keep,
     volume: () => kept.volume,
     setVolume: (v) => {

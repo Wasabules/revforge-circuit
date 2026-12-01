@@ -16,7 +16,7 @@ import { currentLang, fixed, onLang, setLang, t, type TextKey } from './i18n.ts'
 interface HomeDeps {
   renderer: THREE.WebGLRenderer;
   library: Revforge;
-  client: SimClient;
+  scout: () => SimClient;
   garage: GameGarage;
   root: HTMLElement;
   maps: readonly MapKey[];
@@ -122,15 +122,17 @@ export class Home {
   }
 
   private async describe(): Promise<void> {
-    // Une carte après l'autre : la physique les lit dans son fil, l'accueil ne se fige pas.
+    // Une carte après l'autre, dans un worker à part : l'accueil ne se fige pas, et la physique reste libre pour un départ.
+    const scout = this.d.scout();
     for (const key of [this.o.map, ...this.d.maps.filter((m) => m !== this.o.map)]) {
       try {
-        this.infos.set(key, await this.d.client.describe(key));
+        this.infos.set(key, await scout.describe(key));
       } catch (error) {
         console.warn(key, error);
       }
       this.drawCard(key);
     }
+    scout.close();
   }
 
   private drawCard(key: MapKey): void {
