@@ -397,7 +397,7 @@ void main() {
   // ── La couleur : celle du sol au pied ; en grandissant, la sienne, plus ou moins.
   vec4 tint = textureLod(uTint, place.xy / uTintSpan, 0.0);
   // Sur la terre ou la litière, une herbe un peu plus terne.
-  vec3 ground = tint.rgb * tint.rgb * mix(vec3(0.86, 0.8, 0.84), vec3(1.0), smoothstep(0.1, 0.7, tint.a));
+  vec3 ground = tint.rgb * tint.rgb * mix(vec3(0.9, 0.74, 0.76), vec3(1.0), smoothstep(0.1, 0.7, tint.a));
   vec4 own = uOwn[ int(slot + 0.5) ];
   vec3 adult = mix(own.rgb * uTone, ground, own.a) * (0.88 + 0.24 * c.x / 255.0) * (1.0 + (c.y / 255.0 - 0.5) * vec3(0.16, 0.0, -0.16));
   vAlbedo = mix(ground, adult, smoothstep(0.0, 0.85, grow) * (0.3 + 0.7 * top));
