@@ -165,7 +165,7 @@ export async function villeScene(map: VilleMap, options: MapSceneOptions): Promi
   const cars = carUniforms();
   const scene = new NightScene(sky, options, { lamps, glows, mirrored, fog: 0.0016, plane: (x, y) => terrain.height(x, y), cars });
   const mirror = scene.mirror!.uniforms;
-  const facades = new FacadeLayer([...lots, ...far], { ambient: sky.ambient, lamps, fog: 0.0021, cell: 192 });
+  const facades = new FacadeLayer([...lots, ...far], { ambient: sky.ambient, lamps, fog: 0.0021, cell: 192, coarse: q === 'low' });
   if (q !== 'low') scene.mirror!.group.add(facades.mirror);
   scene.add(facades);
   scene.addLit(d.build({ far: 900, near: q === 'low' ? 55 : q === 'high' ? 130 : 85 }));
@@ -197,7 +197,7 @@ export async function villeScene(map: VilleMap, options: MapSceneOptions): Promi
     ambient: sky.ambient, mirror, deep: 0x10181c, fog: sky.style.fog,
   }));
   await breathe();
-  if (map.plants.length) scene.addLit(new PlantLayer(map.plants, { near: q === 'low' ? 18 : q === 'high' ? 55 : 34, middle: q === 'low' ? 45 : q === 'high' ? 130 : 80, far: 420, sun: sky.direction, sunColor: 0x8aa0c8, translucency: 0.04, ambient: sky.ambient, wind: 0.4, tints: { ash: 0x8f8a6a, young: 0x96906c, oak: 0x8a8868, birch: 0x9a9670, bush: 0x7a7c5c } }), 0.5);
+  if (map.plants.length) scene.addLit(new PlantLayer(map.plants, { near: q === 'low' ? 14 : q === 'high' ? 48 : 24, middle: q === 'low' ? 36 : q === 'high' ? 120 : 58, far: 420, sun: sky.direction, sunColor: 0x8aa0c8, translucency: 0.04, ambient: sky.ambient, wind: 0.4, tints: { ash: 0x8f8a6a, young: 0x96906c, oak: 0x8a8868, birch: 0x9a9670, bush: 0x7a7c5c } }), 0.5);
   const props = propLayer(map.props);
   scene.addLit(props);
   scene.setProps(props.set);

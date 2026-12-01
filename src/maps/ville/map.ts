@@ -269,8 +269,8 @@ export function buildVille(): VilleMap {
     post(x, y, Math.max(0.1, TRUNK[species] * scale), 6);
   };
   const clearOf = (x: number, y: number, r: number): boolean => !lamps.some((l) => Math.hypot(l.at[0] - x, l.at[1] - y) < r);
-  for (let t = 24, k = 0; t < 806; t += 13.5, k++) for (const side of [1, -1] as const) {
-    const [x, y] = [t + (side > 0 ? 0 : 6.5), side * (8.8 + 1.5)];
+  for (let t = 24, k = 0; t < 806; t += 17.5, k++) for (const side of [1, -1] as const) {
+    const [x, y] = [t + (side > 0 ? 0 : 8.5), side * (8.8 + 1.5)];
     if (junctionDistance(street('boulevard'), x) < 8 || !free(x, y, 2.2) || !clearOf(x, y, 2.5)) continue;
     tree(x, y, hash2(k, side) > 0.3 ? 'ash' : 'young', hash2(k, side) > 0.3 ? rng.range(0.52, 0.64) : rng.range(0.9, 1.1));
   }

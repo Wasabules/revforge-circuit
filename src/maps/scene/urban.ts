@@ -401,7 +401,7 @@ export function urbanMaterial(o: UrbanStyle): { ground: THREE.MeshLambertMateria
     uDetail: { value: detailTexture() }, uNoise: { value: noiseTexture() }, uTone: { value: tones }, uWet: { value: o.wet }, uPuddle: { value: o.puddles },
     ...o.ambient, ...o.lamps, ...o.mirror, ...o.cars,
   };
-  const taps = o.quality === 'low' ? 2 : o.quality === 'high' ? 5 : 3;
+  const taps = o.quality === 'low' ? 1 : o.quality === 'high' ? 5 : 3;
   const make = (paint: boolean): THREE.MeshLambertMaterial => {
     const m = new THREE.MeshLambertMaterial(paint ? { transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -10 } : {});
     m.onBeforeCompile = (s) => {
@@ -476,7 +476,7 @@ ${o.glsl ?? ''}`)
   vec2 gp = vGround.xy;
   float texel = max(length(dFdx(gp)), length(dFdy(gp)));
   vec4 n1 = texture2D(uNoise, gp / 19.0), n2 = texture2D(uNoise, gp / 83.0 + 0.21);
-  float blend = texel > 0.1 ? 0.0 : max(0.001, smoothstep(0.38, 0.62, n1.g * 0.6 + n2.b * 0.4));
+  float blend = texel > ${o.quality === 'low' ? '0.02' : '0.1'} ? 0.0 : max(0.001, smoothstep(0.38, 0.62, n1.g * 0.6 + n2.b * 0.4));
   const mat2 R = mat2(0.8, 0.6, -0.6, 0.8);
   vec2 uv = gp / 2.4, uv2 = R * gp / 4.4 + 0.37;
   int kind = int(vUrban.x + 0.5);
@@ -630,7 +630,7 @@ normal = normalize(normal + normalize(vEx) * gSlope.x + normalize(vEy) * gSlope.
   reflectedLight.indirectDiffuse += seen * gain * (0.3 + 0.7 * under);
 }`);
     };
-    m.customProgramCacheKey = () => `revforge-urbain${paint ? '-peinture' : ''}${taps}${o.glsl ?? ''}${o.extra ?? ''}`;
+    m.customProgramCacheKey = () => `revforge-urbain${paint ? '-peinture' : ''}${o.quality}${o.glsl ?? ''}${o.extra ?? ''}`;
     return m;
   };
   const ground = make(false), paint = make(true);

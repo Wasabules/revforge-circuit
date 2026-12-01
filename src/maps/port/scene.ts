@@ -183,7 +183,7 @@ export async function portScene(map: PortMap, options: MapSceneOptions): Promise
   row(-620, 560, 1, 0, 1300, 'boulevard', [5, 10], 4, 90);
   row(620, 480, 0, -1, 800, 'centre', [3, 7], 0, 60);
   row(-600, -100, 0, 1, 700, 'centre', [3, 7], 0, 60);
-  const facades = new FacadeLayer(far, { ambient: sky.ambient, lamps, fog: 0.00115, cell: 420 });
+  const facades = new FacadeLayer(far, { ambient: sky.ambient, lamps, fog: 0.00115, cell: 420, coarse: q === 'low' });
   if (q !== 'low') scene.mirror!.group.add(facades.mirror);
   scene.add(facades);
   const crates = new ContainerLayer(boxes, sky.ambient);

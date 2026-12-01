@@ -137,7 +137,7 @@ export class FacadeLayer implements Layer {
   private readonly casters: { mesh: THREE.Mesh; x: number; y: number; z: number; r: number }[] = [];
   private readonly spot: Spot = { u: 0, v: 0, w: 0 };
 
-  constructor(lots: readonly FacadeLot[], o: { ambient: AmbientUniforms; lamps: LampUniforms; cell?: number; fog: number }) {
+  constructor(lots: readonly FacadeLot[], o: { ambient: AmbientUniforms; lamps: LampUniforms; cell?: number; fog: number; coarse?: boolean }) {
     const cell = o.cell ?? 128;
     const bins = new Map<string, FacadeSoup>();
     for (const f of lots) {
@@ -328,8 +328,8 @@ varying vec4 vShutter;
 varying vec3 vP;
 varying vec3 vN;
 float fHash(vec2 c) { vec3 p = fract(vec3(c.xyx) * 0.1031); p += dot(p, p.yzx + 33.33); return fract((p.x + p.y) * p.z); }
-/** La part d'un pixel (de largeur w) dans |x| < h. */
-float cover(float x, float h, float w) { return clamp((h - abs(x)) / w + 0.5, 0.0, 1.0) * min(1.0, 2.0 * h / w); }
+// La part d'un pixel dans |x| < h ; i est l'inverse de sa largeur.
+float cover(float x, float h, float i) { return clamp((h - abs(x)) * i + 0.5, 0.0, 1.0) * min(1.0, 2.0 * h * i); }
 float lines(float x, float h) {
   float w = max(fwidth(x), 1e-5), f = abs(fract(x + 0.5) - 0.5);
   return mix(clamp((h - f) / w + 0.5, 0.0, 1.0) * min(1.0, 2.0 * h / w), 2.0 * h, smoothstep(0.3, 0.7, w));
@@ -338,13 +338,14 @@ void facade(out vec3 c, out vec3 emit, out float glass) {
   float u = vA.x, v = vA.y, len = vA.z, top = vA.w;
   float code = floor(vC.w + 0.5), face = floor(code / 16.0), skin = floor(mod(code, 16.0) / 4.0), shop = mod(code, 4.0);
   vec2 q = vec2(u, v);
-  vec2 fw = max(fwidth(q), vec2(1e-4));
-  float px = max(fw.x, fw.y);
+  vec2 fw = max(fwidth(q), vec2(1e-4)), iw = 1.0 / fw;
+  // COARSE : au bas niveau, le détail s'efface plus tôt.
+  float px = max(fw.x, fw.y), pd = px * COARSE;
   emit = vec3(0.0);
   glass = 0.0;
   vec2 at = vec2(vP.x + vP.y, vP.z);
-  vec4 n1 = texture2D(uNoise, at / 7.3), n2 = texture2D(uNoise, at / 31.0 + 0.3);
-  float grime = 0.78 + 0.22 * smoothstep(0.2, 0.7, n2.r * 0.6 + n1.g * 0.4);
+  vec4 n1 = texture2D(uNoise, at / 11.0);
+  float grime = 0.78 + 0.22 * smoothstep(0.25, 0.7, n1.b * 0.4 + n1.g * 0.6);
   if (face > 1.5) {
     // Un toit.
     c = vWall.rgb * (0.75 + 0.5 * n1.r);
@@ -357,7 +358,9 @@ void facade(out vec3 c, out vec3 emit, out float glass) {
   vec3 wall = vWall.rgb * (0.82 + 0.36 * n1.g) * grime;
   float bottom = smoothstep(1.1, 0.0, v);
   wall *= 1.0 - 0.3 * bottom * (0.5 + n1.a);
-  if (skin > 1.5 && skin < 2.5) {
+  if (pd > 0.07) {
+    // Loin, ni briques ni joints.
+  } else if (skin > 1.5 && skin < 2.5) {
     vec2 b = vec2(u / 0.23, v / 0.075);
     b.x += 0.5 * mod(floor(b.y), 2.0);
     float far = smoothstep(0.35, 0.9, max(fwidth(b.x), fwidth(b.y)));
@@ -394,16 +397,16 @@ void facade(out vec3 c, out vec3 emit, out float glass) {
     float shut = vShutter.a * step(0.82, h2);
     float lit = (1.0 - shut) * step(h, vWall.a);
     // Le détail fin (chambranles, croisées, rideaux, lames) s'efface avant d'être plus petit que le pixel ; plus loin, il ne se calcule pas.
-    float fineK = 1.0 - smoothstep(0.05, 0.085, px);
+    float fineK = 1.0 - smoothstep(0.03, 0.055, pd);
     if (vShutter.a > 0.5) {
-      float s = cover(abs(x) - 0.5 * ww - 0.04 - 0.24 * ww, 0.24 * ww, fw.x) * cover(y - mid, 0.5 * wh, fw.y) * on * (1.0 - far);
+      float s = cover(abs(x) - 0.5 * ww - 0.04 - 0.24 * ww, 0.24 * ww, iw.x) * cover(y - mid, 0.5 * wh, iw.y) * on * (1.0 - far);
       c = mix(c, vShutter.rgb * 0.85, s);
     }
-    float open = cover(x, 0.5 * ww, fw.x) * cover(y - mid, 0.5 * wh, fw.y) * on;
+    float open = cover(x, 0.5 * ww, iw.x) * cover(y - mid, 0.5 * wh, iw.y) * on;
     open = mix(open, on * (ww * wh) / (bw * fh), far);
     // En retrait de 18 cm : le tableau, puis la vitre.
     vec2 p = vec2(x, y - mid) + lean * 0.18;
-    float inner = cover(p.x, 0.5 * ww, fw.x) * cover(p.y, 0.5 * wh, fw.y);
+    float inner = cover(p.x, 0.5 * ww, iw.x) * cover(p.y, 0.5 * wh, iw.y);
     vec3 jamb = c * (p.y > 0.5 * wh ? 0.35 : 0.62);
     vec3 pane = vec3(0.012, 0.015, 0.02);
     vec3 tone = h2 < 0.68 ? vec3(1.0, 0.66, 0.34) : h2 < 0.86 ? vec3(1.0, 0.82, 0.58) : vec3(0.55, 0.72, 1.0);
@@ -414,11 +417,11 @@ void facade(out vec3 c, out vec3 emit, out float glass) {
     vec3 wood = vec3(0.4, 0.38, 0.34) * (skin > 1.5 ? 0.35 : 1.0);
     if (fineK > 0.0) {
       // Le chambranle, l'appui, les lames des volets.
-      float trim = cover(x, 0.5 * ww + 0.14, fw.x) * cover(y - mid, 0.5 * wh + 0.17, fw.y) * on * fineK;
+      float trim = cover(x, 0.5 * ww + 0.14, iw.x) * cover(y - mid, 0.5 * wh + 0.17, iw.y) * on * fineK;
       if (skin < 2.5) c = mix(c, vec3(0.62, 0.58, 0.5) * grime * (0.85 + 0.3 * n1.r), 0.75 * trim * (1.0 - step(0.5 * ww + 0.02, abs(x)) * vShutter.a));
-      c *= 1.0 - 0.35 * fineK * cover(x, 0.5 * ww + 0.1, fw.x) * cover(y - sill + 0.32, 0.12, fw.y) * on;
+      c *= 1.0 - 0.35 * fineK * cover(x, 0.5 * ww + 0.1, iw.x) * cover(y - sill + 0.32, 0.12, iw.y) * on;
       if (vShutter.a > 0.5) c *= 1.0 - 0.3 * fineK * step(0.5 * ww, abs(x)) * step(abs(x), 0.98 * ww) * step(abs(y - mid), 0.5 * wh) * lines(y / 0.09, 0.3);
-      frame = mix(frame, max(max(cover(abs(p.x) - 0.5 * ww, 0.07, fw.x), cover(abs(p.y) - 0.5 * wh, 0.07, fw.y)), max(cover(p.x, 0.035, fw.x), cover(p.y - 0.14 * wh, 0.03, fw.y))), fineK);
+      frame = mix(frame, max(max(cover(abs(p.x) - 0.5 * ww, 0.07, iw.x), cover(abs(p.y) - 0.5 * wh, 0.07, iw.y)), max(cover(p.x, 0.035, iw.x), cover(p.y - 0.14 * wh, 0.03, iw.y))), fineK);
       if (e.r > 0.0) {
         // La pièce : des rideaux aux bords, un plafond plus clair, des ombres.
         vec2 r = vec2(x, y - mid) + lean * 1.1;
@@ -433,28 +436,28 @@ void facade(out vec3 c, out vec3 emit, out float glass) {
     emit += e * open * max(inner, far) * (1.0 - 0.9 * frame * (1.0 - far));
     glass = open * max(inner, far) * (1.0 - frame) * (1.0 - shut);
     // Les bandeaux d'étage.
-    float course = cover(y - 0.06, 0.07, fw.y) * (skin > 0.5 && skin < 1.5 ? 1.0 : 0.35);
+    float course = cover(y - 0.06, 0.07, iw.y) * (skin > 0.5 && skin < 1.5 ? 1.0 : 0.35);
     c = mix(c, c * 1.25, course);
   } else {
     // ── Le rez-de-chaussée ──
-    float course = cover(v - gh + 0.06, 0.1, fw.y);
+    float course = cover(v - gh + 0.06, 0.1, iw.y);
     if (shop > 0.5 && len > 5.0) {
       float lo = 0.42, hi = gh - 1.15, x = u - 0.5 * len, half_ = 0.5 * len - 0.45;
       float panes = max(1.0, floor((2.0 * half_) / 2.1)), pw = 2.0 * half_ / panes;
       float k = floor((x + half_) / pw), px2 = x + half_ - (k + 0.5) * pw;
       float far = smoothstep(0.3, 0.8, px / 2.0);
-      float front = cover(x, half_, fw.x) * cover(v - 0.5 * (lo + hi), 0.5 * (hi - lo), fw.y);
+      float front = cover(x, half_, iw.x) * cover(v - 0.5 * (lo + hi), 0.5 * (hi - lo), iw.y);
       vec3 casing = vBand * 0.55 * (0.8 + 0.4 * n1.r);
-      c = mix(c, casing, cover(x, half_ + 0.2, fw.x) * cover(v - 0.5 * (gh - 0.2), 0.5 * (gh - 0.2), fw.y));
+      c = mix(c, casing, cover(x, half_ + 0.2, iw.x) * cover(v - 0.5 * (gh - 0.2), 0.5 * (gh - 0.2), iw.y));
       // L'enseigne.
-      float band = cover(x, half_ + 0.1, fw.x) * cover(v - gh + 0.62, 0.36, fw.y);
+      float band = cover(x, half_ + 0.1, iw.x) * cover(v - gh + 0.62, 0.36, iw.y);
       c = mix(c, vBand, band);
       vec2 p = vec2(px2, v) + lean * 0.12;
-      float mull = max(cover(abs(p.x) - 0.5 * pw, 0.05, fw.x), cover(abs(v - 0.5 * (lo + hi)) - 0.5 * (hi - lo), 0.06, fw.y)) * (1.0 - far);
+      float mull = max(cover(abs(p.x) - 0.5 * pw, 0.05, iw.x), cover(abs(v - 0.5 * (lo + hi)) - 0.5 * (hi - lo), 0.06, iw.y)) * (1.0 - far);
       if (shop < 1.5) {
         // Ouverte : des lampes au plafond, un mur de fond, des rayons, des formes devant.
         vec3 shown = vShop * 0.34;
-        if (px < 0.16) {
+        if (pd < 0.075) {
         vec2 r = vec2(x, v) + lean * 2.6, m = vec2(x, v) + lean * 1.1;
         float room = floor((r.x + 40.0) / 3.1), kindOf = fHash(vec2(room, seed));
         float ceiling = smoothstep(hi - 0.5, hi + 0.15, r.y);
@@ -465,7 +468,7 @@ void facade(out vec3 c, out vec3 emit, out float glass) {
         float tall = 0.35 + 0.5 * fHash(vec2(col, row) + seed);
         float thing = step(fract(plank), tall) * step(0.16, fHash(vec2(col + 3.0, row) + seed)) * step(0.4, r.y) * step(r.y, 2.3) * step(0.55, kindOf);
         vec3 goods = vShop * mix(vec3(0.12), 0.05 + 0.22 * vec3(fHash(vec2(col, row + 9.0)), fHash(vec2(col + 5.0, row)), fHash(vec2(col + 2.0, row + 3.0))), 0.6);
-        float detail = 1.0 - smoothstep(0.02, 0.1, px);
+        float detail = 1.0 - smoothstep(0.02, 0.07, pd);
         vec3 inside_ = mix(back, goods, thing * detail * 0.85) * (1.0 - 0.3 * detail * step(fract(plank), 0.06) * step(r.y, 2.3) * step(0.35, kindOf));
         // Un comptoir, des silhouettes.
         float counter = step(m.y, 0.95) * step(0.5, fHash(vec2(floor((m.x + 40.0) / 2.3), seed + 2.0)));
@@ -474,7 +477,7 @@ void facade(out vec3 c, out vec3 emit, out float glass) {
         float body = step(0.62, who) * max(step(abs(hx), 0.2) * step(m.y, 1.38), step(length(vec2(hx, m.y - 1.55)), 0.13));
         inside_ = mix(inside_, vShop * 0.05, body * detail);
         inside_ += vShop * spotsOn * 1.15;
-        shown = mix(inside_, shown, smoothstep(0.08, 0.16, px));
+        shown = mix(inside_, shown, smoothstep(0.045, 0.075, pd));
         }
         emit += shown * front * (1.0 - mull) * 1.25;
         c = mix(c, vec3(0.02), front * (1.0 - mull));
@@ -490,29 +493,29 @@ void facade(out vec3 c, out vec3 emit, out float glass) {
       float i = floor(u / bw), x = u - (i + 0.5) * bw, door = step(abs(i - floor(fHash(vec2(seed, 4.0)) * count)), 0.1);
       float ww = min(vC.x, 1.1), lo = mix(1.05, 0.0, door), hi = mix(min(gh - 0.8, 2.6), 2.5, door), mid = 0.5 * (lo + hi);
       float far = smoothstep(0.3, 0.75, px / bw);
-      float open = mix(cover(x, 0.5 * ww, fw.x) * cover(v - mid, 0.5 * (hi - lo), fw.y), 0.3, far);
+      float open = mix(cover(x, 0.5 * ww, iw.x) * cover(v - mid, 0.5 * (hi - lo), iw.y), 0.3, far);
       vec2 p = vec2(x, v - mid) + lean * 0.2;
-      float inner = cover(p.x, 0.5 * ww, fw.x) * cover(p.y, 0.5 * (hi - lo), fw.y);
+      float inner = cover(p.x, 0.5 * ww, iw.x) * cover(p.y, 0.5 * (hi - lo), iw.y);
       float h = fHash(vec2(i, 21.0) + seed), lit = step(h, 0.6 * vWall.a) * (1.0 - door);
       vec3 pane = mix(vec3(0.014, 0.016, 0.02), vShutter.rgb * 0.4 + 0.02, door);
       float bars = (1.0 - door) * lines(p.x / 0.14, 0.07) * (1.0 - far);
-      float panels = door * max(cover(abs(p.x) - 0.22 * ww, 0.02, fw.x), cover(abs(p.y) - 0.3, 0.02, fw.y)) * (1.0 - far);
-      c = mix(c, c * 1.2, 0.6 * cover(x, 0.5 * ww + 0.13, fw.x) * cover(v - mid, 0.5 * (hi - lo) + 0.13, fw.y) * (1.0 - far));
+      float panels = door * max(cover(abs(p.x) - 0.22 * ww, 0.02, iw.x), cover(abs(p.y) - 0.3, 0.02, iw.y)) * (1.0 - far);
+      c = mix(c, c * 1.2, 0.6 * cover(x, 0.5 * ww + 0.13, iw.x) * cover(v - mid, 0.5 * (hi - lo) + 0.13, iw.y) * (1.0 - far));
       c = mix(c, mix(c * 0.5, pane * (1.0 - 0.6 * panels), max(inner, far)), open);
       emit += vec3(0.9, 0.6, 0.32) * 0.45 * lit * open * inner * (1.0 - bars) * (1.0 - far);
       c = mix(c, vec3(0.01), bars * open);
       glass = open * inner * (1.0 - door) * (1.0 - bars);
       // Une imposte allumée, au-dessus de la porte.
-      emit += door * vec3(1.0, 0.74, 0.42) * 0.5 * cover(x, 0.4 * ww, fw.x) * cover(v - 2.72, 0.12, fw.y) * step(0.5, fHash(vec2(seed, 2.0)));
+      emit += door * vec3(1.0, 0.74, 0.42) * 0.5 * cover(x, 0.4 * ww, iw.x) * cover(v - 2.72, 0.12, iw.y) * step(0.5, fHash(vec2(seed, 2.0)));
     }
     c = mix(c, vec3(0.5, 0.47, 0.41) * grime, 0.8 * course);
   }
   // La corniche.
-  c = mix(c, vec3(0.55, 0.52, 0.45) * grime, 0.7 * cover(v - top + 0.2, 0.22, fw.y) * step(skin, 2.5));
+  c = mix(c, vec3(0.55, 0.52, 0.45) * grime, 0.7 * cover(v - top + 0.2, 0.22, iw.y) * step(skin, 2.5));
 }
 `;
 
-function facadeMaterial(o: { ambient: AmbientUniforms; lamps: LampUniforms }): THREE.MeshLambertMaterial {
+function facadeMaterial(o: { ambient: AmbientUniforms; lamps: LampUniforms; coarse?: boolean }): THREE.MeshLambertMaterial {
   const m = new THREE.MeshLambertMaterial();
   m.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, o.ambient, o.lamps, { uNoise: { value: noiseTexture() } });
@@ -522,6 +525,7 @@ function facadeMaterial(o: { ambient: AmbientUniforms; lamps: LampUniforms }): T
 uniform vec3 uSkyUp;
 uniform vec3 uSkyDown;
 uniform vec3 uSkyRim;
+#define COARSE ${o.coarse ? '3.0' : '1.0'}
 ${LAMP_GLSL}
 ${FACADE_GLSL}
 vec3 gEmit;
@@ -537,15 +541,15 @@ float gGlass;`)
       .replace('#include <aomap_fragment>', `{
   // La lune n'atteint que le haut d'une rue : sans lire d'ombre, on le sait à la hauteur.
   reflectedLight.directDiffuse *= smoothstep(4.0, 15.0, vA.y);
-  reflectedLight.indirectDiffuse += lampLight(vP, normalize(vN)) * diffuseColor.rgb * RECIPROCAL_PI;
+  vec3 falls = lampLight(vP, normalize(vN));
+  reflectedLight.indirectDiffuse += falls * diffuseColor.rgb * RECIPROCAL_PI;
   // Les vitres éteintes renvoient le ciel, et la lueur de la rue d'en face.
   vec3 V = normalize(vViewPosition);
   float ndv = max(dot(normal, V), 0.04), fres = 0.04 + 0.96 * pow(1.0 - ndv, 5.0);
-  vec4 street = texture2D(uLampMap, (vP.xy + vN.xy * 7.0 - uLampBox.xy) * uLampBox.zw);
-  reflectedLight.indirectDiffuse += gGlass * fres * (uSkyRim * 1.2 + 0.05 * street.rgb * smoothstep(14.0, 2.0, vA.y));
+  if (gGlass > 0.02) reflectedLight.indirectDiffuse += gGlass * fres * (uSkyRim * 1.2 + 0.05 * falls * smoothstep(14.0, 2.0, vA.y));
 }`);
   };
-  m.customProgramCacheKey = () => 'revforge-facade';
+  m.customProgramCacheKey = () => `revforge-facade${o.coarse ? '-bas' : ''}`;
   return m;
 }
 
@@ -555,7 +559,8 @@ function mirrorMaterial(o: { ambient: AmbientUniforms; lamps: LampUniforms; fog:
     uniforms: { ...o.ambient, ...o.lamps, uNoise: { value: noiseTexture() }, uFog: { value: o.fog } },
     toneMapped: false,
     vertexShader: `${VERTEX_HEAD}\nvoid main() {\n${VERTEX_BODY}\ngl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);\n}`,
-    fragmentShader: `uniform vec3 uSkyUp;
+    fragmentShader: `#define COARSE 1.0
+uniform vec3 uSkyUp;
 uniform float uFog;
 ${LAMP_GLSL}
 ${FACADE_GLSL}
