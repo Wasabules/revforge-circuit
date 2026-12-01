@@ -10,7 +10,7 @@ import { Decor, paint } from '../scene/decor.ts';
 import { CELL } from '../scene/foliage.ts';
 import { GrassLayer } from '../scene/grass.ts';
 import { groundMaterial, lookIndex } from '../scene/groundMaterial.ts';
-import { farLand, terrainTiles } from '../scene/groundMesh.ts';
+import { farLand, terrainTilesLater } from '../scene/groundMesh.ts';
 import { PlantLayer } from '../scene/plants.ts';
 import { propLayer } from '../scene/props.ts';
 import { FenceLayer, SIGN, board } from '../scene/roadside.ts';
@@ -256,7 +256,7 @@ vec3 paintTone(float s, float d, float e) {
   await breathe();
   scene.addGround(
     material,
-    terrainTiles(ground, [], FIELD, { ground: cover, cell: 8, tile: 32 }, material.material),
+    await terrainTilesLater(ground, [], FIELD, { ground: cover, cell: 8, tile: 32 }, material.material),
     [],
     farLand(ground, FIELD, { height: (x, y) => { const r = Math.hypot(x, y - 100); return 3 + 12 * fbm(x / 800, y / 800, 3, 91) + smooth(1800, 5200, r) * 70 * (0.4 + 0.7 * fbm(x / 1900 + 4, y / 1900, 3, 17)); }, ground: (x, y, z, sl, out) => {
       cover(x, y, z, sl, out);

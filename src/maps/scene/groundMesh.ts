@@ -6,6 +6,7 @@ import type { Ground } from '../kit/ground.ts';
 import { DITCH_WIDTH, type Look, type Road } from '../kit/road.ts';
 import { clamp, smooth } from '../kit/num.ts';
 import { lookIndex } from './groundMaterial.ts';
+import { atOnce, sliced } from './slices.ts';
 
 const sample: GroundSample = { height: 0, normal: [0, 0, 1], surface: 'grass', grip: 1 };
 
@@ -205,7 +206,7 @@ export function ribbonExtent(ground: Ground, index: number, margin: number): Rib
 const wrap = (r: Road, du: number): number => (r.closed ? (du > r.n / 2 ? du - r.n : du < -r.n / 2 ? du + r.n : du) : du);
 
 /** Les rubans d'une route, en tuiles. */
-export function ribbonTiles(ground: Ground, index: number, extent: RibbonExtent, style: RibbonStyle, material: THREE.Material): LodTile[] {
+function* ribbonSteps(ground: Ground, index: number, extent: RibbonExtent, style: RibbonStyle, material: THREE.Material): Generator<void, LodTile[]> {
   const road = ground.roads[index];
   const len = style.tile ?? 96;
   const count = Math.max(1, Math.round(road.length / len));
@@ -271,9 +272,15 @@ export function ribbonTiles(ground: Ground, index: number, extent: RibbonExtent,
       indices.push(idx);
     }
     tiles.push(new LodTile(soup.attributes(), indices, material));
+    yield;
   }
   return tiles;
 }
+
+/** Les tuiles d'une route, d'un coup. */
+export const ribbonTiles = (...a: Parameters<typeof ribbonSteps>): LodTile[] => atOnce(ribbonSteps(...a));
+/** Les mêmes, en rendant la main à la page entre deux tuiles. */
+export const ribbonTilesLater = (...a: Parameters<typeof ribbonSteps>): Promise<LodTile[]> => sliced(ribbonSteps(...a));
 
 /** Les colonnes d'un côté, de l'axe vers le large. */
 function columns(road: Road, side: 1 | -1, st: Float64Array, extent: RibbonExtent, across: readonly number[] = [0.35, 0.7]): Column[] {
@@ -404,7 +411,7 @@ export interface TerrainStyle {
 }
 
 /** Les tuiles du terrain ; sous les rubans, elles s'enfoncent. */
-export function terrainTiles(ground: Ground, extents: readonly RibbonExtent[], box: { x0: number; x1: number; y0: number; y1: number }, style: TerrainStyle, material: THREE.Material): LodTile[] {
+function* terrainSteps(ground: Ground, extents: readonly RibbonExtent[], box: { x0: number; x1: number; y0: number; y1: number }, style: TerrainStyle, material: THREE.Material): Generator<void, LodTile[]> {
   const { cell, tile } = style;
   const tx = Math.ceil((box.x1 - box.x0) / (cell * tile)), ty = Math.ceil((box.y1 - box.y0) / (cell * tile));
   const tiles: LodTile[] = [];
@@ -461,9 +468,15 @@ export function terrainTiles(ground: Ground, extents: readonly RibbonExtent[], b
     }
     if (indices[0].length === 0) continue;
     tiles.push(new LodTile(soup.attributes(), indices, material));
+    yield;
   }
   return tiles;
 }
+
+/** Les tuiles du terrain, d'un coup. */
+export const terrainTiles = (...a: Parameters<typeof terrainSteps>): LodTile[] => atOnce(terrainSteps(...a));
+/** Les mêmes, en rendant la main à la page entre deux tuiles. */
+export const terrainTilesLater = (...a: Parameters<typeof terrainSteps>): Promise<LodTile[]> => sliced(terrainSteps(...a));
 
 export interface FarStyle {
   /** La hauteur du pays au loin, et ses matières. */

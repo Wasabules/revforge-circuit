@@ -9,7 +9,7 @@ import { Decor, paint } from '../scene/decor.ts';
 import { CELL } from '../scene/foliage.ts';
 import { GrassLayer } from '../scene/grass.ts';
 import { groundMaterial, lookIndex } from '../scene/groundMaterial.ts';
-import { farLand, ribbonExtent, ribbonTiles, terrainTiles } from '../scene/groundMesh.ts';
+import { farLand, ribbonExtent, ribbonTilesLater, terrainTilesLater } from '../scene/groundMesh.ts';
 import { PlantLayer } from '../scene/plants.ts';
 import { propLayer } from '../scene/props.ts';
 import { SIGN, board, rail, stoneWall } from '../scene/roadside.ts';
@@ -169,8 +169,8 @@ vec3 paintTone(float s, float d, float e) { return vec3(0.74, 0.73, 0.68); }
   await breathe();
   scene.addGround(
     material,
-    terrainTiles(ground, [extent], COL, { ground: cover, cell: 4, tile: 64 }, material.terrain),
-    ribbonTiles(ground, 0, extent, { ground: cover, tile: 160, gum: (s) => (hairpins.some((h) => s > h.s0 - 30 && s < h.s1 + 14) ? 0.5 : 0.14) }, material.material),
+    await terrainTilesLater(ground, [extent], COL, { ground: cover, cell: 4, tile: 64 }, material.terrain),
+    await ribbonTilesLater(ground, 0, extent, { ground: cover, tile: 160, gum: (s) => (hairpins.some((h) => s > h.s0 - 30 && s < h.s1 + 14) ? 0.5 : 0.14) }, material.material),
     farLand(ground, COL, {
       height: (x, y) => {
         const r = Math.hypot(x - 160, y - 640);

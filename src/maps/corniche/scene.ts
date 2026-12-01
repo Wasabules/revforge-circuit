@@ -10,7 +10,7 @@ import { CELL } from '../scene/foliage.ts';
 import { GrassLayer } from '../scene/grass.ts';
 import { deepen } from '../scene/deep.ts';
 import { groundMaterial, lookIndex } from '../scene/groundMaterial.ts';
-import { ribbonTiles, type RibbonExtent } from '../scene/groundMesh.ts';
+import { ribbonTilesLater, type RibbonExtent } from '../scene/groundMesh.ts';
 import { PlantLayer } from '../scene/plants.ts';
 import { propLayer } from '../scene/props.ts';
 import { rail } from '../scene/roadside.ts';
@@ -200,13 +200,13 @@ export async function cornicheScene(map: CornicheMap, options: MapSceneOptions):
     for (const b of ground.branches(x, y)) if (b.road === 0) return daylight(b.u * main.ds, b.d);
     return 1;
   };
-  ribbonTiles(ground, 0, extentOf(0), { ground: edge, tile: ALONG, gum: () => 0.16, step: stepAt, across, ao: day }, material.material).forEach((t, k) => land.along(0, k, t));
+  (await ribbonTilesLater(ground, 0, extentOf(0), { ground: edge, tile: ALONG, gum: () => 0.16, step: stepAt, across, ao: day }, material.material)).forEach((t, k) => land.along(0, k, t));
   // Là où les deux routes se recouvrent : la chaussée de la nouvelle l'emporte, puis celle de l'ancienne, puis les accotements.
   const onMain = (x: number, y: number): boolean => {
     const at = ground.branches(x, y), a = at.find((b) => b.road === 0), o = at.find((b) => b.road === 1);
     return !!a && (Math.abs(a.d) < a.half + 0.02 || (Math.abs(a.d) < a.platform + 0.5 && !!o && Math.abs(o.d) > o.half - 0.02));
   };
-  for (const t of ribbonTiles(ground, 1, extentOf(1), { ground: edge, tile: ALONG, gum: () => 0.1, skip: onMain }, material.fine)) {
+  for (const t of await ribbonTilesLater(ground, 1, extentOf(1), { ground: edge, tile: ALONG, gum: () => 0.1, skip: onMain }, material.fine)) {
     const a = t.mesh.geometry.getAttribute('aRoad');
     for (let i = 0; i < a.count; i++) a.setX(i, a.getX(i) + OLD);
     land.add(t, [160, 420]);

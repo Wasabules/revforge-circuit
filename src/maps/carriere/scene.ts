@@ -15,7 +15,7 @@ import { withUniforms } from '../scene/extra.ts';
 import { CELL } from '../scene/foliage.ts';
 import { GrassLayer } from '../scene/grass.ts';
 import { groundMaterial, lookIndex } from '../scene/groundMaterial.ts';
-import { GroundSoup, LodTile, farLand, ribbonExtent, ribbonTiles, terrainTiles } from '../scene/groundMesh.ts';
+import { GroundSoup, LodTile, farLand, ribbonExtent, ribbonTilesLater, terrainTilesLater } from '../scene/groundMesh.ts';
 import { propLayer } from '../scene/props.ts';
 import { SIGN, board } from '../scene/roadside.ts';
 import { fitLod } from '../scene/lod.ts';
@@ -363,8 +363,8 @@ vec3 paintTone(float s, float d, float e) {
   }), { uCracks: { value: cracks }, uFloor: { value: floor }, uFloorBox: { value: new THREE.Vector4(FLOOR_BOX.x0, FLOOR_BOX.y0, 1 / (FLOOR_BOX.x1 - FLOOR_BOX.x0), 1 / (FLOOR_BOX.y1 - FLOOR_BOX.y0)) } });
   const extent = ribbonExtent(flat, 0, 4);
   await breathe();
-  const ribbons = ribbonTiles(flat, 0, extent, { ground: cover, tile: 63, step: 1 }, material.material);
-  const terrain = terrainTiles(flat, [extent], PIT, { ground: cover, cell: 2, tile: 64 }, material.terrain);
+  const ribbons = await ribbonTilesLater(flat, 0, extent, { ground: cover, tile: 63, step: 1 }, material.material);
+  const terrain = await terrainTilesLater(flat, [extent], PIT, { ground: cover, cell: 2, tile: 64 }, material.terrain);
   fitLod(terrain, (x, y) => flat.terrain.height(x, y), 2, 0.62);
   scene.addGround(
     material,

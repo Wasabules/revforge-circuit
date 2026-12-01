@@ -8,7 +8,7 @@ import { barn, church, flag, footbridge, grandstand, house, pitBuilding, tent, t
 import { Decor, paint } from '../scene/decor.ts';
 import { GRASS_KINDS, GrassLayer } from '../scene/grass.ts';
 import { groundMaterial, lookIndex } from '../scene/groundMaterial.ts';
-import { farLand, ribbonExtent, ribbonTiles, terrainTiles } from '../scene/groundMesh.ts';
+import { farLand, ribbonExtent, ribbonTilesLater, terrainTilesLater } from '../scene/groundMesh.ts';
 import { PlantLayer } from '../scene/plants.ts';
 import { propLayer } from '../scene/props.ts';
 import { FenceLayer, SIGN, board, concreteWall, rail, tyreWall } from '../scene/roadside.ts';
@@ -251,8 +251,8 @@ vec3 paintTone(float s, float d, float e) { return vec3(0.80, 0.79, 0.75); }
   await breathe();
   scene.addGround(
     material,
-    terrainTiles(ground, [extent], CIRCUIT, { ground: cover, cell: 4, tile: tileCells }, material.terrain),
-    ribbonTiles(ground, 0, extent, { ground: cover, line: (s) => clamp(lineOf(s), -4.4, 4.4), gum: (s) => clamp(gumOf(s) + 0.5 * plateau(((s + L / 2) % L) - L / 2, -50, 20, 20), 0.08, 1) }, material.material),
+    await terrainTilesLater(ground, [extent], CIRCUIT, { ground: cover, cell: 4, tile: tileCells }, material.terrain),
+    await ribbonTilesLater(ground, 0, extent, { ground: cover, line: (s) => clamp(lineOf(s), -4.4, 4.4), gum: (s) => clamp(gumOf(s) + 0.5 * plateau(((s + L / 2) % L) - L / 2, -50, 20, 20), 0.08, 1) }, material.material),
     farLand(ground, CIRCUIT, { height: (x, y) => { const r = Math.hypot(x - 120, y + 310); return 6 + 26 * fbm(x / 700, y / 700, 4, 91) + smooth(900, 2600, r) * 95 * (0.45 + 0.75 * fbm(x / 1100 + 4, y / 1100, 3, 17)) + smooth(2600, 6500, r) * 170 * (0.5 + 0.8 * fbm(x / 2100 + 1, y / 2100, 3, 23)); }, ground: horizon, radius: 7500, rings: 40, around: 280 }, material.terrain),
   );
 

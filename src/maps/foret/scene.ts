@@ -9,7 +9,7 @@ import { Decor, paint } from '../scene/decor.ts';
 import { CELL } from '../scene/foliage.ts';
 import { GrassLayer } from '../scene/grass.ts';
 import { groundMaterial, lookIndex } from '../scene/groundMaterial.ts';
-import { farLand, ribbonExtent, ribbonTiles, terrainTiles } from '../scene/groundMesh.ts';
+import { farLand, ribbonExtent, ribbonTilesLater, terrainTilesLater } from '../scene/groundMesh.ts';
 import { PlantLayer } from '../scene/plants.ts';
 import { propLayer } from '../scene/props.ts';
 import { SIGN, board } from '../scene/roadside.ts';
@@ -157,8 +157,8 @@ export async function foretScene(map: ForetMap, options: MapSceneOptions): Promi
   await breathe();
   scene.addGround(
     material,
-    terrainTiles(ground, [extent], FOREST, { ground: cover, cell: 4, tile: 64 }, material.terrain),
-    ribbonTiles(ground, 0, extent, { ground: cover, tile: 90, step: 1 }, material.material),
+    await terrainTilesLater(ground, [extent], FOREST, { ground: cover, cell: 4, tile: 64 }, material.terrain),
+    await ribbonTilesLater(ground, 0, extent, { ground: cover, tile: 90, step: 1 }, material.material),
     farLand(ground, FOREST, { height: (x, y) => hills(Math.max(FOREST.x0, Math.min(FOREST.x1, x)), Math.max(FOREST.y0, Math.min(FOREST.y1, y))) + 40, ground: cover, radius: 3200, rings: 12, around: 96 }, material.terrain),
   );
   await breathe();

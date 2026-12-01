@@ -9,7 +9,7 @@ import { controlTower, flag, truck } from '../scene/buildings.ts';
 import { Decor, paint } from '../scene/decor.ts';
 import { GRASS_KINDS, GrassLayer } from '../scene/grass.ts';
 import { groundMaterial, lookIndex } from '../scene/groundMaterial.ts';
-import { farLand, fineStrip, ribbonExtent, ribbonTiles, terrainTiles, type LodTile } from '../scene/groundMesh.ts';
+import { farLand, fineStrip, ribbonExtent, ribbonTilesLater, terrainTilesLater, type LodTile } from '../scene/groundMesh.ts';
 import { PlantLayer } from '../scene/plants.ts';
 import { propLayer } from '../scene/props.ts';
 import { FenceLayer, SIGN, board, rail } from '../scene/roadside.ts';
@@ -192,12 +192,12 @@ vec3 paintTone(float s, float d, float e) { return vec3(0.78, 0.78, 0.75); }
   });
   const extents = ground.roads.map((_, i) => ribbonExtent(ground, i, 3));
   const ribbons: LodTile[] = [];
-  ground.roads.forEach((_, i) => ribbons.push(...ribbonTiles(ground, i, extents[i], { ground: cover, gum: () => (i === 0 ? 0.12 : 0.3), line: i === 0 ? () => -2.6 : undefined }, material.material)));
+  for (let i = 0; i < ground.roads.length; i++) ribbons.push(...(await ribbonTilesLater(ground, i, extents[i], { ground: cover, gum: () => (i === 0 ? 0.12 : 0.3), line: i === 0 ? () => -2.6 : undefined }, material.material)));
   const strips = map.lanes.map((l, i) => fineStrip(ground, l.box, ...STRIPS[i], material.fine, l.spec.fade));
   await breathe();
   scene.addGround(
     material,
-    terrainTiles(ground, extents, GROUNDS_BOX, { ground: cover, cell: 4, tile: 64 }, material.terrain),
+    await terrainTilesLater(ground, extents, GROUNDS_BOX, { ground: cover, cell: 4, tile: 64 }, material.terrain),
     [...ribbons, ...strips],
     farLand(ground, GROUNDS_BOX, {
       height: (x, y) => { const r = Math.hypot(x, y); return 12 + 22 * fbm(x / 700, y / 700, 4, 91) + smooth(900, 3200, r) * 110 * (0.4 + 0.8 * fbm(x / 1300 + 4, y / 1300, 3, 17)); },

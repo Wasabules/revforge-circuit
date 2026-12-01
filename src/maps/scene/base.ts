@@ -7,8 +7,7 @@ import type { GroundMaterial } from './groundMaterial.ts';
 import type { Sky } from './sky.ts';
 import type { ShadowSource } from './sunShadows.ts';
 
-/** Rend la main à la page entre deux étapes d'une construction. */
-export const breathe = (): Promise<void> => new Promise((r) => setTimeout(r, 0));
+export { breathe } from './slices.ts';
 
 /** Ce qu'une couche peut lire du décor : de quoi dessiner à part, et le sol. */
 export interface Stage {

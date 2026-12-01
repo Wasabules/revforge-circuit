@@ -15,7 +15,7 @@ import { withUniforms } from '../scene/extra.ts';
 import { CELL } from '../scene/foliage.ts';
 import { GrassLayer } from '../scene/grass.ts';
 import { groundMaterial, lookIndex } from '../scene/groundMaterial.ts';
-import { ribbonExtent, ribbonTiles, terrainTiles } from '../scene/groundMesh.ts';
+import { ribbonExtent, ribbonTilesLater, terrainTilesLater } from '../scene/groundMesh.ts';
 import { fitLod } from '../scene/lod.ts';
 import { PlantLayer } from '../scene/plants.ts';
 import { propLayer } from '../scene/props.ts';
@@ -319,14 +319,14 @@ export async function lacScene(map: LacMap, options: MapSceneOptions): Promise<B
   const main = ribbonExtent(ground, 0, 6), round = ribbonExtent(ground, 1, 5);
   await breathe();
   const gumAt = (s: number): number => map.gum[road.node(s)], lineAt = (s: number): number => map.line[road.node(s)];
-  const terrain = terrainTiles(drawn, [main, round], LAC, { ground: cover, cell: 4, tile: 32 }, material.terrain);
+  const terrain = await terrainTilesLater(drawn, [main, round], LAC, { ground: cover, cell: 4, tile: 32 }, material.terrain);
   fitLod(terrain, (x, y) => ground.terrain.height(x, y), 4);
   scene.addGround(
     material,
     terrain,
     [
-      ...ribbonTiles(drawn, 0, main, { ground: cover, tile: 84, step: 1, line: lineAt, gum: gumAt }, material.material),
-      ...ribbonTiles(drawn, 1, round, { ground: cover, tile: 104, step: 1.4, line: () => 0, gum: () => 0.6 }, material.material),
+      ...await ribbonTilesLater(drawn, 0, main, { ground: cover, tile: 84, step: 1, line: lineAt, gum: gumAt }, material.material),
+      ...await ribbonTilesLater(drawn, 1, round, { ground: cover, tile: 104, step: 1.4, line: () => 0, gum: () => 0.6 }, material.material),
     ],
   );
   await breathe();
