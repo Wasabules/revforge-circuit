@@ -1,0 +1,45 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  essais:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: npm ci
+      - run: npm run check
+      # Sans navigateur : maillages, cartes, physique, chocs, son, textes.
+      - run: npx vitest run
+
+  navigateurs:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: npm ci
+      - run: npm run build
+      - run: npx playwright install --with-deps chromium firefox
+      # Une sortie audio factice : sans elle, Firefox n'ouvre jamais son `AudioContext` (Chromium, lui, s'en passe).
+      - run: |
+          sudo apt-get update && sudo apt-get install -y pulseaudio pulseaudio-utils xvfb xauth
+          pulseaudio --start --exit-idle-time=-1
+          pactl load-module module-null-sink sink_name=muet
+          pactl set-default-sink muet
+          pactl info
+      # Firefox dans une fenêtre, sur un écran virtuel : sans carte graphique et sans fenêtre, il n'a pas de WebGL.
+      - run: xvfb-run -a -s "-screen 0 1920x1200x24" npx playwright test
+      - run: xvfb-run -a -s "-screen 0 1920x1200x24" npx playwright test -c playwright.jeu.config.ts
+        env:
+          REVFORGE_FIREFOX_WINDOW: '1'

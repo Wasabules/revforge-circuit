@@ -2,6 +2,13 @@
 <html lang="en">
   <head>
     <meta charset="utf-8" />
+    <script>
+      // L'AudioWorklet n'existe qu'en HTTPS : sans lui, pas de son. Le développement local n'est pas concerné.
+      if (location.protocol === 'http:' && location.hostname !== 'localhost' && !/^[\d.]+$/.test(location.hostname)) {
+        location.replace('https:' + location.href.slice(5));
+      }
+    </script>
+    <meta name="description" content="A driving game where every tyre force and every sound is computed live by Revforge." />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <meta name="color-scheme" content="dark" />
     <title>Revforge</title>
