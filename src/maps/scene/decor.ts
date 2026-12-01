@@ -1,8 +1,12 @@
 // Le bâti d'une carte : rails, murets, pneus, grillages, tribunes, panneaux. Tout est une soupe de triangles colorés, rangée par cases et en deux
-// portées (ce qui se voit de loin ; le détail, dessiné de près seulement). Les textes sont des traits, sans police.
+// portées (ce qui se voit de loin ; le détail, dessiné de près seulement), qui se fondent l'une dans l'autre à la distance de chaque point. Les textes
+// sont des traits, sans police.
 import * as THREE from 'three';
 import type { V3 } from '../../cars/kit/vec.ts';
 import type { Layer } from './base.ts';
+import { toLight, touches, type CascadeSize, type LightAxes, type Spot } from './cascades.ts';
+import { DITHER, KEPT, band } from './fade.ts';
+import type { ShadowSource } from './sunShadows.ts';
 import { GLYPHS } from '../kit/glyphs.ts';
 import { clamp } from '../kit/num.ts';
 
@@ -16,6 +20,8 @@ export interface Paint {
 export const paint = (color: number, rough = 0.75, metal = 0, glow = 0): Paint => ({ color, rough, metal, glow });
 
 const lin = new THREE.Color();
+/** Le côté d'une case de détail (m) : petite, pour ne pas dessiner ce que le fondu efface. */
+const FINE_CELL = 64;
 
 /** Un repère au sol : une place, un cap. */
 export interface Frame {
@@ -29,6 +35,8 @@ class Bucket {
   col: number[] = [];
   srf: number[] = [];
   idx: number[] = [];
+  /** Ce qui se dessine sous `stand` : voir Decor.stand. */
+  aside: number[] = [];
 }
 
 export class Decor {
@@ -36,6 +44,11 @@ export class Decor {
   private readonly buckets = new Map<string, Bucket>();
   /** Ce qui suit se dessine : toujours, de près seulement (le détail), ou de loin seulement (ce qui le remplace). */
   tier: 'all' | 'near' | 'far' = 'all';
+  /**
+   * Ce qui suit laisse son ombre à son remplaçant : le détail n'en porte pas, le dessin de loin la porte à sa place, de près aussi. Pour ce qui a
+   * beaucoup de triangles et une silhouette simple.
+   */
+  stand = false;
   get fine(): boolean {
     return this.tier === 'near';
   }
@@ -73,7 +86,8 @@ export class Decor {
   }
 
   private bucket(p: V3): Bucket {
-    const k = `${this.tier[0]},${Math.floor(p[0] / this.cell)},${Math.floor(p[1] / this.cell)}`;
+    const cell = this.tier === 'near' ? FINE_CELL : this.cell;
+    const k = `${this.tier[0]},${Math.floor(p[0] / cell)},${Math.floor(p[1] / cell)}`;
     let b = this.buckets.get(k);
     if (!b) this.buckets.set(k, (b = new Bucket()));
     return b;
@@ -97,9 +111,10 @@ export class Decor {
         b.col.push(lin.r, lin.g, lin.b);
         b.srf.push(c.rough ?? 0.75, c.metal ?? 0, o.ao?.[i] ?? 1, c.glow ?? 0);
       });
+      const idx = this.stand ? b.aside : b.idx;
       for (let i = 1; i + 1 < w.length; i++) {
-        if (sign > 0) b.idx.push(base, base + i, base + i + 1);
-        else b.idx.push(base, base + i + 1, base + i);
+        if (sign > 0) idx.push(base, base + i, base + i + 1);
+        else idx.push(base, base + i + 1, base + i);
       }
     };
     put(1);
@@ -198,7 +213,9 @@ export class Decor {
 
   /** Un texte en traits, dans le plan (x vers la droite, z vers le haut) du repère, face à −y. Rend sa largeur. `h` : hauteur des lettres. */
   text(str: string, x: number, y: number, z: number, h: number, c: Paint, o: { weight?: number; align?: 'left' | 'center'; spacing?: number } = {}): number {
-    const u = h / 6;
+    const u = h / 6, stood = this.stand;
+    // Des lettres peintes ne portent pas d'ombre.
+    this.stand = true;
     const weight = (o.weight ?? 0.17) * h;
     const adv = (o.spacing ?? 1.15) * u;
     let width = 0;
@@ -218,6 +235,7 @@ export class Decor {
         px += g.w * u + adv;
       } else px += 2.4 * u + adv;
     }
+    this.stand = stood;
     return width;
   }
 
@@ -227,31 +245,45 @@ export class Decor {
   }
 
   /** Les maillages : un par case et par portée. */
-  build(o: { far: number; near: number; shadows: boolean }): DecorLayer {
-    return new DecorLayer(this.buckets, this.cell, o);
+  build(o: { far: number; near: number }): DecorLayer {
+    return new DecorLayer(this.buckets, o);
   }
   get triangles(): number {
     let t = 0;
-    for (const b of this.buckets.values()) t += b.idx.length / 3;
+    for (const b of this.buckets.values()) t += (b.idx.length + b.aside.length) / 3;
     return t;
   }
 }
 
-/** La matière du bâti : couleur, rugosité, métal, occlusion et lueur à chaque sommet. */
-export function decorMaterial(): THREE.MeshStandardMaterial {
+/**
+ * La matière du bâti : couleur, rugosité, métal, occlusion et lueur à chaque sommet. `fades` : la bande où elle se dessine (fade.ts), à la distance
+ * de chaque point. `vertex` : ce qu'un sommet fait de plus, avant d'être placé (avec ses uniformes).
+ */
+export function decorMaterial(fades?: THREE.Vector4, vertex?: { uniforms: Record<string, THREE.IUniform>; head: string; body: string }): THREE.MeshStandardMaterial {
   const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, metalness: 1 });
   m.onBeforeCompile = (s) => {
-    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec4 surf;\nvarying vec4 vSurf;\nvarying vec3 vAt;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvSurf = surf;\nvAt = position;');
+    if (fades) s.uniforms.uBand = { value: fades };
+    if (vertex) Object.assign(s.uniforms, vertex.uniforms);
+    s.vertexShader = s.vertexShader
+      .replace('#include <common>', `#include <common>\nattribute vec4 surf;\nvarying vec4 vSurf;\nvarying vec3 vAt;${fades ? `\nuniform vec4 uBand;\nvarying vec2 vKeep;\n${KEPT}` : ''}${vertex ? `\n${vertex.head}` : ''}`)
+      .replace('#include <begin_vertex>', `#include <begin_vertex>\nvSurf = surf;\nvAt = position;${vertex ? `\n${vertex.body}` : ''}`)
+      .replace('#include <project_vertex>', `#include <project_vertex>${fades ? '\nvKeep = keptAt(uBand, length(mvPosition.xyz));' : ''}`);
     s.fragmentShader = s.fragmentShader
       .replace('#include <common>', `#include <common>
 varying vec4 vSurf;
 varying vec3 vAt;
+${fades ? `varying vec2 vKeep;\n${DITHER}` : ''}
 float hash31(vec3 p) { p = fract(p * vec3(0.1031, 0.1030, 0.0973)); p += dot(p, p.yxz + 33.33); return fract((p.x + p.y) * p.z); }
 float soft3(vec3 p) {
   vec3 i = floor(p), f = fract(p);
   f = f * f * (3.0 - 2.0 * f);
   return mix(mix(mix(hash31(i), hash31(i + vec3(1,0,0)), f.x), mix(hash31(i + vec3(0,1,0)), hash31(i + vec3(1,1,0)), f.x), f.y), mix(mix(hash31(i + vec3(0,0,1)), hash31(i + vec3(1,0,1)), f.x), mix(hash31(i + vec3(0,1,1)), hash31(i + vec3(1,1,1)), f.x), f.y), f.z);
 }`)
+      .replace('#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>${fades ? `
+{
+  float at = ditherAt();
+  if (at < vKeep.x || at >= vKeep.y) discard;
+}` : ''}`)
       .replace('#include <color_fragment>', `#include <color_fragment>
 // Un peu de vie : des taches larges, une patine fine qui s'efface au loin.
 float wear = 0.6 * soft3(vAt * vec3(0.45, 0.45, 0.9)) + 0.4 * soft3(vAt * 2.7) ;
@@ -261,16 +293,45 @@ diffuseColor.rgb *= 0.88 + 0.24 * wear;`)
       .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += vColor.rgb * vSurf.w * 4.0;')
       .replace('#include <aomap_fragment>', 'reflectedLight.indirectDiffuse *= vSurf.z;\nreflectedLight.indirectSpecular *= vSurf.z;');
   };
-  m.customProgramCacheKey = () => 'revforge-decor';
+  m.customProgramCacheKey = () => `revforge-decor${fades ? '-band' : ''}${vertex?.body ?? ''}`;
   return m;
 }
 
-class DecorLayer implements Layer {
+/** La matière des maillages d'ombre du bâti : la face qui regarde le soleil ne compte pas, son dos porte l'ombre. */
+export const casterMaterial = (): THREE.MeshDepthMaterial => new THREE.MeshDepthMaterial({ side: THREE.BackSide, colorWrite: false });
+
+type Tier = 'a' | 'n' | 'f';
+interface Part {
+  mesh: THREE.Mesh;
+  tier: Tier;
+  /** Ce qui porte ombre : dans la première cascade, et dans les autres. */
+  casters: readonly [THREE.Mesh | null, THREE.Mesh | null];
+  x: number;
+  y: number;
+  z: number;
+  radius: number;
+}
+
+/** La place d'une case dans sa bande, à cette distance de son milieu : rien à dessiner, entière, ou en fondu. */
+export function partState(b: { x: number; y: number; z: number; w: number }, distance: number, radius: number): 'out' | 'solid' | 'fading' {
+  const from = Math.max(0, distance - radius), to = distance + radius;
+  if (to <= b.x || from >= b.w) return 'out';
+  return from >= b.y && to <= b.z ? 'solid' : 'fading';
+}
+
+class DecorLayer implements Layer, ShadowSource {
   readonly object = new THREE.Group();
-  private readonly parts: { mesh: THREE.Mesh; cx: number; cy: number; radius: number; from: number; to: number }[] = [];
-  private readonly material = decorMaterial();
+  private readonly parts: Part[] = [];
+  private readonly bands: Record<Tier, THREE.Vector4>;
+  private readonly solid = decorMaterial();
+  private readonly fading: Record<Tier, THREE.MeshStandardMaterial>;
+  private readonly casterMaterial = casterMaterial();
   readonly triangles: number;
-  constructor(buckets: Map<string, Bucket>, cell: number, o: { far: number; near: number; shadows: boolean }) {
+  private readonly spot: Spot = { u: 0, v: 0, w: 0 };
+  constructor(buckets: Map<string, Bucket>, o: { far: number; near: number }) {
+    const near: [number, number] = [0.72 * o.near, 1.04 * o.near], far: [number, number] = [0.86 * o.far, o.far];
+    this.bands = { a: band(null, far), n: band(null, near), f: band(near, far) };
+    this.fading = { a: decorMaterial(this.bands.a), n: decorMaterial(this.bands.n), f: decorMaterial(this.bands.f) };
     let triangles = 0;
     for (const [key, b] of buckets) {
       const g = new THREE.BufferGeometry();
@@ -288,29 +349,67 @@ class DecorLayer implements Layer {
       g.setAttribute('normal', new THREE.BufferAttribute(nor, 4, true));
       g.setAttribute('color', new THREE.BufferAttribute(col, 4, true));
       g.setAttribute('surf', new THREE.BufferAttribute(srf, 4, true));
-      g.setIndex(new THREE.BufferAttribute(n > 65535 ? Uint32Array.from(b.idx) : Uint16Array.from(b.idx), 1));
+      const idx = [...b.idx, ...b.aside];
+      g.setIndex(new THREE.BufferAttribute(n > 65535 ? Uint32Array.from(idx) : Uint16Array.from(idx), 1));
       g.computeBoundingSphere();
-      const mesh = new THREE.Mesh(g, this.material);
+      const tier = key[0] as Tier;
+      const mesh = new THREE.Mesh(g, this.solid);
       mesh.matrixAutoUpdate = false;
-      mesh.castShadow = o.shadows && key[0] !== 'f';
       mesh.receiveShadow = true;
       mesh.name = `bati_${key}`;
       this.object.add(mesh);
-      triangles += b.idx.length / 3;
-      const [, i, j] = key.split(',').map(Number);
-      this.parts.push({ mesh, cx: (i + 0.5) * cell, cy: (j + 0.5) * cell, radius: g.boundingSphere!.radius, from: key[0] === 'f' ? o.near : 0, to: key[0] === 'n' ? o.near : o.far });
+      triangles += idx.length / 3;
+      // Les mêmes sommets, une partie des triangles.
+      const caster = (from: number, count: number): THREE.Mesh | null => {
+        if (!count) return null;
+        const part = new THREE.BufferGeometry();
+        part.setAttribute('position', g.getAttribute('position'));
+        part.setIndex(g.index);
+        part.setDrawRange(from, count);
+        part.boundingSphere = g.boundingSphere;
+        const m = new THREE.Mesh(part, this.casterMaterial);
+        m.matrixAutoUpdate = m.matrixWorldAutoUpdate = false;
+        m.matrixWorld.makeRotationX(-Math.PI / 2);
+        m.name = `ombre_${key}`;
+        m.userData.weight = count / 3;
+        return m;
+      };
+      const own = b.idx.length, aside = b.aside.length;
+      const casters = tier === 'f' ? ([caster(own, aside), caster(0, own + aside)] as const) : tier === 'n' ? ([caster(0, own), null] as const) : ([caster(0, own), caster(0, own)] as const);
+      const c = g.boundingSphere!;
+      this.parts.push({ mesh, tier, casters, x: c.center.x, y: c.center.y, z: c.center.z, radius: c.radius });
     }
     this.triangles = triangles;
+    // Les programmes du fondu se préparent avec les autres, avant la première image : un maillage caché par matière.
+    const first = this.parts[0];
+    if (first) for (const tier of ['a', 'n', 'f'] as const) {
+      const m = new THREE.Mesh(first.mesh.geometry, this.fading[tier]);
+      m.visible = false;
+      m.receiveShadow = true;
+      this.object.add(m);
+    }
   }
   update(eye: THREE.Vector3): void {
-    // Le détail et ce qui le remplace se relaient à la même distance : celle du milieu de leur case.
     for (const p of this.parts) {
-      const dx = eye.x - p.cx, dy = eye.y - p.cy;
-      const d = Math.sqrt(dx * dx + dy * dy);
-      p.mesh.visible = d >= p.from && d < p.to + (p.from === 0 && p.to > 1000 ? p.radius : 0);
+      const d = Math.sqrt((eye.x - p.x) ** 2 + (eye.y - p.y) ** 2 + (eye.z - p.z) ** 2);
+      const state = partState(this.bands[p.tier], d, p.radius);
+      p.mesh.visible = state !== 'out';
+      p.mesh.material = state === 'solid' ? this.solid : this.fading[p.tier];
+    }
+  }
+  /** De près, le détail porte l'ombre ; plus loin, ce qui le remplace. */
+  collect(k: number, size: CascadeSize, box: Readonly<Spot>, axes: LightAxes, out: THREE.Mesh[]): void {
+    for (const p of this.parts) {
+      const m = p.casters[k === 0 ? 0 : 1];
+      if (!m) continue;
+      toLight(axes, p.x, p.y, p.z, this.spot);
+      if (touches(size, box, this.spot.u, this.spot.v, p.radius)) out.push(m);
     }
   }
   dispose(): void {
-    this.material.dispose();
+    this.solid.dispose();
+    this.casterMaterial.dispose();
+    for (const p of this.parts) for (const m of p.casters) m?.geometry.dispose();
+    for (const m of Object.values(this.fading)) m.dispose();
   }
 }

@@ -37,6 +37,7 @@ export function rail(d: Decor, w: Wall, o: { side: 1 | -1; rows?: number; z0?: n
   const z0 = o.z0 ?? 0.44;
   const pts = o.side > 0 ? w.points : [...w.points].reverse();
   d.tier = 'far';
+  d.stand = true;
   for (let r = 0; r < (o.rows ?? 1); r++) {
     const z = z0 + r * 0.36;
     d.sweep(pts, [[0.05, z + 0.31], [0.05, z]], STEEL);
@@ -48,6 +49,7 @@ export function rail(d: Decor, w: Wall, o: { side: 1 | -1; rows?: number; z0?: n
     d.sweep(pts, W_PROFILE.map(([a, h]) => [a + 0.04, z + h] as const).reverse(), STEEL, { smooth: true });
     d.sweep(pts, W_PROFILE.map(([a, h]) => [a + 0.032, z + h] as const), STEEL_DARK, {});
   }
+  d.stand = false;
   d.fine = true;
   const len = lengths(pts);
   const total = len[len.length - 1];
@@ -128,7 +130,8 @@ export function tyreWall(d: Decor, w: Wall, side: 1 | -1): void {
   const step = 0.64, rows = 4, h = w.height / rows;
   const rubber = [paint(0x1b1c1e, 0.9), paint(0x222325, 0.92), paint(0x17181a, 0.88)];
   let k = 0;
-  // De loin, un bandeau aux mêmes couleurs.
+  // De loin, un bandeau aux mêmes couleurs ; il porte l'ombre du mur.
+  d.stand = true;
   d.tier = 'far';
   for (let b = 0; b * 5 * step < total; b++) {
     const a = along(w.points, Math.min(total, b * 5 * step)), e = along(w.points, Math.min(total, (b + 1) * 5 * step));
@@ -159,6 +162,7 @@ export function tyreWall(d: Decor, w: Wall, side: 1 | -1): void {
       if (r === rows - 1) d.face(Array.from({ length: 8 }, (_, q) => [0.285 * Math.cos((q * Math.PI) / 4), 0.285 * Math.sin((q * Math.PI) / 4), z1]), c);
     }
   }
+  d.stand = false;
   d.tier = 'all';
   d.world();
 }

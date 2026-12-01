@@ -24,8 +24,8 @@ export async function colScene(map: ColMap, options: MapSceneOptions): Promise<B
     azimuth: 206, elevation: 21, sun: 0xffd0a0, sunPower: 4.1, glow: 0xffb46c, glowPower: 0.62,
     zenith: 0x2c5d9c, mid: 0x92acc0, horizon: 0xecd6b6, bounce: 0x7d7160,
     clouds: { cover: 0.5, soft: 0.2, light: 0xfff0dc, dark: 0xa0a6b4, scale: 1.1, alpha: 0.85, high: 0.45 },
-    ambient: 0.95, fog: { color: 0xd6c9ba, density: 0.00021 }, exposure: 1.12, shadow: { size: 120, map: q === 'low' ? 1024 : q === 'high' ? 4096 : 2048 }, cloudSpeed: 0.003,
-  }, q !== 'low');
+    ambient: 0.95, fog: { color: 0xd6c9ba, density: 0.00021 }, exposure: 1.12, cloudSpeed: 0.003,
+  }, options.shadows ?? q);
   const scene = new BaseScene(sky, options);
   const { road, hairpins, zones } = map;
   const L = road.length;
@@ -123,7 +123,7 @@ export async function colScene(map: ColMap, options: MapSceneOptions): Promise<B
     }
     d.world();
   }
-  scene.add(d.build({ far: 1000, near: q === 'low' ? 80 : 150, shadows: q !== 'low' }));
+  scene.add(d.build({ far: 1000, near: q === 'low' ? 80 : 150 }));
 
   await breathe();
 
@@ -192,9 +192,9 @@ vec3 paintTone(float s, float d, float e) { return vec3(0.74, 0.73, 0.68); }
   );
 
   await breathe();
-  const leaf = new PlantLayer(map.plants, { near: q === 'low' ? 20 : q === 'high' ? 60 : 34, middle: q === 'low' ? 50 : q === 'high' ? 140 : 88, far: 1500, sun: sky.direction, sunColor: 0xffc590, shadows: q !== 'low', ambient: sky.ambient, tints: { larch: 0xf2e0b4 } });
+  const leaf = new PlantLayer(map.plants, { near: q === 'low' ? 20 : q === 'high' ? 60 : 34, middle: q === 'low' ? 50 : q === 'high' ? 140 : 88, far: 1500, sun: sky.direction, sunColor: 0xffc590, ambient: sky.ambient, tints: { larch: 0xf2e0b4 } });
   scene.add(leaf);
-  scene.add(new RockLayer(map.rocks, { color: 0x938b7f, reach: q === 'low' ? 120 : 280, shadows: q !== 'low' }));
+  scene.add(new RockLayer(map.rocks, { color: 0x938b7f, reach: q === 'low' ? 120 : 280 }));
   if (q !== 'low') {
     scene.add(new GrassLayer(ground, {
       radius: q === 'high' ? 56 : 40, chunk: 8, perChunk: q === 'high' ? 200 : 130, tint: 0xd9d8b0, uniforms: leaf.uniforms,

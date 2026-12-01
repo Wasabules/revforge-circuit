@@ -1,8 +1,10 @@
-// Le ciel, le soleil et l'air d'une carte : un dôme calculé (dégradé, halo, nuages éclairés), son reflet sur les carrosseries, la lumière
-// portée avec son ombre qui suit la voiture, la brume et l'exposition. Repère de Revforge (z vers le haut), dans le groupe de la carte.
+// Le ciel, le soleil et l'air d'une carte : un dôme calculé (dégradé, halo, nuages éclairés), son reflet sur les carrosseries, le soleil et ses
+// ombres (sunShadows.ts), la brume et l'exposition. Repère de Revforge (z vers le haut), dans le groupe de la carte.
 import * as THREE from 'three';
 import type { V3 } from '../../cars/kit/vec.ts';
+import type { ShadowLevel } from '../types.ts';
 import type { AmbientUniforms } from './groundMaterial.ts';
+import { SunShadows } from './sunShadows.ts';
 import { noiseTexture } from './textures.ts';
 
 export interface SkyStyle {
@@ -26,8 +28,8 @@ export interface SkyStyle {
   exposure: number;
   /** Le disque du soleil visible. */
   disc?: number;
-  /** Côté de la zone d'ombre fine (m). */
-  shadow?: { size: number; map: number; bias?: number; radius?: number };
+  /** La pénombre des ombres proches (m) : large sous un ciel voilé. */
+  soft?: number;
   cloudSpeed?: number;
 }
 
@@ -87,18 +89,17 @@ vec3 skyColor(vec3 dir, bool withDisc) {
 
 export class Sky {
   readonly root = new THREE.Group();
-  readonly sun: THREE.DirectionalLight;
+  readonly shadows: SunShadows;
   readonly direction: V3;
   private readonly dome: THREE.Mesh;
   private readonly uniforms: Record<string, THREE.IUniform>;
   private env: THREE.Texture | null = null;
   readonly style: SkyStyle;
-  readonly shadowSize: number;
   /** L'ambiance du ciel pour les matières qui n'ont pas de reflet (le sol, les feuilles). */
   readonly ambient: AmbientUniforms;
   private readonly speed: number;
 
-  constructor(style: SkyStyle, shadow: boolean) {
+  constructor(style: SkyStyle, shadows: ShadowLevel) {
     this.style = style;
     this.speed = style.cloudSpeed ?? 0.004;
     this.direction = sunDirection(style);
@@ -144,42 +145,15 @@ export class Sky {
     this.dome.renderOrder = 60;
     this.dome.name = 'ciel';
     this.root.add(this.dome);
-    this.sun = new THREE.DirectionalLight(lin(style.sun), style.sunPower);
-    const sh = style.shadow ?? { size: 110, map: 2048 };
-    this.shadowSize = sh.size;
-    this.sun.castShadow = shadow;
-    this.sun.shadow.mapSize.set(sh.map, sh.map);
-    const half = sh.size / 2;
-    Object.assign(this.sun.shadow.camera, { left: -half, right: half, top: half, bottom: -half, near: 1, far: 420 });
-    this.sun.shadow.bias = sh.bias ?? -0.0004;
-    this.sun.shadow.normalBias = 0.05;
-    this.sun.shadow.radius = sh.radius ?? 2.2;
-    this.root.add(this.sun, this.sun.target);
+    this.shadows = new SunShadows({ direction: this.direction, color: lin(style.sun), power: style.sunPower, soft: style.soft ?? 0.14, fog: style.fog.density });
+    this.shadows.setLevel(shadows);
+    this.root.add(this.shadows.root);
   }
 
   /** Le ciel suit l'œil ; les nuages avancent. `eye` : repère de la carte. */
   update(eye: THREE.Vector3, seconds: number): void {
     this.dome.position.copy(eye);
     this.uniforms.uTime.value = seconds * this.speed;
-  }
-
-  /** L'ombre fine, calée sur ses pixels : elle ne grouille pas quand la voiture avance. */
-  aim(focus: V3): void {
-    const d = this.direction;
-    const texel = this.shadowSize / this.sun.shadow.mapSize.x;
-    // Deux axes de la carte d'ombre, dans le plan normal au soleil.
-    const rx: V3 = [-d[1], d[0], 0];
-    const l = Math.hypot(rx[0], rx[1]) || 1;
-    rx[0] /= l;
-    rx[1] /= l;
-    const ry: V3 = [-d[2] * rx[1], d[2] * rx[0], d[0] * rx[1] - d[1] * rx[0]];
-    const u = Math.round((focus[0] * rx[0] + focus[1] * rx[1]) / texel) * texel, v = Math.round((focus[0] * ry[0] + focus[1] * ry[1] + focus[2] * ry[2]) / texel) * texel;
-    const w = focus[0] * d[0] + focus[1] * d[1] + focus[2] * d[2];
-    const x = rx[0] * u + ry[0] * v + d[0] * w, y = rx[1] * u + ry[1] * v + d[1] * w, z = ry[2] * v + d[2] * w;
-    this.sun.target.position.set(x, y, z);
-    this.sun.position.set(x + d[0] * 200, y + d[1] * 200, z + d[2] * 200);
-    this.sun.target.updateMatrixWorld();
-    this.sun.updateMatrixWorld();
   }
 
   /** Le reflet du ciel, pour les carrosseries et l'ambiance. */
@@ -208,26 +182,25 @@ export class Sky {
     return this.env;
   }
 
-  light(scene: THREE.Scene, renderer: THREE.WebGLRenderer, focus: V3): void {
+  light(scene: THREE.Scene, renderer: THREE.WebGLRenderer): void {
     const s = this.style;
     if (scene.environment !== this.env || !this.env) scene.environment = this.environment(renderer);
     scene.environmentIntensity = s.ambient;
     scene.background = null;
     const fog = scene.fog;
     if (!(fog instanceof THREE.FogExp2) || fog.density !== s.fog.density) scene.fog = new THREE.FogExp2(lin(s.fog.color), s.fog.density);
-    if (this.sun.castShadow && !renderer.shadowMap.enabled) {
+    if (!renderer.shadowMap.enabled) {
       renderer.shadowMap.enabled = true;
       renderer.shadowMap.type = THREE.PCFShadowMap;
     }
     renderer.toneMapping = THREE.NeutralToneMapping;
     renderer.toneMappingExposure = s.exposure;
-    this.aim(focus);
   }
 
   dispose(): void {
     this.env?.dispose();
     this.dome.geometry.dispose();
     (this.dome.material as THREE.Material).dispose();
-    this.sun.dispose();
+    this.shadows.dispose();
   }
 }

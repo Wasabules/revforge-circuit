@@ -148,7 +148,8 @@ export function grandstand(d: Decor, at: V3, heading: number, o: { l: number; ro
       d.bar([x, y0, zr - 0.1], [x, y1, zr - 0.1], 0.24, steel);
     }
   }
-  // Le public : de près, des bustes ; de loin, une tache par personne.
+  // Le public : de près, des bustes ; de loin, une tache par personne, qui porte aussi son ombre.
+  d.stand = true;
   const fill = o.fill ?? 0.5;
   for (let r = 0; r < o.rows; r++) for (let x = -o.l / 2 + 0.6; x < o.l / 2 - 0.5; x += 0.58) {
     const crowd = fill * (0.55 + 0.7 * Math.sin(x * 0.11 + r * 0.7 + o.seed) ** 2);
@@ -175,6 +176,7 @@ export function grandstand(d: Decor, at: V3, heading: number, o: { l: number; ro
     d.cylinder(px, y - 0.02, hz, hz + 0.15, 0.075, 0.1, 6, skin, { top: null });
     d.cylinder(px, y - 0.01, hz + 0.15, hz + 0.25, 0.105, 0.05, 6, hair);
   }
+  d.stand = false;
   d.fine = false;
   d.world();
 }

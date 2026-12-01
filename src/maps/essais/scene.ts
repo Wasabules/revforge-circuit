@@ -27,8 +27,8 @@ export async function essaisScene(map: EssaisMap, options: MapSceneOptions): Pro
     azimuth: -112, elevation: 50, sun: 0xfff6e6, sunPower: 3.6, glow: 0xfff0d8, glowPower: 0.35,
     zenith: 0x1a5cae, mid: 0x78b0e2, horizon: 0xd4e4ee, bounce: 0x74756a,
     clouds: { cover: 0.5, soft: 0.1, light: 0xffffff, dark: 0xa7b5c6, scale: 1.35, alpha: 1, high: 0.25 },
-    ambient: 0.85, fog: { color: 0xcbdde9, density: 0.00034 }, exposure: 1, shadow: { size: 120, map: q === 'low' ? 1024 : q === 'high' ? 4096 : 2048 },
-  }, q !== 'low');
+    ambient: 0.85, fog: { color: 0xcbdde9, density: 0.00034 }, exposure: 1,
+  }, options.shadows ?? q);
   const scene = new BaseScene(sky, options);
   const ground = map.groundModel;
   const at = (x: number, y: number): V3 => [x, y, ground.height(x, y)];
@@ -111,7 +111,7 @@ export async function essaisScene(map: EssaisMap, options: MapSceneOptions): Pro
   d.fine = false;
   d.world();
   scene.add({ object: fence.finish().object, dispose: () => fence.dispose() });
-  scene.add(d.build({ far: 1400, near: q === 'low' ? 100 : 200, shadows: q !== 'low' }));
+  scene.add(d.build({ far: 1400, near: q === 'low' ? 100 : 200 }));
 
   await breathe();
 
@@ -207,7 +207,7 @@ vec3 paintTone(float s, float d, float e) { return vec3(0.78, 0.78, 0.75); }
     }, material.terrain),
   );
   await breathe();
-  const leaf = new PlantLayer(map.plants, { near: q === 'low' ? 24 : q === 'high' ? 70 : 42, middle: q === 'low' ? 60 : q === 'high' ? 170 : 105, far: 1700, sun: sky.direction, sunColor: 0xfff4dc, shadows: q !== 'low', ambient: sky.ambient });
+  const leaf = new PlantLayer(map.plants, { near: q === 'low' ? 24 : q === 'high' ? 70 : 42, middle: q === 'low' ? 60 : q === 'high' ? 170 : 105, far: 1700, sun: sky.direction, sunColor: 0xfff4dc, ambient: sky.ambient });
   scene.add(leaf);
   if (q !== 'low') {
     scene.add(new GrassLayer(ground, {
