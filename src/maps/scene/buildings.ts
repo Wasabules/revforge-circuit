@@ -315,6 +315,7 @@ export function hangar(d: Decor, at: V3, heading: number, o: { l: number; w: num
     const c = d.toWorld([-l / 2 - 0.02, 0, eave + (h - eave) * 0.25]);
     d.frame(c, heading + Math.PI / 2 - Math.PI);
     d.text(o.number, 0, -0.02, 0, h * 0.14, paint(0xf0efe8, 0.6), { align: 'center' });
+    d.frame(at, heading);
   }
   d.fine = true;
   for (let x = -l / 2 + 3; x < l / 2; x += 4) for (const s of [-1, 1]) {
@@ -360,5 +361,76 @@ export function flag(d: Decor, at: V3, heading: number, h: number, bands: readon
     const x0 = 0.06 + i * w, x1 = x0 + w;
     d.face([[x0, y(x0), h - 1.25], [x1, y(x1), h - 1.28], [x1, y(x1), h - 0.1], [x0, y(x0), h - 0.06]], paint(b, 0.8), { double: true });
   });
+  d.world();
+}
+
+/** Une tour de contrôle : un fût, une vigie vitrée. */
+export function controlTower(d: Decor, at: V3, heading: number, o: { l: number; w: number; h: number; accent: number }): void {
+  d.frame(at, heading);
+  const white = paint(0xd9d8d1, 0.8), grey = paint(0x83888a, 0.7);
+  d.box(-o.l / 2, -o.w / 2, -1, o.l / 2, o.w / 2, 4.2, white, 'z', grey);
+  d.box(-3, -3, 4.2, 3, 3, o.h - 4, white, 'z');
+  d.face([[-3.01, 3, o.h - 6.4], [-3.01, -3, o.h - 6.4], [-3.01, -3, o.h - 5.6], [-3.01, 3, o.h - 5.6]], paint(o.accent, 0.6));
+  const z0 = o.h - 4, z1 = o.h - 1.2;
+  const ring = (r: number, z: number): number[][] => Array.from({ length: 8 }, (_, k) => [r * Math.cos(((k + 0.5) * Math.PI) / 4), r * Math.sin(((k + 0.5) * Math.PI) / 4), z]);
+  const a = ring(4.2, z0), b = ring(5, z1), c = ring(5.6, z1), e = ring(5.6, z1 + 0.5), f = ring(4.4, z0 - 0.5);
+  for (let k = 0; k < 8; k++) {
+    const j = (k + 1) % 8;
+    d.face([f[k], f[j], a[j], a[k]], white);
+    d.face([a[k], a[j], b[j], b[k]], GLASS);
+    d.face([b[j], b[k], c[k], c[j]].map((p) => p), grey, { double: true });
+    d.face([c[k], c[j], e[j], e[k]], grey);
+    d.bar(a[k], b[k], 0.16, grey);
+  }
+  d.face(e, grey);
+  d.bar([0, 0, z1], [0, 0, z1 + 6], 0.1, grey);
+  d.world();
+}
+
+/** Un avion de tourisme, aile haute : x vers le nez. */
+export function lightPlane(d: Decor, at: V3, heading: number, body: number, accent: number): void {
+  d.frame(at, heading);
+  d.fine = false;
+  const white = paint(body, 0.4), trim = paint(accent, 0.45), dark = paint(0x1c1e20, 0.8);
+  const sections: [number, number, number, number][] = [[4, 0.45, 1.0, 1.65], [3.2, 0.55, 0.8, 1.75], [1.4, 0.58, 0.75, 2.2], [-0.4, 0.55, 0.78, 2.15], [-2.4, 0.3, 0.95, 1.75], [-4.2, 0.1, 1.2, 1.6]];
+  for (let k = 0; k + 1 < sections.length; k++) {
+    const [x0, w0, a0, b0] = sections[k], [x1, w1, a1, b1] = sections[k + 1];
+    const R = (x: number, w: number, a: number, b: number): number[][] => [[x, -w, a], [x, w, a], [x, w, b], [x, -w, b]];
+    const p = R(x0, w0, a0, b0), q = R(x1, w1, a1, b1);
+    for (let i = 0; i < 4; i++) {
+      const j = (i + 1) % 4;
+      d.face([p[i], p[j], q[j], q[i]], i === 2 && k === 2 ? GLASS : i === 0 ? trim : white, { double: true });
+    }
+  }
+  for (const s of [-1, 1]) {
+    const y = s * 0.585;
+    const win = [[1.5, y, 1.5], [-0.6, y * 0.96, 1.5], [-0.4, y * 0.95, 2.05], [1.2, y, 2.1]];
+    d.face(s < 0 ? [win[1], win[0], win[3], win[2]] : win, GLASS, { double: true });
+    const band = [[3.2, s * 0.56, 1.25], [-3.6, s * 0.2, 1.35], [-3.6, s * 0.2, 1.48], [3.2, s * 0.56, 1.45]];
+    d.face(band, trim, { double: true });
+  }
+  // L'aile, les empennages.
+  const slab = (pts: number[][], t: number, c: Paint): void => {
+    const up = pts.map((p) => [p[0], p[1], p[2] + t]);
+    d.face(up, c);
+    d.face([...pts].reverse(), c);
+    for (let i = 0; i < pts.length; i++) {
+      const j = (i + 1) % pts.length;
+      d.face([pts[i], pts[j], up[j], up[i]], c);
+    }
+  };
+  slab([[0.1, -5, 2.35], [1.5, -5, 2.4], [1.7, 0, 2.22], [1.5, 5, 2.4], [0.1, 5, 2.35], [0, 0, 2.2]].reverse().map((p) => p), 0.14, white);
+  slab([[-4.2, -1.7, 1.45], [-3.4, -1.7, 1.45], [-3.2, 0, 1.45], [-3.4, 1.7, 1.45], [-4.2, 1.7, 1.45]].reverse(), 0.07, white);
+  d.face([[-3.1, 0.04, 1.6], [-4.3, 0.04, 1.55], [-4.5, 0.04, 2.75], [-3.95, 0.04, 2.75]], trim, { double: true });
+  for (const s of [-1, 1]) {
+    d.bar([1, s * 0.55, 1], [0.95, s * 2.6, 2.3], 0.07, white);
+    d.bar([0.5, s * 0.5, 0.85], [0.4, s * 1.15, 0.3], 0.09, white);
+    d.cylinder(0.4, s * 1.2, 0.02, 0.42, 0.18, 0.18, 8, dark);
+  }
+  d.bar([3.5, 0, 0.95], [3.6, 0, 0.3], 0.08, white);
+  d.cylinder(3.6, 0, 0.02, 0.36, 0.15, 0.15, 8, dark);
+  // L'hélice, à l'arrêt.
+  d.bar([4.1, 0, 1.3], [4.4, 0, 1.3], 0.24, trim, 8);
+  d.bar([4.35, -0.75, 0.85], [4.35, 0.75, 1.75], 0.09, dark);
   d.world();
 }

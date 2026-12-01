@@ -228,8 +228,10 @@ export function drawnError(ground: GroundFn, tiles: readonly { mesh: { geometry:
     for (let i = 0; i < idx.length; i += 3) {
       const v = [idx[i], idx[i + 1], idx[i + 2]];
       if (!v.every((k) => keep(r[4 * k + 2]))) continue;
-      triangles++;
       const P = v.map((k) => [p[3 * k], p[3 * k + 1], p[3 * k + 2]]);
+      // Les jupes, debout, ne sont pas du sol.
+      if (Math.abs((P[1][0] - P[0][0]) * (P[2][1] - P[0][1]) - (P[2][0] - P[0][0]) * (P[1][1] - P[0][1])) < 1e-4) continue;
+      triangles++;
       for (const [wa, wb, wc] of [[1, 0, 0], [0.5, 0.5, 0], [0, 0.5, 0.5], [0.5, 0, 0.5], [1 / 3, 1 / 3, 1 / 3]]) probe(wa * P[0][0] + wb * P[1][0] + wc * P[2][0], wa * P[0][1] + wb * P[1][1] + wc * P[2][1], wa * P[0][2] + wb * P[1][2] + wc * P[2][2]);
     }
   }
