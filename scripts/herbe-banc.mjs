@@ -324,22 +324,26 @@ async function approach(browser) {
           B.t = 1;
           B.draw(1); B.draw(1);
           const shot = B.shot();
-          // Le carré de 3 m de large et 1,5 m de profondeur autour du point, à l'écran ; l'herbe y dépasse vers le haut.
-          let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9;
-          for (const [a, b] of [[-1.5, -0.75], [1.5, -0.75], [-1.5, 0.75], [1.5, 0.75]]) {
-            const ca = Math.cos(c.h), sa = Math.sin(c.h);
-            const px = target[0] + ca * b * 2 - sa * a, py = target[1] + sa * b * 2 + ca * a;
-            v.set(px, s.map.ground(px, py, B.under).height, -py).project(cam);
+          // Ce qui tient dans un carré de 3 m de côté autour du point, jusqu'à 1 m au-dessus du sol : par sa profondeur, rien de ce qui passe devant ne compte.
+          let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9, behind = false;
+          for (const a of [-2.2, 2.2]) for (const b of [-2.2, 2.2]) for (const h of [-0.5, 1.2]) {
+            v.set(target[0] + a, tz + h, -(target[1] + b)).project(cam);
+            behind ||= v.z > 1;
             x0 = Math.min(x0, v.x); x1 = Math.max(x1, v.x); y0 = Math.min(y0, v.y); y1 = Math.max(y1, v.y);
           }
+          if (behind || x1 < -1 || x0 > 1 || y1 < -1 || y0 > 1) continue;
           const X0 = Math.max(0, Math.floor((x0 * 0.5 + 0.5) * shot.W)), X1 = Math.min(shot.W, Math.ceil((x1 * 0.5 + 0.5) * shot.W)), Y0 = Math.max(0, Math.floor((y0 * 0.5 + 0.5) * shot.H)), Y1 = Math.min(shot.H, Math.ceil((y1 * 0.5 + 0.5) * shot.H));
-          if (v.z > 1 || X1 - X0 < 2 || Y1 - Y0 < 1) continue;
+          const e0 = cam.projectionMatrix.elements, lx = 1 / e0[0], ly = 1 / e0[5];
           let m = [0, 0, 0], l2 = 0, k = 0;
           for (let y = Y0; y < Y1; y++) for (let x = X0; x < X1; x++) {
-            const q = 4 * (y * shot.W + x), e = B.lab(shot.rgb[q], shot.rgb[q + 1], shot.rgb[q + 2]);
+            const i = y * shot.W + x, nx = ((x + 0.5) / shot.W * 2 - 1) * lx, ny = ((y + 0.5) / shot.H * 2 - 1) * ly, z = shot.dist[i] / Math.hypot(nx, ny, 1);
+            v.set(nx * z, ny * z, -z).applyMatrix4(cam.matrixWorld);
+            if (Math.abs(v.x - target[0]) > 1.5 || Math.abs(-v.z - target[1]) > 1.5 || v.y > tz + 1.3 || v.y < tz - 0.6) continue;
+            const q = 4 * i, e = B.lab(shot.rgb[q], shot.rgb[q + 1], shot.rgb[q + 2]);
             for (let j = 0; j < 3; j++) m[j] += e[j];
             l2 += e[0] * e[0]; k++;
           }
+          if (k < 10) continue;
           m = m.map((q) => q / k);
           out.push([s0, side, +d.toFixed(1), ...m.map((q) => +q.toFixed(1)), +Math.sqrt(Math.max(0, l2 / k - m[0] * m[0])).toFixed(2), k]);
         }
@@ -357,7 +361,7 @@ async function approach(browser) {
       const rs = by.get(d), m = [3, 4, 5, 6].map((j) => rs.reduce((a, r) => a + r[j], 0) / rs.length);
       if (prev) {
         // Par place, puis moyenné : une teinte qui dérive d'un côté ne cache pas l'autre.
-        const jump = rs.reduce((a, r, i) => { const p = by.get(prev)[i]; return a + (p ? Math.hypot(r[3] - p[3], r[4] - p[4], r[5] - p[5]) : 0); }, 0) / rs.length;
+        const jump = rs.reduce((a, r) => { const p = by.get(prev).find((q) => q[0] === r[0] && q[1] === r[1]); return a + (p ? Math.hypot(r[3] - p[3], r[4] - p[4], r[5] - p[5]) : 0); }, 0) / rs.length;
         total += jump;
         if (jump > worst) { worst = jump; at = d; }
       }
