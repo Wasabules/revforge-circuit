@@ -340,7 +340,7 @@ export class Simulation {
       s.roof = b.axes[8] < 0.35 && speed < 2 ? s.roof + dt : 0;
       const out = !(p[0] > bounds.x0 - 20 && p[0] < bounds.x1 + 20 && p[1] > bounds.y0 - 20 && p[1] < bounds.y1 + 20) || !Number.isFinite(p[2] + b.orientation[0] + b.velocity[0] + b.angular[0]);
       if (out) this.recover(k);
-      else if (s.roof > ROOF_SECONDS) this.rescue(k);
+      else if (s.roof > ROOF_SECONDS || (this.map.water !== undefined && p[2] < this.map.water)) this.rescue(k);
     }
     const p = this.player.body.position, v = this.player.body.velocity;
     this.chrono?.step(p[0], p[1], v[0], v[1], world.time, dt);

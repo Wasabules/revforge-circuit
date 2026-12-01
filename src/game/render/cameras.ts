@@ -43,6 +43,8 @@ export class CameraRig {
   private readonly height = new Smooth();
   private readonly distance = new Smooth(6);
   private readonly lookUp = new Smooth();
+  /** De combien la voiture est couverte (0 : à ciel ouvert, 1 : sous une voûte). */
+  private readonly under = new Smooth();
   private readonly fov = new Smooth(58);
   private readonly roll = new Smooth();
   private droneYaw = new Smooth();
@@ -88,7 +90,8 @@ export class CameraRig {
       side = -side;
       const nx = -(q[1] - p[1]) / l, ny = (q[0] - p[0]) / l;
       let best = 0.5, at: THREE.Vector3 | null = null;
-      for (const s of [side, -side]) for (const off of [6.5, 4, 2.2]) {
+      // Sous une voûte, le poteau se serre contre le mur.
+      for (const s of [side, -side]) for (const off of this.ceilingAt(p[0], p[1]) < Infinity ? [0.55] : [6.5, 4, 2.2]) {
         const d = s * (halfWidth[k] + off);
         const x = p[0] + nx * d, y = p[1] + ny * d;
         const ground = this.map.ground(x, y, this.sample).height;
@@ -141,6 +144,16 @@ export class CameraRig {
     return this.mode === 'cabin';
   }
 
+  /** La voûte au-dessus d'un point de la carte ; Infinity à ciel ouvert. */
+  private ceilingAt(x: number, y: number): number {
+    return this.map.ceiling ? this.map.ceiling(x, y) : Infinity;
+  }
+  /** La caméra reste sous la voûte. */
+  private roofed(margin: number): void {
+    const cam = this.camera.position;
+    if (this.map.ceiling) cam.y = Math.min(cam.y, this.map.ceiling(cam.x, -cam.z) - margin);
+  }
+
   private groundAt(x: number, z: number): number {
     return this.map.ground(x, -z, this.sample).height;
   }
@@ -189,6 +202,7 @@ export class CameraRig {
       cam.position.set(p.x - Math.cos(h) * dist * Math.cos(slope * 0.8), y + lift - Math.sin(slope) * dist * 0.75, p.z + Math.sin(h) * dist * Math.cos(slope * 0.8));
       this.target.set(p.x + Math.cos(h) * 3, y + ph.height * 0.42 + Math.sin(slope) * 3, p.z - Math.sin(h) * 3);
       this.clear(p, ph.height * 0.5);
+      this.roofed(0.4);
       cam.up.copy(UP);
       cam.lookAt(this.target);
       // Un peu de roulis dans les virages rapides, presque rien : l'horizon reste l'horizon.
@@ -239,14 +253,23 @@ export class CameraRig {
       const heading = this.unwrap(Math.atan2(-f.z, f.x), jumped);
       if (jumped) this.droneYaw.set(heading);
       const h = this.droneYaw.to(heading, 1.6, dt) + wantYaw;
-      const want = this.target.set(p.x - Math.cos(h) * 15, p.y + 8.5 + wantPitch * 10, p.z + Math.sin(h) * 15);
+      // Avant une voûte, le drone descend et se rapproche : il passe dessous, derrière la voiture.
+      const covered = this.map.ceiling !== undefined && (this.ceilingAt(p.x, -p.z) < Infinity || this.ceilingAt(p.x + 0.7 * vx, -p.z + 0.7 * vy) < Infinity) ? 1 : 0;
+      if (jumped) this.under.set(covered);
+      const under = this.under.to(covered, covered ? 0.4 : 1.4, dt);
+      const away = 15 - 7.5 * under, above = 8.5 - 6 * under;
+      const want = this.target.set(p.x - Math.cos(h) * away, p.y + above + wantPitch * 10 * (1 - under), p.z + Math.sin(h) * away);
       if (jumped) this.dronePosition.copy(want);
       // Un vol souple : il rattrape, sans jamais être collé.
       this.dronePosition.lerp(want, 1 - Math.exp(-dt / 0.4));
       this.dronePosition.x += vx * dt * 0.86;
       this.dronePosition.z -= vy * dt * 0.86;
       cam.position.copy(this.dronePosition);
-      cam.position.y = Math.max(cam.position.y, this.groundAt(cam.position.x, cam.position.z) + 2.5);
+      cam.position.y = Math.max(cam.position.y, this.groundAt(cam.position.x, cam.position.z) + (under > 0.02 ? 2.5 - under : 2.5));
+      if (under > 0.02) {
+        this.clear(p, ph.height * 0.5);
+        this.roofed(0.6);
+      }
       this.target.set(p.x + f.x * 3 + vx * 0.12, p.y, p.z + f.z * 3 - vy * 0.12);
       cam.up.copy(UP);
       cam.lookAt(this.target);

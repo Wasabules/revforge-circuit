@@ -6,7 +6,7 @@ import type { Species } from '../scene/foliage.ts';
 import type { Plant } from '../scene/plants.ts';
 
 /** Le rayon du tronc (m) de chaque essence, à l'échelle 1. */
-export const TRUNK: Record<Species, number> = { oak: 0.42, ash: 0.34, poplar: 0.32, birch: 0.19, spruce: 0.3, larch: 0.28, pine: 0.3, bush: 0, young: 0.1 };
+export const TRUNK: Record<Species, number> = { oak: 0.42, ash: 0.34, poplar: 0.32, birch: 0.19, spruce: 0.3, larch: 0.28, pine: 0.3, bush: 0, young: 0.1, parasol: 0.3, cypress: 0.16 };
 
 /** La distance d'un point au bord de la plateforme de la route la plus proche (m) ; 1e9 au large. */
 export function clearance(ground: Ground, x: number, y: number): number {

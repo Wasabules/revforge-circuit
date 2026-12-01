@@ -266,7 +266,7 @@ export class PlantSoup {
   }
 }
 
-export type Species = 'oak' | 'ash' | 'poplar' | 'birch' | 'spruce' | 'larch' | 'pine' | 'bush' | 'young';
+export type Species = 'oak' | 'ash' | 'poplar' | 'birch' | 'spruce' | 'larch' | 'pine' | 'bush' | 'young' | 'parasol' | 'cypress';
 
 interface Shape {
   height: number;
@@ -293,6 +293,9 @@ export const SPECIES: Record<Species, Shape> = {
   larch: { height: 17, crown: [3.0, 2.0, 0], cell: CELL.larch, cell2: CELL.larch, bark: CELL.bark, trunk: 0.28, cards: [19, 11], card: [1, 1], conifer: true, tint: [1.06, 1, 0.8], image: 0.77 },
   pine: { height: 15, crown: [3.4, 5.0, 4.8], cell: CELL.pine, cell2: CELL.pine, bark: CELL.bark, trunk: 0.3, cards: [130, 40], card: [1.9, 3.2], tint: [0.92, 1, 0.86], image: 0.97 },
   bush: { height: 2.6, crown: [1.6, 0.1, 1.25], cell: CELL.bush, cell2: CELL.broadB, bark: CELL.bark, trunk: 0.05, cards: [34, 10], card: [0.8, 1.35], tint: [0.95, 0.98, 0.9], image: 0.83 },
+  // Le pin parasol : un fût nu, une large ombelle ; le cyprès : une flamme serrée.
+  parasol: { height: 11, crown: [4.9, 7.1, 1.75], cell: CELL.pine, cell2: CELL.pine, bark: CELL.bark, trunk: 0.3, cards: [120, 40], card: [1.8, 3.0], tint: [0.92, 1.02, 0.8], image: 0.97 },
+  cypress: { height: 10, crown: [0.85, 0.3, 4.8], cell: CELL.pine, cell2: CELL.small, bark: CELL.bark, trunk: 0.16, cards: [110, 36], card: [1.05, 1.7], tint: [0.66, 0.8, 0.62], image: 0.95 },
   young: { height: 6.5, crown: [1.7, 1.6, 2.3], cell: CELL.small, cell2: CELL.broadB, bark: CELL.bark, trunk: 0.1, cards: [54, 16], card: [0.9, 1.6], tint: [1.05, 1.06, 0.86], image: 0.95 },
 };
 
