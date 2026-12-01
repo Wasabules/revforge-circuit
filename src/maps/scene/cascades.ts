@@ -61,13 +61,13 @@ export interface LevelSpec {
   near: readonly [number, number];
   mid: readonly [number, number] | null;
   far: readonly [number, number];
-  /** Le filtre de près : 3 × 3 ou 5 × 5 pixels de carte. */
-  kernel: 3 | 5;
+  /** Le filtre : une lecture, 3 × 3 pixels de carte, ou 5 × 5 de près et 3 × 3 au-delà. */
+  kernel: 1 | 3 | 5;
   /** Triangles d'ombre redessinés par image, au plus (une carte se refait en plusieurs images). */
   budget: number;
 }
 export const LEVELS: Readonly<Record<Exclude<ShadowLevel, 'off'>, LevelSpec>> = {
-  low: { near: [19, 640], mid: null, far: [210, 1024], kernel: 3, budget: 14000 },
+  low: { near: [19, 1024], mid: null, far: [210, 1024], kernel: 1, budget: 14000 },
   medium: { near: [24, 1024], mid: [84, 1280], far: [400, 2048], kernel: 5, budget: 26000 },
   high: { near: [27, 2048], mid: [120, 2048], far: [600, 3072], kernel: 5, budget: 60000 },
 };
@@ -84,18 +84,18 @@ export function cascadeSizes(level: Exclude<ShadowLevel, 'off'>, rise: number, f
   const rows = flat < 0.8 ? 0.75 : 1;
   // Au-delà de ce que la brume laisse voir, rien à dessiner.
   const seen = fog > 0 ? 1.2 / fog : 1e9;
-  const make = (r: number, n: number, margin: number, depth: number, bias: number): CascadeSize => ({
-    ru: r, rv: r * flat, hu: r + margin, hv: r * flat + margin, n, m: n * rows, depth, ahead: r * 0.55, bias,
+  const make = (r: number, n: number, margin: number, depth: number, bias: number, ahead: number): CascadeSize => ({
+    ru: r, rv: r * flat, hu: r + margin, hv: r * flat + margin, n, m: n * rows, depth, ahead: r * ahead, bias,
   });
   const [nr, nn] = spec.near;
-  // La carte de près n'a pas plus de pixels que sa pénombre n'en demande.
-  const reach = spec.kernel === 5 ? 2.5 : 1.5;
-  const fine = Math.min(nn, Math.max(384, 128 * Math.ceil((2 * (nr + NEAR_MARGIN) * reach) / soft / 128)));
+  // La carte de près n'a pas plus de pixels que sa pénombre n'en demande (lue d'un coup, elle n'en a pas : la carte reste fine).
+  const fine = spec.kernel === 1 ? nn : Math.min(nn, Math.max(384, 128 * Math.ceil((nr + NEAR_MARGIN) * spec.kernel / soft / 128)));
   const far = Math.min(spec.far[0], Math.max(150, seen));
+  // Plus une cascade est grande, moins elle s'avance : tourner le regard la déplacerait sans cesse.
   return [
-    make(nr, fine, NEAR_MARGIN, 160, 0.11),
-    spec.mid ? make(spec.mid[0], spec.mid[1], 16, 420, 0.24) : null,
-    make(far, spec.far[1], Math.max(30, far * 0.13), 1100, 0.55),
+    make(nr, fine, NEAR_MARGIN, 160, 0.11, 0.55),
+    spec.mid ? make(spec.mid[0], spec.mid[1], 16, 420, 0.24, 0.45) : null,
+    make(far, spec.far[1], Math.max(30, far * 0.13), 1100, 0.55, 0.25),
   ];
 }
 
@@ -139,6 +139,7 @@ export class Follower {
   /** Celle qui se dessine. */
   next: Spot | null = null;
   private last: Spot | null = null;
+  private old = false;
   private vu = 0;
   private vv = 0;
   constructor(size: CascadeSize) {
@@ -164,7 +165,8 @@ export class Follower {
     if (!this.next) {
       const f = this.front;
       const off = f ? Math.max(Math.abs(want.u - f.u) / mu, Math.abs(want.v - f.v) / mv, Math.abs(want.w - f.w) / (c.depth * 0.3)) : 9;
-      if (!bad && off < 0.5) return 'rest';
+      if (!bad && off < 0.5 && !this.old) return 'rest';
+      this.old = false;
       // En avant du mouvement, pour tenir longtemps ; moins que le seuil, sans quoi elle serait à refaire aussitôt.
       const lead = (v: number, m: number): number => Math.min(0.35 * m, Math.max(-0.35 * m, v * 0.7));
       this.next = snap(c, { u: want.u + lead(this.vu, mu), v: want.v + lead(this.vv, mv), w: want.w });
@@ -172,6 +174,16 @@ export class Follower {
     }
     if (bad) return 'now';
     return fresh ? 'start' : 'go';
+  }
+  /** La part de la marge déjà prise (0 : au milieu de la boîte ; 1 : au bord). */
+  strain(want: Readonly<Spot>): number {
+    const c = this.size, f = this.front;
+    return f ? Math.max(Math.abs(want.u - f.u) / (c.hu - c.ru), Math.abs(want.v - f.v) / (c.hv - c.rv)) : 1;
+  }
+  /** Ce qui est dessiné n'est plus vrai : la carte se refait, sans urgence. */
+  refresh(): void {
+    this.old = true;
+    this.next = null;
   }
   /** La boîte préparée est dessinée : on la lit. */
   done(): void {

@@ -16,6 +16,7 @@ export interface Layer {
   update?(eye: THREE.Vector3, camera: THREE.PerspectiveCamera, seconds: number): void;
   /** Ce qui porte ombre sans bouger (sunShadows.ts). */
   collect?: ShadowSource['collect'];
+  loose?: ShadowSource['loose'];
   dispose?(): void;
 }
 

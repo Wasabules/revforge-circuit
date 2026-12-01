@@ -2,17 +2,20 @@
 //
 // Ce qui ne bouge pas (bâti, arbres, rochers) est dessiné ici, par tranches, dans une carte de rechange qui prend la place de l'autre une fois finie.
 // Ce qui bouge (voitures, objets renversables : tout ce qui porte ombre dans la scène) est dessiné à chaque image par three, par-dessus une copie de
-// cette carte, dans les deux premières cascades ; la troisième, trop loin pour qu'on l'y voie, n'a que le décor.
+// cette carte : toujours dans la première cascade, dans la deuxième quand quelque chose y bouge (une autre voiture, un objet renversé), jamais dans la
+// troisième, trop loin pour qu'on l'y voie.
 import * as THREE from 'three';
 import type { V3 } from '../../cars/kit/vec.ts';
 import type { ShadowLevel } from '../types.ts';
-import { Follower, LEVELS, between, cascadeSizes, fadeOf, fromLight, lightAxes, slice, wanted, type CascadeSize, type LightAxes, type Spot } from './cascades.ts';
+import { Follower, LEVELS, between, cascadeSizes, fadeOf, fromLight, lightAxes, slice, toLight, wanted, type CascadeSize, type LightAxes, type Spot } from './cascades.ts';
 import { CASCADES, SUN, installSunChunks } from './sunChunks.ts';
 
 /** Ce qui porte ombre sans bouger. */
 export interface ShadowSource {
   /** Les maillages à dessiner dans la cascade k pour cette boîte, posés dans le repère du monde. `userData.weight` : leur coût, en triangles. */
   collect(k: number, size: CascadeSize, box: Readonly<Spot>, axes: LightAxes, out: THREE.Mesh[]): void;
+  /** Appelle `each` pour chacun de ses objets qui ont quitté leur place (repère de la carte) ; `fresh` : depuis le dernier appel. */
+  loose?(each: (p: readonly number[], fresh: boolean) => void): void;
 }
 
 /** Une carte d'ombre : seize bits de profondeur, et le moins de couleur possible (three en veut une). */
@@ -24,6 +27,17 @@ function depthTarget(c: CascadeSize, reversed: boolean, name: string): THREE.Web
   d.name = name;
   t.depthTexture = d;
   return t;
+}
+
+/** Copie la profondeur d'une carte dans une autre, qui reste la cible. (copyTextureToTexture interroge l'état de WebGL à chaque copie.) */
+function copyDepth(r: THREE.WebGLRenderer, from: THREE.WebGLRenderTarget, to: THREE.WebGLRenderTarget): void {
+  const gl = r.getContext() as WebGL2RenderingContext;
+  const buffer = (t: THREE.WebGLRenderTarget): WebGLFramebuffer => (r.properties.get(t) as { __webglFramebuffer: WebGLFramebuffer }).__webglFramebuffer;
+  r.state.bindFramebuffer(gl.READ_FRAMEBUFFER, buffer(from));
+  r.state.bindFramebuffer(gl.DRAW_FRAMEBUFFER, buffer(to));
+  gl.blitFramebuffer(0, 0, from.width, from.height, 0, 0, to.width, to.height, gl.DEPTH_BUFFER_BIT, gl.NEAREST);
+  r.state.bindFramebuffer(gl.READ_FRAMEBUFFER, null);
+  r.setRenderTarget(to);
 }
 
 const triangles = (m: THREE.Mesh): number => {
@@ -69,20 +83,23 @@ class Cascade {
     this.live = k < CASCADES - 1 ? depthTarget(size, reversed, `ombre_${k}`) : null;
     const s = light.shadow;
     s.mapSize.set(size.n, size.m);
-    s.map = this.live ?? this.front;
-    s.autoUpdate = this.live !== null;
-    s.needsUpdate = false;
     s.normalBias = 0.04;
+    this.setLive(k === 0);
     // three vide la carte, demande la boîte de vue, puis dessine : la copie du décor se pose entre les deux.
     this.frustum = s.getFrustum;
     if (this.live) s.getFrustum = () => {
       const r = owner.renderer;
-      if (r && this.live && this.follower.front) {
-        r.copyTextureToTexture(this.front.depthTexture!, this.live.depthTexture!);
-        r.setRenderTarget(this.live);
-      }
+      if (r && this.live && this.follower.front) copyDepth(r, this.front, this.live);
       return this.frustum.call(s);
     };
+  }
+
+  /** La carte lue : la copie où three ajoute ce qui bouge, ou le décor seul. */
+  setLive(on: boolean): void {
+    const s = this.light.shadow;
+    s.autoUpdate = on && this.live !== null;
+    s.needsUpdate = false;
+    s.map = on && this.live ? this.live : this.front;
   }
 
   /** Avance d'au plus `budget` triangles ; rend ce qui a été dessiné. */
@@ -100,7 +117,9 @@ class Cascade {
       placeCamera(this.camera, this.size, box, this.owner.axes);
     }
     const weigh = (i: number): number => triangles(this.meshes[i]);
-    const end = step === 'now' ? this.meshes.length : slice(this.meshes.length, this.at, budget, weigh);
+    // Plus ce qu'on lit approche du bord, plus on se presse : mieux vaut deux tranches un peu plus longues qu'une carte entière d'un coup.
+    const hurry = 1 + 3 * Math.min(1, Math.max(0, (this.follower.strain(this.want) - 0.65) / 0.3));
+    const end = step === 'now' ? this.meshes.length : slice(this.meshes.length, this.at, budget * hurry, weigh);
     let spent = 0;
     for (let i = this.at; i < end; i++) spent += weigh(i);
     this.owner.draw(r, this.back, this.camera, this.meshes.slice(this.at, end), !this.cleared);
@@ -110,7 +129,7 @@ class Cascade {
       [this.front, this.back] = [this.back, this.front];
       this.follower.done();
       this.box = null;
-      if (!this.live) this.light.shadow.map = this.front;
+      this.setLive(this.light.shadow.autoUpdate);
       this.place();
     }
     return spent;
@@ -216,6 +235,7 @@ export class SunShadows {
     const e = camera.matrixWorld.elements;
     camera.getWorldDirection(this.look);
     const eye: V3 = [e[12], -e[14], e[13]], look: V3 = [this.look.x, -this.look.z, this.look.y];
+    this.watch();
     let budget = LEVELS[this.level].budget;
     for (const c of this.cascades) {
       if (!c) continue;
@@ -224,6 +244,33 @@ export class SunShadows {
     }
     this.share(r.state.buffers.depth.getReversed?.() === true);
   }
+
+  /** La deuxième cascade n'ajoute ce qui bouge que s'il y a quelque chose : une autre voiture, un objet renversé, au-delà de la première. */
+  private watch(): void {
+    const near = this.cascades[0], mid = this.cascades[1];
+    if (!mid || !near) return;
+    let moving = false;
+    const inRing = (x: number, y: number, z: number): boolean => {
+      const s = toLight(this.axes, x, y, z, this.spot), a = near.want, b = mid.want;
+      // Une marge : la taille d'une voiture, et son ombre.
+      const du = Math.abs(s.u - b.u), dv = Math.abs(s.v - b.v);
+      return du < mid.size.ru + 8 && dv < mid.size.rv + 8 && (Math.abs(s.u - a.u) > 0.5 * near.size.ru || Math.abs(s.v - a.v) > 0.5 * near.size.rv);
+    };
+    for (const s of this.sources) s.loose?.((p, fresh) => {
+      if (fresh) mid.follower.refresh();
+      moving ||= inRing(p[0], p[1], p[2]);
+    });
+    // Les voitures sont posées à même la scène, à côté de la carte.
+    let host: THREE.Object3D = this.root;
+    while (host.parent && !(host.parent instanceof THREE.Scene)) host = host.parent;
+    for (const o of host.parent?.children ?? []) {
+      if (moving) break;
+      if (o === host || !o.visible || !inRing(o.position.x, -o.position.z, o.position.y)) continue;
+      o.traverse((m) => (moving ||= m.castShadow));
+    }
+    mid.setLive(moving);
+  }
+  private readonly spot: Spot = { u: 0, v: 0, w: 0 };
 
   /** Les nombres que lisent les nuanceurs. */
   private share(reversed: boolean): void {

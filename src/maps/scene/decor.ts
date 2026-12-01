@@ -35,6 +35,8 @@ class Bucket {
   col: number[] = [];
   srf: number[] = [];
   idx: number[] = [];
+  /** Ce qui se dessine sous `stand` : voir Decor.stand. */
+  aside: number[] = [];
 }
 
 export class Decor {
@@ -42,6 +44,11 @@ export class Decor {
   private readonly buckets = new Map<string, Bucket>();
   /** Ce qui suit se dessine : toujours, de près seulement (le détail), ou de loin seulement (ce qui le remplace). */
   tier: 'all' | 'near' | 'far' = 'all';
+  /**
+   * Ce qui suit laisse son ombre à son remplaçant : le détail n'en porte pas, le dessin de loin la porte à sa place, de près aussi. Pour ce qui a
+   * beaucoup de triangles et une silhouette simple.
+   */
+  stand = false;
   get fine(): boolean {
     return this.tier === 'near';
   }
@@ -104,9 +111,10 @@ export class Decor {
         b.col.push(lin.r, lin.g, lin.b);
         b.srf.push(c.rough ?? 0.75, c.metal ?? 0, o.ao?.[i] ?? 1, c.glow ?? 0);
       });
+      const idx = this.stand ? b.aside : b.idx;
       for (let i = 1; i + 1 < w.length; i++) {
-        if (sign > 0) b.idx.push(base, base + i, base + i + 1);
-        else b.idx.push(base, base + i + 1, base + i);
+        if (sign > 0) idx.push(base, base + i, base + i + 1);
+        else idx.push(base, base + i + 1, base + i);
       }
     };
     put(1);
@@ -205,7 +213,9 @@ export class Decor {
 
   /** Un texte en traits, dans le plan (x vers la droite, z vers le haut) du repère, face à −y. Rend sa largeur. `h` : hauteur des lettres. */
   text(str: string, x: number, y: number, z: number, h: number, c: Paint, o: { weight?: number; align?: 'left' | 'center'; spacing?: number } = {}): number {
-    const u = h / 6;
+    const u = h / 6, stood = this.stand;
+    // Des lettres peintes ne portent pas d'ombre.
+    this.stand = true;
     const weight = (o.weight ?? 0.17) * h;
     const adv = (o.spacing ?? 1.15) * u;
     let width = 0;
@@ -225,6 +235,7 @@ export class Decor {
         px += g.w * u + adv;
       } else px += 2.4 * u + adv;
     }
+    this.stand = stood;
     return width;
   }
 
@@ -239,7 +250,7 @@ export class Decor {
   }
   get triangles(): number {
     let t = 0;
-    for (const b of this.buckets.values()) t += b.idx.length / 3;
+    for (const b of this.buckets.values()) t += (b.idx.length + b.aside.length) / 3;
     return t;
   }
 }
@@ -293,8 +304,8 @@ type Tier = 'a' | 'n' | 'f';
 interface Part {
   mesh: THREE.Mesh;
   tier: Tier;
-  /** Le même maillage, pour les passes d'ombre. */
-  caster: THREE.Mesh;
+  /** Ce qui porte ombre : dans la première cascade, et dans les autres. */
+  casters: readonly [THREE.Mesh | null, THREE.Mesh | null];
   x: number;
   y: number;
   z: number;
@@ -338,7 +349,8 @@ class DecorLayer implements Layer, ShadowSource {
       g.setAttribute('normal', new THREE.BufferAttribute(nor, 4, true));
       g.setAttribute('color', new THREE.BufferAttribute(col, 4, true));
       g.setAttribute('surf', new THREE.BufferAttribute(srf, 4, true));
-      g.setIndex(new THREE.BufferAttribute(n > 65535 ? Uint32Array.from(b.idx) : Uint16Array.from(b.idx), 1));
+      const idx = [...b.idx, ...b.aside];
+      g.setIndex(new THREE.BufferAttribute(n > 65535 ? Uint32Array.from(idx) : Uint16Array.from(idx), 1));
       g.computeBoundingSphere();
       const tier = key[0] as Tier;
       const mesh = new THREE.Mesh(g, this.solid);
@@ -346,13 +358,26 @@ class DecorLayer implements Layer, ShadowSource {
       mesh.receiveShadow = true;
       mesh.name = `bati_${key}`;
       this.object.add(mesh);
-      triangles += b.idx.length / 3;
-      const caster = new THREE.Mesh(g, this.casterMaterial);
-      caster.matrixAutoUpdate = caster.matrixWorldAutoUpdate = false;
-      caster.matrixWorld.makeRotationX(-Math.PI / 2);
-      caster.name = `ombre_${key}`;
+      triangles += idx.length / 3;
+      // Les mêmes sommets, une partie des triangles.
+      const caster = (from: number, count: number): THREE.Mesh | null => {
+        if (!count) return null;
+        const part = new THREE.BufferGeometry();
+        part.setAttribute('position', g.getAttribute('position'));
+        part.setIndex(g.index);
+        part.setDrawRange(from, count);
+        part.boundingSphere = g.boundingSphere;
+        const m = new THREE.Mesh(part, this.casterMaterial);
+        m.matrixAutoUpdate = m.matrixWorldAutoUpdate = false;
+        m.matrixWorld.makeRotationX(-Math.PI / 2);
+        m.name = `ombre_${key}`;
+        m.userData.weight = count / 3;
+        return m;
+      };
+      const own = b.idx.length, aside = b.aside.length;
+      const casters = tier === 'f' ? ([caster(own, aside), caster(0, own + aside)] as const) : tier === 'n' ? ([caster(0, own), null] as const) : ([caster(0, own), caster(0, own)] as const);
       const c = g.boundingSphere!;
-      this.parts.push({ mesh, tier, caster, x: c.center.x, y: c.center.y, z: c.center.z, radius: c.radius });
+      this.parts.push({ mesh, tier, casters, x: c.center.x, y: c.center.y, z: c.center.z, radius: c.radius });
     }
     this.triangles = triangles;
     // Les programmes du fondu se préparent avec les autres, avant la première image : un maillage caché par matière.
@@ -375,14 +400,16 @@ class DecorLayer implements Layer, ShadowSource {
   /** De près, le détail porte l'ombre ; plus loin, ce qui le remplace. */
   collect(k: number, size: CascadeSize, box: Readonly<Spot>, axes: LightAxes, out: THREE.Mesh[]): void {
     for (const p of this.parts) {
-      if (p.tier === (k === 0 ? 'f' : 'n')) continue;
+      const m = p.casters[k === 0 ? 0 : 1];
+      if (!m) continue;
       toLight(axes, p.x, p.y, p.z, this.spot);
-      if (touches(size, box, this.spot.u, this.spot.v, p.radius)) out.push(p.caster);
+      if (touches(size, box, this.spot.u, this.spot.v, p.radius)) out.push(m);
     }
   }
   dispose(): void {
     this.solid.dispose();
     this.casterMaterial.dispose();
+    for (const p of this.parts) for (const m of p.casters) m?.geometry.dispose();
     for (const m of Object.values(this.fading)) m.dispose();
   }
 }

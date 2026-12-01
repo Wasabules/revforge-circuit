@@ -3,6 +3,9 @@ import * as THREE from 'three';
 import type { V3 } from '../../cars/kit/vec.ts';
 import type { Prop } from '../types.ts';
 import type { Layer } from './base.ts';
+import { toLight, touches, type Spot } from './cascades.ts';
+import { casterMaterial } from './decor.ts';
+import type { ShadowSource } from './sunShadows.ts';
 import { clamp } from '../kit/num.ts';
 
 interface Part {
@@ -70,6 +73,8 @@ const SHAPES: Record<Prop['kind'], (p: Part) => void> = {
 };
 
 export interface PropLayer extends Layer {
+  collect: ShadowSource['collect'];
+  loose: NonNullable<ShadowSource['loose']>;
   set: (index: number, position: V3, quaternion: readonly [number, number, number, number]) => void;
 }
 
@@ -78,6 +83,10 @@ export function propLayer(props: readonly Prop[]): PropLayer {
   const material = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.62, metalness: 0 });
   const slot: { mesh: THREE.InstancedMesh; at: number }[] = [];
   const meshes: THREE.InstancedMesh[] = [];
+  // L'ombre des objets encore en place, dans la deuxième cascade : ils y sont fixes jusqu'à ce qu'on les renverse.
+  const still: THREE.InstancedMesh[] = [], stillMaterial = casterMaterial();
+  const at = props.map((p) => [...p.pose.position] as [number, number, number]);
+  const moved = new Set<number>(), fresh = new Set<number>(), gone = new THREE.Matrix4().makeScale(0, 0, 0);
   for (const kind of Object.keys(SHAPES) as Prop['kind'][]) {
     const mine = props.map((p, i) => ({ p, i })).filter((x) => x.p.kind === kind);
     if (!mine.length) continue;
@@ -101,7 +110,15 @@ export function propLayer(props: readonly Prop[]): PropLayer {
     });
     meshes.push(mesh);
     object.add(mesh);
+    const shadow = new THREE.InstancedMesh(g, stillMaterial, mine.length);
+    shadow.instanceMatrix.copy(mesh.instanceMatrix);
+    shadow.frustumCulled = false;
+    shadow.matrixAutoUpdate = shadow.matrixWorldAutoUpdate = false;
+    shadow.matrixWorld.makeRotationX(-Math.PI / 2);
+    shadow.name = `ombre_objets_${kind}`;
+    still.push(shadow);
   }
+  const spot: Spot = { u: 0, v: 0, w: 0 };
   const matrix = new THREE.Matrix4(), quat = new THREE.Quaternion();
   return {
     object,
@@ -112,9 +129,28 @@ export function propLayer(props: readonly Prop[]): PropLayer {
       matrix.makeRotationFromQuaternion(quat).setPosition(position[0], position[1], position[2]);
       s.mesh.setMatrixAt(s.at, matrix);
       s.mesh.instanceMatrix.needsUpdate = true;
+      // Se tasser de quelques centimètres n'est pas quitter sa place.
+      const p = at[index];
+      if (!moved.has(index) && Math.hypot(position[0] - p[0], position[1] - p[1], position[2] - p[2]) < 0.05) return;
+      for (let i = 0; i < 3; i++) p[i] = position[i];
+      if (moved.has(index)) return;
+      moved.add(index);
+      fresh.add(index);
+      const shadow = still[meshes.indexOf(s.mesh)];
+      shadow.setMatrixAt(s.at, gone);
+      shadow.instanceMatrix.needsUpdate = true;
+    },
+    loose: (each) => {
+      for (const i of moved) each(at[i], fresh.has(i));
+      fresh.clear();
+    },
+    collect: (k, size, box, axes, out) => {
+      if (k !== 1 || !props.some((p) => touches(size, box, toLight(axes, ...p.pose.position, spot).u, spot.v, 1))) return;
+      out.push(...still);
     },
     dispose: () => {
-      for (const m of meshes) m.dispose();
+      for (const m of [...meshes, ...still]) m.dispose();
+      stillMaterial.dispose();
       material.dispose();
     },
   };

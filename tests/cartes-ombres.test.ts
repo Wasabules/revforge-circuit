@@ -7,6 +7,8 @@ import { inBox, plantBands } from '../src/maps/scene/plants.ts';
 import { partState } from '../src/maps/scene/decor.ts';
 import { SUN, installSunChunks } from '../src/maps/scene/sunChunks.ts';
 import { sunDirection } from '../src/maps/scene/sky.ts';
+import { propLayer } from '../src/maps/scene/props.ts';
+import { chunkDistance } from '../src/maps/scene/grass.ts';
 import type { V3 } from '../src/cars/kit/vec.ts';
 
 const SUNS: V3[] = [[-58, 31], [206, 21], [222, 44], [-112, 50], [38, 24]].map(([azimuth, elevation]) => sunDirection({ azimuth, elevation } as Parameters<typeof sunDirection>[0]));
@@ -220,7 +222,7 @@ describe('d’une cascade à l’autre, dans le nuanceur', () => {
     expect(begin).toContain('getShadow( directionalShadowMap[ i ]');
     expect(vertex).toContain('vDirectionalShadowCoord[ i ] = directionalShadowMatrix[ i ] * shadowWorldPosition;');
     // Chaque matière éclairée désigne le même tableau, même après la copie que three fait de ses uniformes.
-    for (const name of ['lambert', 'standard', 'physical'] as const) expect(THREE.UniformsUtils.clone(THREE.ShaderLib[name].uniforms).uSun.value).toBe(SUN);
+    for (const name of ['lambert', 'standard', 'physical'] as const) expect(THREE.UniformsUtils.clone(THREE.ShaderLib[name].uniforms).uSunMaps.value).toBe(SUN);
   });
 });
 
@@ -310,5 +312,59 @@ describe('les passages de finesse', () => {
     const near = band(null, [100, 140]);
     expect(partState(near, 10, 40)).toBe('solid');
     expect(partState(near, 110, 5)).toBe('fading');
+  });
+});
+
+describe('les objets renversables dans la deuxième cascade', () => {
+  const props = [0, 1, 2].map((k) => ({ kind: 'cone' as const, pose: { position: [10 * k, 0, 0] as V3, heading: 0 } }));
+  const size = cascadeSizes('medium', 0.5, 0.0004, 0.14)[1]!, axes = lightAxes(SUNS[0]);
+  const loose = (l: ReturnType<typeof propLayer>): [number, boolean][] => {
+    const out: [number, boolean][] = [];
+    l.loose((p, fresh) => out.push([p[0], fresh]));
+    return out;
+  };
+  it('en place, leur ombre est avec celle du décor ; un tassement n’y change rien', () => {
+    const l = propLayer(props), out: THREE.Mesh[] = [];
+    l.set(1, [10.01, 0, -0.02], [1, 0, 0, 0]);
+    expect(loose(l)).toEqual([]);
+    l.collect(1, size, toLight(axes, 10, 0, 0, spot(0, 0)), axes, out);
+    expect(out.length).toBe(1);
+    out.length = 0;
+    for (const k of [0, 2]) l.collect(k, size, toLight(axes, 10, 0, 0, spot(0, 0)), axes, out);
+    l.collect(1, size, toLight(axes, 900, 900, 0, spot(0, 0)), axes, out);
+    expect(out.length).toBe(0);
+  });
+  it('renversé, il quitte le décor une fois, et se suit', () => {
+    const l = propLayer(props), out: THREE.Mesh[] = [];
+    l.set(2, [21, 0.5, 0.3], [0.9, 0.1, 0.3, 0]);
+    expect(loose(l)).toEqual([[21, true]]);
+    l.set(2, [25, 0.5, 0.1], [0.9, 0.1, 0.3, 0]);
+    expect(loose(l)).toEqual([[25, false]]);
+    l.collect(1, size, toLight(axes, 10, 0, 0, spot(0, 0)), axes, out);
+    const m = new THREE.Matrix4();
+    (out[0] as THREE.InstancedMesh).getMatrixAt(2, m);
+    expect(m.determinant()).toBe(0);
+    (out[0] as THREE.InstancedMesh).getMatrixAt(1, m);
+    expect(m.determinant()).toBeCloseTo(1, 9);
+  });
+  it('une carte qui n’est plus vraie se refait sans urgence, une seule fois', () => {
+    const f = new Follower(size);
+    f.step(spot(0, 0), 0.016);
+    f.done();
+    expect(f.step(spot(0, 0), 0.016)).toBe('rest');
+    f.refresh();
+    expect(f.step(spot(0, 0), 0.016)).toBe('start');
+    expect(f.front).not.toBeNull();
+    f.done();
+    expect(f.step(spot(0, 0), 0.016)).toBe('rest');
+  });
+});
+
+describe('l’herbe', () => {
+  it('une case se sème avant que son point le plus proche ne soit à portée', () => {
+    expect(chunkDistance(0, 0, 8, 4, 4)).toBe(0);
+    expect(chunkDistance(1, 0, 8, 4, 4)).toBe(4);
+    expect(chunkDistance(-2, 0, 8, 4, 4)).toBe(12);
+    expect(chunkDistance(1, 1, 8, 4, 4)).toBeCloseTo(Math.hypot(4, 4), 12);
   });
 });

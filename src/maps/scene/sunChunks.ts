@@ -19,7 +19,7 @@ export const CASCADES = 3;
 const PARS = /* glsl */ `
 #if defined( USE_SHADOWMAP ) && NUM_DIR_LIGHT_SHADOWS > 1 && defined( SHADOWMAP_TYPE_PCF )
 	#define SUN_CASCADES
-	uniform vec4 uSun[ 9 ];
+	uniform vec4 uSunMaps[ 9 ];
 	// Ce que les cascades ne couvrent pas (0 : tout est lu dans une carte ; 1 : rien).
 	float gSunOut = 0.0;
 	#define SUN_TAP( X, Y ) textureLod( m, vec3( X, Y, c.z ), 0.0 )
@@ -39,6 +39,8 @@ const PARS = /* glsl */ `
 		float d = w0.x * SUN_TAP( p0.x, p2.y ) + 7.0 * SUN_TAP( p1.x, p2.y ) + w2.x * SUN_TAP( p2.x, p2.y );
 		return ( w0.y * a + 7.0 * b + w2.y * d ) / 144.0;
 	}
+	// Au niveau le plus bas, une lecture comparée, lissée par la carte graphique entre quatre pixels.
+	float sunLow( sampler2DShadow m, vec2 n, vec3 c ) { return uSunMaps[ 8 ].y > 2.0 ? sunPcf3( m, n, c ) : SUN_TAP( c.x, c.y ); }
 	// Le rayon réduit dans ce qu'on lit d'une cascade, au carré : un carré aux coins ronds.
 	float sunReach( vec2 p, vec4 f ) {
 		vec2 a = ( p - f.xy ) * f.zw;
@@ -54,25 +56,25 @@ const PARS = /* glsl */ `
 		return c;
 	}
 	float sunShadow() {
-		if ( uSun[ 7 ].w < 0.5 ) {
+		if ( uSunMaps[ 7 ].w < 0.5 ) {
 			gSunOut = 1.0;
 			return 1.0;
 		}
 		vec3 c = vDirectionalShadowCoord[ 0 ].xyz;
-		vec2 r = vec2( 1.0, uSun[ 8 ].x );
-		float f = sunReach( c.xy, uSun[ 0 ] ), lit = 1.0;
+		vec2 r = vec2( 1.0, uSunMaps[ 8 ].x );
+		float f = sunReach( c.xy, uSunMaps[ 0 ] ), lit = 1.0;
 		if ( f < 1.0 ) {
-			vec3 p = sunBias( c, uSun[ 3 ].w );
-			lit = uSun[ 8 ].y > 4.0 ? sunPcf5( directionalShadowMap[ 0 ], uSun[ 7 ].x * r, p ) : sunPcf3( directionalShadowMap[ 0 ], uSun[ 7 ].x * r, p );
+			vec3 p = sunBias( c, uSunMaps[ 3 ].w );
+			lit = uSunMaps[ 8 ].y > 4.0 ? sunPcf5( directionalShadowMap[ 0 ], uSunMaps[ 7 ].x * r, p ) : sunLow( directionalShadowMap[ 0 ], uSunMaps[ 7 ].x * r, p );
 		}
 		if ( f > 0.0 ) {
-			vec3 m = c * uSun[ 3 ].xyz + uSun[ 4 ].xyz;
-			float g = sunReach( m.xy, uSun[ 1 ] ), next = 1.0;
-			if ( g < 1.0 ) next = sunPcf3( directionalShadowMap[ 1 ], uSun[ 7 ].y * r, sunBias( m, uSun[ 4 ].w ) );
+			vec3 m = c * uSunMaps[ 3 ].xyz + uSunMaps[ 4 ].xyz;
+			float g = sunReach( m.xy, uSunMaps[ 1 ] ), next = 1.0;
+			if ( g < 1.0 ) next = sunPcf3( directionalShadowMap[ 1 ], uSunMaps[ 7 ].y * r, sunBias( m, uSunMaps[ 4 ].w ) );
 			if ( g > 0.0 ) {
-				vec3 l = c * uSun[ 5 ].xyz + uSun[ 6 ].xyz;
-				float h = sunReach( l.xy, uSun[ 2 ] ), last = 1.0;
-				if ( h < 1.0 ) last = sunPcf3( directionalShadowMap[ 2 ], uSun[ 7 ].z * r, sunBias( l, uSun[ 5 ].w ) );
+				vec3 l = c * uSunMaps[ 5 ].xyz + uSunMaps[ 6 ].xyz;
+				float h = sunReach( l.xy, uSunMaps[ 2 ] ), last = 1.0;
+				if ( h < 1.0 ) last = sunLow( directionalShadowMap[ 2 ], uSunMaps[ 7 ].z * r, sunBias( l, uSunMaps[ 5 ].w ) );
 				next = mix( next, mix( last, 1.0, h ), g );
 				gSunOut = f * g * h;
 			}
@@ -144,5 +146,5 @@ export function installSunChunks(): void {
 	shadow *= receiveShadow ? sunShadow() : 1.0;
 
 	#elif NUM_DIR_LIGHT_SHADOWS > 0`);
-  for (const [name, lib] of Object.entries(THREE.ShaderLib)) if (lib.uniforms.directionalShadowMatrix || name === 'physical') lib.uniforms.uSun = { value: SUN };
+  for (const [name, lib] of Object.entries(THREE.ShaderLib)) if (lib.uniforms.directionalShadowMatrix || name === 'physical') lib.uniforms.uSunMaps = { value: SUN };
 }
