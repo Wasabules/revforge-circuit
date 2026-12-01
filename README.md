@@ -22,7 +22,7 @@ The game is available in English and French.
 
 ## Try it
 
-You need Node 24 or later and a browser with WebGL 2 and `AudioWorklet`.
+You need Node 22.12 or later and a browser with WebGL 2 and `AudioWorklet`.
 
 ```bash
 npm ci
