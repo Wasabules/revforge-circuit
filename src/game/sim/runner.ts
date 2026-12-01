@@ -19,7 +19,6 @@ interface Voice {
   port: MessagePort | null;
   car: number;
   generation: number;
-  lift: boolean;
 }
 
 export class Runner {
@@ -53,7 +52,7 @@ export class Runner {
         this.due = 0;
         break;
       case 'sound': {
-        const v = (this.voices[m.slot] ??= { port: null, car: -1, generation: -1, lift: false });
+        const v = (this.voices[m.slot] ??= { port: null, car: -1, generation: -1 });
         if (m.port) v.port = m.port;
         v.car = m.car;
         v.generation = -1;
@@ -162,13 +161,6 @@ export class Runner {
       }
       const frame = vehicle.soundFrame();
       v.port.postMessage({ type: 'frame', bytes: frame.buffer }, [frame.buffer as ArrayBuffer]);
-      // Le pied levé, en prise et assez haut en régime : là où le son peut détoner.
-      const state = vehicle.carState();
-      const lift = state.throttle < 0.04 && state.rpm > 1700 && state.running;
-      if (lift !== v.lift) {
-        v.lift = lift;
-        v.port.postMessage({ type: 'lift', on: lift });
-      }
     }
   }
 
