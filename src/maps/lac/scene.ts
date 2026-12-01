@@ -25,7 +25,7 @@ import { Sky } from '../scene/sky.ts';
 import { snowOnPlants } from '../scene/snowyTrees.ts';
 import { SNOW, arch, baleWall, boat, drifted, fishing, hut, pier, sled, stake } from './decor.ts';
 import { iceAt, lakeAt, lakeGlsl } from './ice.ts';
-import { iceTexture } from './iceTexture.ts';
+import { crackTexture } from '../scene/cracks.ts';
 import { maskTexture, snowTexture } from './snowTexture.ts';
 import { BERM, GRIP, ICE_CELL, ICE_NX, ICE_NY, LAC, LINKS, RING, SHEETS, land, type LacMap } from './map.ts';
 
@@ -296,7 +296,7 @@ export async function lacScene(map: LacMap, options: MapSceneOptions): Promise<B
   };
   const shade = bakeShade(LAC, 2.5, map.plants, sky.direction, map.huts);
   await breathe();
-  const ice = iceTexture(), snow = snowTexture(sky.direction, WIND), mask = maskTexture(map), blow = { value: 0 };
+  const ice = crackTexture(), snow = snowTexture(sky.direction, WIND), mask = maskTexture(map), blow = { value: 0 };
   await breathe();
   const material = withUniforms(groundMaterial({
     ambient: sky.ambient,

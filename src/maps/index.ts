@@ -17,6 +17,7 @@ export const MAPS: readonly MapEntry[] = [
   entry('essais', async () => (await import('./essais/map.ts')).buildEssais(), async (m, o) => (await import('./essais/scene.ts')).essaisScene(m, o)),
   entry('foret', async () => (await import('./foret/map.ts')).buildForet(), async (m, o) => (await import('./foret/scene.ts')).foretScene(m, o)),
   entry('lac', async () => (await import('./lac/map.ts')).buildLac(), async (m, o) => (await import('./lac/scene.ts')).lacScene(m, o)),
+  entry('carriere', async () => (await import('./carriere/map.ts')).buildCarriere(), async (m, o) => (await import('./carriere/scene.ts')).carriereScene(m, o)),
 ];
 
 /** Les noms, dans les deux langues. */
@@ -27,10 +28,12 @@ export const MAP_NAMES: Partial<Record<MapId, { fr: string; en: string }>> = {
   essais: { fr: 'Centre d’essais', en: 'Proving Ground' },
   foret: { fr: 'Spéciale de la Héronnière', en: 'Héronnière Stage' },
   lac: { fr: 'Lac de Givre', en: 'Lac de Givre' },
+  carriere: { fr: 'La Carrière', en: 'The Quarry' },
 };
 
 /** Ce que sont les revêtements d'une carte, quand leur nom de physique ne le dit pas. */
 export const MAP_GROUNDS: Partial<Record<MapId, Partial<Record<GroundName, { fr: string; en: string }>>>> = {
+  carriere: { gravel: { fr: 'piste de terre', en: 'dirt track' }, gravelTrap: { fr: 'éboulis', en: 'loose rock' } },
   lac: { gravel: { fr: 'neige et glace', en: 'snow and ice' }, grass: { fr: 'poudreuse', en: 'powder snow' }, gravelTrap: { fr: 'bourrelets de neige', en: 'snow banks' } },
 };
 

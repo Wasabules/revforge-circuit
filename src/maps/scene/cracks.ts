@@ -1,7 +1,7 @@
-// Ce que la glace a dedans, en une texture répétable : R, les grandes fentes ; V, les craquelures ; B, les bulles ; A, les voiles de givre.
+// Des fentes et des bulles, en une texture répétable (la glace d'un lac, l'argile séchée) : R, les grandes fentes ; V, les craquelures ; B, les bulles ; A, des voiles.
 import * as THREE from 'three';
 import { Rng, clamp, smooth } from '../kit/num.ts';
-import { tileFbm } from '../scene/textures.ts';
+import { tileFbm } from './textures.ts';
 
 /** Des cellules répétables : la distance au bord de la cellule (la médiatrice des deux germes les plus proches), au germe, et l'identité. */
 function cells(size: number, count: number, seed: number, jitter: number): { edge: Float32Array; f1: Float32Array; id: Float32Array } {
@@ -44,7 +44,7 @@ function cells(size: number, count: number, seed: number, jitter: number): { edg
   return { edge, f1, id };
 }
 
-export function iceTexture(size = 384): THREE.DataTexture {
+export function crackTexture(size = 384): THREE.DataTexture {
   const n = size * size;
   const big = cells(size, 4, 11, 0.95), mid = cells(size, 9, 12, 0.95), fine = cells(size, 23, 13, 0.95), drops = cells(size, 26, 14, 0.8), specks = cells(size, 44, 15, 0.9);
   const warp = tileFbm(size, 6, 4, 21), mask = tileFbm(size, 4, 4, 22), cloud = tileFbm(size, 3, 6, 23), hair = tileFbm(size, 48, 3, 24);
