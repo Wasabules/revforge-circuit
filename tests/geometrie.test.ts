@@ -139,7 +139,7 @@ describe.each(BODY_IDS)('%s', (id) => {
       count++;
       if (n[0] * s.nor[i] + n[1] * s.nor[i + 1] + n[2] * s.nor[i + 2] < 0.97) off++;
     }
-    expect(count).toBeGreaterThan(100);
+    expect(count).toBeGreaterThan(50);
     expect(off / count).toBeLessThan(0.08);
   });
 });

@@ -98,7 +98,7 @@ export class BodyKit {
     return this.cutArches(endSheet(this.F, this.lines, -1));
   }
   top(front: Fn, rear: Fn, inset = 0, inside?: number): Panel {
-    return topSheet(this.F, this.lines.edge, front, rear, this.lines.step, { inset, inside });
+    return topSheet(this.F, this.lines.edge, front, rear, this.lines.step, { inset: this.lod >= 2 ? 0 : inset + (inset > 0.0018 ? 0.0008 : 0), inside });
   }
   cutArches(g: Panel): Panel {
     let r = g;

@@ -331,6 +331,9 @@ export class CarModel {
     g[GLOW.drl] = state.lights ? 3.2 : 0.03;
     g[GLOW.tail] = state.lights ? 1.1 : 0.01;
     g[GLOW.stop] = state.brake > 0.02 ? 6 : 0.0;
+    // De loin, un feu n'est plus qu'une tache : veilleuse et stop s'y ajoutent.
+    g[GLOW.farTail] = g[GLOW.tail] * 0.7 + g[GLOW.stop];
+    g[GLOW.farHead] = state.lights ? 2.2 : 0.02;
     g[GLOW.reverse] = state.reverse ? 4 : 0;
     g[GLOW.indicator] = state.indicatorLeft || state.indicatorRight ? 4 : 0;
     g[GLOW.dash] = state.lights ? 0.55 : 0.1;

@@ -13,8 +13,8 @@ export interface Look {
 }
 
 /** Les voyants : ce que la commande allume. L'indice est celui de l'uniforme `uGlow` du matériau. */
-export const GLOW = { none: 0, head: 1, drl: 2, tail: 3, stop: 4, reverse: 5, indicator: 6, dash: 7, heat: 8 } as const;
-export const GLOWS = 9;
+export const GLOW = { none: 0, head: 1, drl: 2, tail: 3, stop: 4, reverse: 5, indicator: 6, dash: 7, heat: 8, farTail: 9, farHead: 10 } as const;
+export const GLOWS = 11;
 
 const toLinear = (c: number): number => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4);
 export function rgb(hex: number): V3 {

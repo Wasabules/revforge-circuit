@@ -38,7 +38,7 @@ export function lamp(kit: BodyKit, g: Panel, knife: Field, o: LampSpec): Panel {
   if (inside.t.length === 0) return rest;
   const bezel = o.bezel ?? { color: 0x0c0d0f, rough: 0.3, metal: 0.2 };
   if (kit.lod >= 2) {
-    kit.trim(inside, o.far ?? { color: 0xaab2ba, rough: 0.1, metal: 0.4 });
+    kit.trim(inside, o.far ? { ...o.far, glow: GLOW.farTail } : { color: 0xaab2ba, rough: 0.1, metal: 0.4, glow: GLOW.farHead });
     return rest;
   }
   const rim = o.rim ?? 0;
