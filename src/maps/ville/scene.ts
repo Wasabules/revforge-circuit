@@ -107,7 +107,7 @@ export async function villeScene(map: VilleMap, options: MapSceneOptions): Promi
     return b.kind === 'built' || (b.kind === 'quay' && x > CANAL.x1 + 1);
   };
   const lamps = bakeLamps(allLamps, CITY, 1, (x, y) => terrain.height(x, y), built, {
-    pale: 0.56, tight: 0.7, moon: { toward: sky.direction, color: new THREE.Color().setHex(sky.style.sun, THREE.SRGBColorSpace).multiplyScalar(sky.style.sunPower * 1.5), height: 16 },
+    pale: 0.72, tight: 0.7, moon: { toward: sky.direction, color: new THREE.Color().setHex(sky.style.sun, THREE.SRGBColorSpace).multiplyScalar(sky.style.sunPower * 1.5), height: 16 },
   });
   const glows: Glow[] = [], mirrored: Glow[] = [];
   for (const l of map.lamps) {
