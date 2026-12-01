@@ -168,6 +168,12 @@ export class CliffLayer implements Layer, ShadowSource {
           if (ub - ua < 0.25) continue;
           const A = colAt(ua), leanA = A.lean, spanA = A.span, footA = A.z0, dipA = A.dz, fullA = bed.top + dipA, highA = A.z1;
           const B = colAt(ub), leanB = B.lean, spanB = B.span, footB = B.z0, dipB = B.dz, fullB = bed.top + dipB, highB = B.z1;
+          const away = near(B.x, B.y);
+          // De loin, un lit tendre ne se voit pas : le bloc du dessus descend jusqu'à celui du dessous.
+          if (bed.soft && away > 60) {
+            prev = null;
+            continue;
+          }
           // En haut, un front finit en marches : un bloc garde son dessus le long du banc, abaissé d'un bout à l'autre, ou il n'est pas là.
           const cut = Math.max(0, fullA - highA, fullB - highB);
           // Il descend jusqu'à ce qui le porte : si le banc du dessous s'arrête là, le bloc est plus haut, et rien ne flotte.
@@ -210,7 +216,7 @@ export class CliffLayer implements Layer, ShadowSource {
           // Les joints penchent ; l'arête du haut est cassée, plus ou moins à chaque point.
           const tall = Math.min(za1 - za0, zb1 - zb0);
           const tiltA = k === 0 ? 0 : 0.5 * (hash2(k, j + seed, 979) - 0.5) * (za1 - za0), tiltB = 0.5 * (hash2(k + 1, j + seed, 979) - 0.5) * (zb1 - zb0);
-          const away = near(B.x, B.y), fine = away < 27 && !bed.soft, some = away < 60 && !bed.soft;
+          const fine = away < 27 && !bed.soft, some = away < 60 && !bed.soft;
           const nu = Math.max(1, Math.round((ub - ua) / (fine ? 1.3 : some ? 2.4 : 5))), nv = fine ? Math.max(1, Math.round(tall / 0.95)) : some && tall > 1.7 ? 2 : 1;
           // L'arête cassée a sa rangée, sauf de loin.
           const top = some ? nv + 1 : nv;

@@ -136,12 +136,12 @@ describe('la Carrière, son sol', () => {
     const style = { ground: (_x: number, _y: number, _z: number, _s: number, out: Float32Array) => void out.fill(1), cell: 2, tile: 64 };
     const extent = ribbonExtent(map.flat, 0, 4);
     const terrain = terrainTiles(map.flat, [extent], PIT, style, new THREE.MeshBasicMaterial());
-    fitLod(terrain, (x, y) => map.flat.terrain.height(x, y), 2, 0.7);
+    fitLod(terrain, (x, y) => map.flat.terrain.height(x, y), 2, 0.62);
     const tiles = [...terrain, ...ribbonTiles(map.flat, 0, extent, { ground: style.ground, tile: 60, step: 1 }, new THREE.MeshBasicMaterial())];
     expect(map.scrubs.length).toBeGreaterThan(900);
     const steps = [150, 330, 700];
     // Le pied est enfoui de 8 % de la hauteur : de près, il reste sous le sol ; de loin, il n'en sort pas d'un pixel (un millième de la distance).
-    for (const [distance, allowed] of [[0, 0.005], [106, 0.1], [331, 0.33], [701, 0.7]] as const) {
+    for (const [distance, allowed] of [[0, 0.005], [94, 0.09], [331, 0.33], [701, 0.7]] as const) {
       const at = drawnGround(tiles, steps, distance);
       let high = -9, deep = 0, missing = 0, where = '';
       for (const b of map.scrubs) {

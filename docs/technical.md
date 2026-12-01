@@ -161,4 +161,15 @@ ground tiles and their material. The low level has the same grass, sparser. `scr
 between bare and covered ground and what moving the eye changes; a verge point coming closer; the difference between frames, motion compensated;
 and a film.
 
+Lac de Givre (`src/maps/lac`) and the Quarry (`src/maps/carriere`) add two optional fields to a scene: `MapScene.trail`, what wheels throw up and leave
+behind on a surface (dust, chips, track), and `MapScene.skin`, the thickness drawn above the physics ground (powder snow), on which the tracks lie. A
+slippery surface is gravel or grass with a reduced `grip`, never asphalt: the tyre would squeal on it. `MAP_GROUNDS` says what to call it. Their shared
+modules are in `src/maps/scene`: `extra.ts` (the uniforms a map gives the ground), `drift.ts` (wind-blown powder and dust), `cracks.ts` (cracked ice and
+clay), `snowyTrees.ts` (snow on a plantation, and full conifers at mid distance), `scrub.ts` (bushes whose foot is below ground, at a single level of
+detail) and `lod.ts` (a terrain tile only takes large cells when they follow its relief, so nothing floats over an edge). The lake's mountains
+(`mountains.ts`) are a mesh of rings whose relief carries the ridges and gullies, with the crests' shadow baked in; the shader adds the rock bands and
+spreads the snow by slope and exposure. The quarry's faces (`faces.ts`) are blocks set on shared beds, each with its own offset, skew and broken edge, cut
+more or less finely depending on how far the track is. `tests/cartes-pieds.ts` measures the foot of every plant against the drawn ground, level by
+level; `tests/cartes-departs.test.ts`, that no start ends against a wall.
+
 Walls do not deform, and neither do cars. Touch controls are basic.

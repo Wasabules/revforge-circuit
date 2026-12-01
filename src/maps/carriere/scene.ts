@@ -365,7 +365,7 @@ vec3 paintTone(float s, float d, float e) {
   await breathe();
   const ribbons = ribbonTiles(flat, 0, extent, { ground: cover, tile: 63, step: 1 }, material.material);
   const terrain = terrainTiles(flat, [extent], PIT, { ground: cover, cell: 2, tile: 64 }, material.terrain);
-  fitLod(terrain, (x, y) => flat.terrain.height(x, y), 2, 0.7);
+  fitLod(terrain, (x, y) => flat.terrain.height(x, y), 2, 0.62);
   scene.addGround(
     material,
     terrain,
@@ -399,7 +399,7 @@ vec3 paintTone(float s, float d, float e) {
   scene.add(leaf);
   if (q !== 'low') {
     scene.add(new GrassLayer(map.groundModel, {
-      radius: q === 'high' ? 56 : 42, chunk: 8, perChunk: q === 'high' ? 130 : 72, tint: 0xf2dca6, uniforms: leaf.uniforms,
+      radius: q === 'high' ? 56 : 42, chunk: 8, perChunk: q === 'high' ? 130 : 72, tint: 0xf2dca6, uniforms: leaf.uniforms, sparse: q !== 'high',
       kinds: [{ cell: CELL.dead, width: 0.5, height: 0.4 }, { cell: CELL.tall, width: 0.5, height: 0.55 }, { cell: CELL.heather, width: 0.6, height: 0.34 }],
       pick: (x, y, _s, r, slope) => {
         if (slope > 0.7) return null;
