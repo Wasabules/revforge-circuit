@@ -521,7 +521,7 @@ export function buildCarriere(): CarriereMap {
   const gates = [12, 150, 330, 560, T('Premier lacet, haut').mid, 960, T('Second lacet, haut').mid, 1300, T('La Corne').mid, 1640, 1800].map((s) => Math.round(s)).filter((s, i, a) => s < L - 30 && (i === 0 || s > a[i - 1] + 30));
   const route = routeOf(road, { step: 3, gates });
   const free = (x: number, y: number, heading: number): ReturnType<typeof poseOn> => ({ position: [x, y, flat.height(x, y)], heading });
-  const spawns = [poseOn(flat, road, 2, 0), poseOn(flat, road, L - 9, 2), poseOn(flat, road, L - 9, -2), poseOn(flat, road, T('Coude Est').s1 + 10, 0), poseOn(flat, road, T('Premier lacet, haut').s1 + 30, 0), poseOn(flat, road, T('La Corne').s0 - 40, 0), free(40, -90, 1.2), free(-70, -70, 2)];
+  const spawns = [poseOn(flat, road, 2, 0), poseOn(flat, road, L - 9, 2), poseOn(flat, road, L - 9, -2), poseOn(flat, road, T('Coude Est').s1 + 10, 0), poseOn(flat, road, T('Premier lacet, haut').s1 + 84, 0), poseOn(flat, road, T('La Corne').s0 - 40, 0), free(40, -90, 1.2), free(-70, -70, 2)];
   return {
     ...finishMap('carriere', model, { bounds: { x0: box.x0 + 30, x1: box.x1 - 30, y0: box.y0 + 30, y1: box.y1 - 30 }, walls, posts, props, spawns, routes: [route], rescue: rescueOn(route) }),
     ground, groundModel: model, flat,
