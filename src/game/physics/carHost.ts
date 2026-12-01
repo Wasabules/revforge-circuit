@@ -2,7 +2,8 @@
 // À chaque pas, la brique véhicule de Revforge reçoit l'état de la caisse et le sol sous chaque roue, et rend la force et le couple à
 // appliquer dans ce même pas. Les chocs s'ajoutent entre les vitesses et les positions (world.ts).
 import type { Revforge, RevforgeVehicle, TyreName, VehicleInput, VehicleOutput } from '#revforge';
-import { physicsFor, presetOf, CAR_PRESETS, type BodyId, type CarPhysics } from '../../cars/index.ts';
+import { physicsFor, presetOf, CAR_PRESETS } from '../../cars/library.ts';
+import type { BodyId, CarPhysics } from '../../cars/physics.ts';
 import type { GameMap } from '../../maps/types.ts';
 import { Body } from './body.ts';
 import { cross, orientationOn, rotate, smoothstep, spinBody, unrotate, type Vec } from './linear.ts';

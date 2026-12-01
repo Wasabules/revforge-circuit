@@ -1,0 +1,93 @@
+// Le pilote des adversaires : il vise un point de la trajectoire devant lui (pure pursuit), tient la vitesse que permettent les virages, s'écarte
+// de ce qui roule moins vite devant, et demande à être reposé s'il reste planté.
+import type { CarHost } from '../physics/carHost.ts';
+import { clamp } from '../physics/linear.ts';
+import type { RacingLine } from './line.ts';
+
+export class RouteDriver {
+  index = 0;
+  private side = 0;
+  private stuck = 0;
+  /** Le pilote veut être remis sur la piste. */
+  lost = false;
+
+  constructor(
+    readonly line: RacingLine,
+    readonly skill: number,
+  ) {}
+
+  reset(x: number, y: number): void {
+    let d2 = Infinity;
+    for (let k = 0; k < this.line.n; k++) {
+      const d = (this.line.x[k] - x) ** 2 + (this.line.y[k] - y) ** 2;
+      if (d < d2) {
+        d2 = d;
+        this.index = k;
+      }
+    }
+    this.side = 0;
+    this.stuck = 0;
+    this.lost = false;
+  }
+
+  drive(car: CarHost, cars: readonly CarHost[], dt: number): void {
+    const l = this.line, b = car.body, a = b.axes;
+    const c = car.controls;
+    const m = car.vehicle.mount;
+    const at = (k: number): number => (l.closed ? ((k % l.n) + l.n) % l.n : clamp(k, 0, l.n - 1));
+    const px = b.position[0] + a[0] * m.axleXM[1], py = b.position[1] + a[1] * m.axleXM[1];
+    let d2 = Infinity, near = this.index;
+    for (let o = -3; o < 14; o++) {
+      const k = at(this.index + o);
+      const d = (l.x[k] - px) ** 2 + (l.y[k] - py) ** 2;
+      if (d < d2) {
+        d2 = d;
+        near = k;
+      }
+    }
+    this.index = near;
+    if (d2 > 60 * 60) this.lost = true;
+    const v = car.forwardSpeed;
+    // Qui roule devant : on s'écarte du côté où il y a de la place, et on lève si l'on ne passe pas.
+    let want = 0, cap = Infinity;
+    for (const o of cars) {
+      if (o === car) continue;
+      const dx = o.body.position[0] - b.position[0], dy = o.body.position[1] - b.position[1];
+      const ahead = dx * a[0] + dy * a[1], side = dx * a[3] + dy * a[4];
+      const close = v - (o.body.velocity[0] * a[0] + o.body.velocity[1] * a[1]);
+      if (ahead < -3 || ahead > 10 + Math.max(0, 2.2 * close) || Math.abs(side) > 3) continue;
+      const room = l.half[near] - 1.4;
+      const offset = (b.position[0] - l.x[near]) * l.nx[near] + (b.position[1] - l.y[near]) * l.ny[near];
+      const go = side > 0 || offset > room - 0.5 ? -1 : 1;
+      want = go * 2.6;
+      if (ahead > 2 && ahead < 5.5 + 0.9 * Math.max(close, 0) && Math.abs(side) < 1.9) cap = Math.min(cap, Math.max(0, v - close - 0.5));
+    }
+    this.side += clamp(want - this.side, -2.2 * dt, 2.2 * dt);
+    // Le point visé.
+    let ahead = Math.max(5, 0.62 * Math.abs(v) + 1.5), k = near;
+    while (ahead > 0) {
+      ahead -= l.ds[k] || 1;
+      k = at(k + 1);
+      if (!l.closed && k === l.n - 1) break;
+    }
+    const lim = Math.max(l.half[k] - 1.5, 0.2);
+    const base = this.side;
+    const tx = l.x[k] + l.nx[k] * clamp(base, -lim, lim), ty = l.y[k] + l.ny[k] * clamp(base, -lim, lim);
+    const dx = tx - px, dy = ty - py;
+    const fx = dx * a[0] + dy * a[1], fy = dx * a[3] + dy * a[4];
+    const curvature = (2 * fy) / Math.max(fx * fx + fy * fy, 1);
+    const limit = m.maxSteerRad * 0.95;
+    const understeer = 1 + (v * v) / 900;
+    const road = clamp(Math.atan(m.wheelbaseM * curvature * understeer), -limit, limit);
+    const target = road * m.steeringRatio;
+    c.steeringWheelRad += clamp(target - c.steeringWheelRad, -11 * dt, 11 * dt);
+    const speed = Math.min(l.speed[near], l.speed[at(near + 1)], cap) * this.skill;
+    const e = speed - v;
+    c.throttle = clamp(0.35 * e + 0.12, 0, 1);
+    c.brake = e < -0.6 ? clamp(-0.16 * e, 0, 1) : 0;
+    if (c.brake > 0) c.throttle = 0;
+    c.handbrake = 0;
+    this.stuck = Math.abs(v) < 1 ? this.stuck + dt : 0;
+    if (this.stuck > 4) this.lost = true;
+  }
+}

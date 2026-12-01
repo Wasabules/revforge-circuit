@@ -1,0 +1,97 @@
+// Ce qui passe entre la physique (dans un worker, ou dans la page) et l'affichage : les messages, et la disposition d'un instantané, un seul
+// tableau de nombres réutilisé d'un envoi à l'autre.
+import type { ShiftModeName, TyreName } from '#revforge';
+import type { MapId } from '../../maps/types.ts';
+import type { CarSetup } from '../physics/carHost.ts';
+
+// ── L'instantané ──
+export const HEAD = {
+  time: 0, wall: 1, cars: 2, sparks: 3, props: 4, stepMs: 5, stepWorstMs: 6, awake: 7,
+  lapState: 8, lapTime: 9, lastLap: 10, bestLap: 11, gate: 12, delta: 13, laps: 14, routeIndex: 15, sector: 16, sectorDelta: 17, sectorAt: 18, gates: 19,
+  scale: 20, behind: 21, steps: 22, wrongWay: 23,
+} as const;
+export const HEAD_SIZE = 32;
+
+export const CAR = {
+  position: 0, orientation: 3, velocity: 7, angular: 10, acceleration: 13,
+  rpm: 16, idleRpm: 17, redlineRpm: 18, gear: 19, gears: 20, engineThrottle: 21, load: 22, boost: 23, clutch: 24, flags: 25, selector: 26, speed: 27,
+  steeringWheel: 28, throttle: 29, brake: 30, handbrake: 31, aids: 32, impact: 33, steeringTorque: 34, yawTarget: 35, sideslip: 36, coolantC: 37,
+  oilC: 38, fuelLph: 39, reversing: 40, roof: 41, torqueNm: 42, powerKw: 43, turboRpm: 44, manual: 45, rescues: 46,
+} as const;
+export const CAR_HEAD = 48;
+export const WHEEL = {
+  center: 0, spin: 3, omega: 4, steer: 5, camber: 6, slipRatio: 7, slipAngle: 8, slipX: 9, slipY: 10, load: 11, fx: 12, fy: 13, peakX: 14, peakY: 15,
+  gripUsed: 16, travel: 17, travelMs: 18, relief: 19, driveNm: 20, brakeNm: 21, brake: 22, contact: 23, surface: 24, point: 25,
+} as const;
+export const WHEEL_SIZE = 28;
+export const CAR_SIZE = CAR_HEAD + 4 * WHEEL_SIZE;
+export const MAX_CARS = 8;
+export const SPARK_SIZE = 8;
+export const MAX_SPARKS = 12;
+export const PROP_SIZE = 8;
+export const MAX_PROPS = 64;
+export const SPARKS_AT = HEAD_SIZE + MAX_CARS * CAR_SIZE;
+export const PROPS_AT = SPARKS_AT + MAX_SPARKS * SPARK_SIZE;
+export const SNAPSHOT_SIZE = PROPS_AT + MAX_PROPS * PROP_SIZE;
+
+export const carAt = (k: number): number => HEAD_SIZE + k * CAR_SIZE;
+export const wheelAt = (car: number, i: number): number => carAt(car) + CAR_HEAD + i * WHEEL_SIZE;
+
+// ── Les commandes ──
+/** Ce que fait le joueur : des touches, une manette ou un écran tactile. Les pédales et le volant d'un clavier se dosent au pas de la physique. */
+export interface PlayerInput {
+  keys: boolean;
+  /** Touches : −1 (droite), 0 ou 1 (gauche) ; manette : le stick, de −1 à 1 (positif à gauche). */
+  steer: number;
+  throttle: number;
+  brake: number;
+  handbrake: number;
+}
+
+export interface Aids {
+  abs: boolean;
+  traction: boolean;
+  stability: boolean;
+}
+
+export interface PlayerSettings {
+  manual: boolean;
+  shiftMode: ShiftModeName;
+  aids: Aids;
+  steeringAssist: boolean;
+  /** Boîte automatique : la pédale de frein tenue à l'arrêt passe la marche arrière. */
+  autoReverse: boolean;
+  tyre: TyreName;
+}
+
+export type Command =
+  | { name: 'shift'; direction: 1 | -1 }
+  | { name: 'reverse' }
+  | { name: 'crank' }
+  | { name: 'rescue' }
+  | { name: 'restart' }
+  | { name: 'place'; x: number; y: number; heading: number; speed: number };
+
+/** Le meilleur tour gardé : son temps, et le temps à chaque point du tracé (pour l'écart continu). */
+export interface BestLap {
+  seconds: number;
+  gates: number[];
+  trace: Float32Array;
+}
+
+export type ToSim =
+  | { type: 'init'; wasm: ArrayBuffer | null; map: MapId | 'secours'; cars: CarSetup[]; settings: PlayerSettings; best: BestLap | null; opponents: number; skill: number }
+  | { type: 'input'; input: PlayerInput }
+  | { type: 'settings'; settings: PlayerSettings }
+  | { type: 'command'; command: Command }
+  | { type: 'scale'; scale: number }
+  | { type: 'pause'; paused: boolean }
+  | { type: 'sound'; car: number; port: MessagePort | null }
+  | { type: 'recycle'; buffer: ArrayBuffer }
+  | { type: 'stop' };
+
+export type FromSim =
+  | { type: 'ready'; cars: number; ms: number }
+  | { type: 'snapshot'; buffer: ArrayBuffer }
+  | { type: 'best'; best: BestLap }
+  | { type: 'error'; message: string };
