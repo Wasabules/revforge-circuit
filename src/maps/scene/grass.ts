@@ -53,10 +53,10 @@ export const GROWN_AT = 0.5;
 export const BORN_FROM = 0.5;
 /** Une case se sème avant d'être à portée (part de la portée, et mètres) : de quoi les étaler. */
 const AHEAD = 0.1, AHEAD_M = 3;
-/** Une case à moins de tant de la portée se sème tout de suite, si elle est en vue. */
+/** Une case à moins de tant de la portée se sème dans l'image même, si elle est en vue. */
 const URGENT_M = 1.2;
-/** Le temps que les semis prennent à une image (ms), et quand il en manque en vue de côté. */
-const BUDGET_MS = 0.9, HURRY_MS = 3;
+/** Le temps que les semis prennent à une image (ms), quand il en manque hors du champ, et au plus, après un saut de caméra : rien n'arrête l'image. */
+const BUDGET_MS = 0.9, HURRY_MS = 2.5, JUMP_MS = 20;
 
 /** Ce qui reste de la hauteur d'une touffe née à `born`, vue de `distance`. La même règle que le nuanceur. */
 export function grassGrowth(distance: number, born: number): number {
@@ -158,7 +158,7 @@ export class GrassPlan {
   readonly visible: Float32Array;
   private readonly depth: Float32Array;
   shown = 0;
-  /** Ce qu'a semé le dernier pas, en cases ; ce qui reste à semer, et ce qui, à portée, manque en vue. */
+  /** Ce qu'a semé le dernier pas, en cases ; ce qui reste à semer. */
   sown = 0;
   waiting = 0;
 
@@ -190,7 +190,7 @@ export class GrassPlan {
   /** L'œil est en (x, y), `eyeZ` au-dessus : sème ce qu'il faut, puis range ce qui se voit. `wide` : en vue, le regard pouvant tourner ; `inView` : en vue. */
   step(x: number, y: number, eyeZ: number, inView: InView, wide: InView): void {
     const start = this.clock();
-    let queued = 0, late = 0;
+    let queued = 0, late = 0, urgent = 0;
     this.sown = 0;
     for (let k = 0; k < this.levels.length; k++) {
       const l = this.levels[k], c = l.chunk;
@@ -202,15 +202,15 @@ export class GrassPlan {
         if (slack > l.ahead - l.reach) continue;
         let haste = slack / l.reach;
         if (slack < URGENT_M) {
-          const cx = (i + 0.5) * c, cy = (j + 0.5) * c, z = this.heightAt(cx, cy);
-          // Ce qui est à portée et en vue se sème sans attendre : rien ne manque jamais devant l'œil.
-          if (inView(cx, cy, z, 1.5 * c)) {
-            this.fill(k, i, j, row);
-            continue;
+          const cx = (i + 0.5) * c, cy = (j + 0.5) * c, z = this.heightAt(cx, cy), r = c + 2;
+          // Ce qui est à portée et en vue passe d'abord, du plus près au plus loin ; puis ce qu'un coup d'œil montrerait.
+          if (inView(cx, cy, z, r)) {
+            haste = slack + l.reach - 1e5;
+            urgent++;
+          } else {
+            late++;
+            if (wide(cx, cy, z, r)) haste -= 10;
           }
-          // Puis ce qu'un coup d'œil montrerait.
-          late++;
-          if (wide(cx, cy, z, 1.5 * c)) haste -= 10;
         }
         this.queueRow[queued] = row;
         this.queueHaste[queued] = haste;
@@ -218,10 +218,12 @@ export class GrassPlan {
         this.queueJ[queued++] = j;
       }
     }
-    // Le reste s'étale, du plus pressé au moins pressé.
+    // En vue, tout de suite, à moins d'un saut de caméra où tout manque ; le reste s'étale, du plus pressé au moins pressé.
     const budget = late ? HURRY_MS : BUDGET_MS;
     let left = queued;
-    for (let n = 0; left > 0 && (n === 0 || this.clock() - start < budget); n++) {
+    for (let n = 0; left > 0; n++) {
+      const spent = this.clock() - start;
+      if (n > 0 && spent >= (n < urgent ? JUMP_MS : budget)) break;
       let best = -1;
       for (let q = 0; q < queued; q++) if (this.queueRow[q] >= 0 && (best < 0 || this.queueHaste[q] < this.queueHaste[best])) best = q;
       const row = this.queueRow[best];

@@ -212,18 +212,22 @@ describe('le semis', () => {
       expect(total / 900).toBeLessThan(6);
     }
   });
-  it('trouve tout en place après un saut de caméra, et rattrape le reste sans à-coup', () => {
+  it('trouve le proche en place après un saut de caméra, le lointain trois images plus tard, sans jamais arrêter l’image', () => {
     const r = runner(sizes[0]);
     for (let f = 0; f < 60; f++) r.step(f, 0, 0);
-    const before = r.plan.sown;
-    expect(before).toBeLessThan(4);
+    expect(r.plan.sown).toBeLessThan(5);
+    const near = (x: number, y: number, h: number): InView => { const w = wedge(x, y, h, 0.79); return (cx, cy, z, q) => Math.hypot(cx - x, cy - y) < 22 && w(cx, cy, z, q); };
     r.step(900, 400, 2.2);
+    expect(holes(r.plan, 900, 400, near(900, 400, 2.2))).toBe(0);
+    expect(r.plan.sown).toBeLessThan(36);
+    for (let f = 0; f < 3; f++) r.step(900, 400, 2.2);
     expect(holes(r.plan, 900, 400, wedge(900, 400, 2.2, 0.79))).toBe(0);
     // Le regard qui tourne trouve aussi ce qu'il découvre.
     for (let f = 1; f < 40; f++) {
       const h = 2.2 + 0.05 * f;
       r.step(900, 400, h);
       expect(holes(r.plan, 900, 400, wedge(900, 400, h, 0.79))).toBe(0);
+      expect(r.plan.sown).toBeLessThan(12);
     }
     for (let f = 0; f < 60; f++) r.step(900, 400, 4.2);
     expect(r.plan.waiting).toBe(0);

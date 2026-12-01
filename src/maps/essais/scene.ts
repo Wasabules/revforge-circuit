@@ -210,7 +210,7 @@ vec3 paintTone(float s, float d, float e) { return vec3(0.78, 0.78, 0.75); }
   const leaf = new PlantLayer(map.plants, { near: q === 'low' ? 24 : q === 'high' ? 70 : 42, middle: q === 'low' ? 60 : q === 'high' ? 170 : 105, far: 1700, sun: sky.direction, sunColor: 0xfff4dc, ambient: sky.ambient });
   scene.add(leaf);
   scene.add(new GrassLayer(ground, {
-    radius: q === 'high' ? 60 : q === 'low' ? 32 : 42, chunk: 8, perChunk: q === 'high' ? 200 : q === 'low' ? 60 : 130, kinds: GRASS_KINDS, tint: 0xd8e0b4, uniforms: leaf.uniforms,
+    radius: q === 'high' ? 60 : q === 'low' ? 32 : 42, chunk: 8, perChunk: q === 'high' ? 170 : q === 'low' ? 60 : 130, kinds: GRASS_KINDS, tint: 0xd8e0b4, uniforms: leaf.uniforms,
     pick: (x, y, _s, r) => {
       if (paved(x, y) < 1.5 || clearance(ground, x, y) < 1) return null;
       const wild = smooth(-0.1, 0.4, fbm(x / 46, y / 46, 2, 5));

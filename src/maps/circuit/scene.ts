@@ -177,7 +177,7 @@ export async function circuitScene(map: CircuitMap, options: MapSceneOptions): P
   const G = lookIndex('grass'), M = lookIndex('meadow'), D = lookIndex('dirt');
   const inside = (x: number, y: number): boolean => x > -420 && x < 660 && y > -710 && y < 128;
   /** Où l'herbe est haute (0 à 1) : tondue au bord de la piste. Le sol y a la teinte des prés, les touffes y sont grandes. */
-  const tall = (x: number, y: number): number => smooth(-0.15, 0.4, fbm(x / 46, y / 46, 2, 5)) * smooth(1.5, 7, clearance(ground, x, y));
+  const tall = (x: number, y: number, c = clearance(ground, x, y)): number => (c < 1.5 ? 0 : smooth(-0.15, 0.4, fbm(x / 46, y / 46, 2, 5)) * smooth(1.5, 7, c));
   const cover = (x: number, y: number, _z: number, slope: number, out: Float32Array): void => {
     out.fill(0);
     let wild = Math.max(smooth(-0.1, 0.35, fbm(x / 120, y / 120, 2, 77)), 0.7 * tall(x, y));
@@ -261,12 +261,13 @@ vec3 paintTone(float s, float d, float e) { return vec3(0.80, 0.79, 0.75); }
   const leaf = new PlantLayer(map.plants, { near: q === 'low' ? 24 : q === 'high' ? 70 : 42, middle: q === 'low' ? 60 : q === 'high' ? 170 : 110, far: 2200, sun: sky.direction, sunColor: 0xffecc8, ambient: sky.ambient });
   scene.add(leaf);
   scene.add(new GrassLayer(ground, {
-    radius: q === 'high' ? 62 : q === 'low' ? 34 : 46, chunk: 8, perChunk: q === 'high' ? 230 : q === 'low' ? 70 : 150, kinds: GRASS_KINDS, tint: 0xd8e2b6,
+    radius: q === 'high' ? 62 : q === 'low' ? 34 : 46, chunk: 8, perChunk: q === 'high' ? 190 : q === 'low' ? 70 : 150, kinds: GRASS_KINDS, tint: 0xd8e2b6,
     uniforms: leaf.uniforms,
     pick: (x, y, _s, r) => {
       // Tondu au bord de la piste, où le tapis suffit ; haut et fleuri plus loin.
-      if (clearance(ground, x, y) < 1.5) return null;
-      const wild = tall(x, y);
+      const c = clearance(ground, x, y);
+      if (c < 1.5) return null;
+      const wild = tall(x, y, c);
       if (r < 0.12 + 0.4 * wild) return { kind: 1, scale: 0.4 + 0.45 * wild + 0.4 * r };
       return r > 0.965 ? { kind: 2, scale: 0.7 } : { kind: 0, scale: 0.5 + 0.5 * r };
     },
