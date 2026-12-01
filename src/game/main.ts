@@ -181,6 +181,7 @@ async function main(): Promise<void> {
     pause.close();
     controls.driving = false;
     controls.release();
+    $('touch').hidden = true;
     sound.setQuiet(true);
     session?.dispose();
     session = null;
@@ -245,6 +246,19 @@ async function main(): Promise<void> {
     }
   }
 
+  // Au doigt : trois boutons, et les deux pouces conduisent (voir Controls.bindTouch).
+  const touchBar = $('touch');
+  for (const [key, action] of [['key.pause', 'pause'], ['key.camera', 'camera'], ['key.rescue', 'rescue']] as const) {
+    const b = document.createElement('button');
+    b.addEventListener('click', () => controls.push(action));
+    touchBar.append(b);
+    const name = (): void => {
+      b.textContent = t(key);
+    };
+    name();
+    onLang(name);
+  }
+
   // Le regard autour, à la souris tenue.
   let drag: { x: number; y: number } | null = null;
   canvas.addEventListener('pointerdown', (e) => {
@@ -305,6 +319,7 @@ async function main(): Promise<void> {
     last = now;
     if (session && !loading) {
       for (const a of controls.take()) act(a);
+      touchBar.hidden = controls.source !== 'touch' || session.paused;
       session.frame(now);
       // Le regard revient quand on lâche la souris.
       if (!drag && session.rig) {

@@ -106,3 +106,58 @@ test('quatre voitures, en anglais puis en français, sans erreur', async ({ page
   expect(r.time).toBeGreaterThan(2);
   expect(errors).toEqual([]);
 });
+
+test('la manette et l’écran tactile conduisent', async ({ page }) => {
+  const errors = watch(page);
+  // Une manette standard, sans la vraie : gâchette droite à fond, stick à gauche.
+  await page.addInitScript(() => {
+    const pad = { index: 0, id: 'essai', connected: true, mapping: 'standard', axes: [0, 0, 0, 0], buttons: Array.from({ length: 17 }, () => ({ pressed: false, touched: false, value: 0 })), timestamp: 0 };
+    (globalThis as unknown as { pad: unknown }).pad = pad;
+    Object.defineProperty(navigator, 'getGamepads', { value: () => [pad] });
+  });
+  await page.goto('jeu.html?secours&map=secours&car=compact&opponents=0&nopause=1&quality=low');
+  await ready(page);
+  await page.locator('#home > .go').click();
+  await racing(page);
+  await page.evaluate(() => {
+    const e = new Event('gamepadconnected') as Event & { gamepad: unknown };
+    e.gamepad = (globalThis as unknown as { pad: unknown }).pad;
+    window.dispatchEvent(e);
+    const pad = (globalThis as unknown as { pad: { buttons: { value: number }[]; axes: number[] } }).pad;
+    pad.buttons[7].value = 1;
+    pad.axes[0] = -0.5;
+  });
+  await page.waitForTimeout(3500);
+  const a = await page.evaluate(() => {
+    const g = (globalThis as unknown as { game: { report(): { speedKmh: number }; client: { view: Float64Array } } }).game;
+    return { speed: g.report().speedKmh, wheel: g.client.view[32 + 28] };
+  });
+  expect(a.speed).toBeGreaterThan(15);
+  // Le stick à gauche tourne le volant à gauche.
+  expect(a.wheel).toBeGreaterThan(0.02);
+  // Y change de caméra.
+  await page.evaluate(() => {
+    const pad = (globalThis as unknown as { pad: { buttons: { value: number }[] } }).pad;
+    pad.buttons[7].value = 0;
+    pad.buttons[3].value = 1;
+  });
+  await page.waitForTimeout(300);
+  expect((await report(page)).camera).toBe('hood');
+  // Un doigt à droite accélère.
+  await page.evaluate(() => {
+    const pad = (globalThis as unknown as { pad: { axes: number[]; buttons: { value: number }[] } }).pad;
+    pad.axes[0] = 0;
+    pad.buttons[3].value = 0;
+    (globalThis as unknown as { game: { act(a: string): void } }).game.act('rescue');
+    const stage = document.getElementById('stage')!;
+    const touch = { identifier: 1, target: stage, clientX: innerWidth * 0.9, clientY: innerHeight * 0.7 };
+    const e = new Event('touchstart', { cancelable: true }) as Event & { changedTouches: unknown[] };
+    e.changedTouches = [touch];
+    stage.dispatchEvent(e);
+  });
+  await page.waitForTimeout(2500);
+  expect((await report(page)).speedKmh).toBeGreaterThan(8);
+  await expect(page.locator('#touch button')).toHaveCount(3);
+  await expect(page.locator('#touch')).toBeVisible();
+  expect(errors).toEqual([]);
+});

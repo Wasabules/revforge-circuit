@@ -19,12 +19,14 @@ attribute vec3 along;
 varying vec2 vUv;
 varying vec4 vTint;
 varying float vAlpha;
+varying float vSeed;
 #include <common>
 #include <fog_pars_vertex>
 void main() {
   vUv = position.xy * 2.0;
   vTint = tint;
   vAlpha = shape.z;
+  vSeed = float(gl_InstanceID) * 7.31;
   vec4 mvPosition = viewMatrix * vec4(at, 1.0);
   vec2 q = position.xy * shape.x;
   float c = cos(shape.y), s = sin(shape.y);
@@ -49,17 +51,26 @@ const PARTICLE_FRAGMENT = `
 varying vec2 vUv;
 varying vec4 vTint;
 varying float vAlpha;
+varying float vSeed;
 uniform float uLight;
 #include <common>
 #include <fog_pars_fragment>
+float hash2(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7)) + vSeed) * 43758.5453); }
+float noise2(vec2 p) {
+  vec2 i = floor(p), f = fract(p);
+  f = f * f * (3.0 - 2.0 * f);
+  return mix(mix(hash2(i), hash2(i + vec2(1.0, 0.0)), f.x), mix(hash2(i + vec2(0.0, 1.0)), hash2(i + vec2(1.0, 1.0)), f.x), f.y);
+}
 void main() {
   float r = length(vUv);
   // Douceur 1 : une bouffée, dense au milieu ; 0 : un éclat net ; négative : une lumière, qui n'attend pas celle du jour.
   float soft = clamp(vTint.w, 0.0, 1.0);
-  float puff = smoothstep(1.0, 0.1, r + 0.12 * sin(vUv.x * 5.0 + vUv.y * 3.0) * soft);
+  float cloud = noise2(vUv * 2.2) * 0.62 + noise2(vUv * 4.9) * 0.38;
+  float puff = smoothstep(1.0, 0.05, r + (cloud - 0.5) * 0.75 * soft) * (0.55 + 0.75 * cloud);
   float a = mix(step(r, 0.85), puff * puff, soft) * vAlpha;
   if (a < 0.003) discard;
-  vec3 color = vTint.w < 0.0 ? vTint.rgb : vTint.rgb * uLight;
+  // Le bas d'une bouffée est à l'ombre de son haut.
+  vec3 color = vTint.w < 0.0 ? vTint.rgb : vTint.rgb * uLight * mix(1.0, 0.78 + 0.3 * cloud, soft);
   gl_FragColor = vec4(color, a);
   #include <tonemapping_fragment>
   #include <colorspace_fragment>
@@ -468,12 +479,12 @@ export class Effects {
         const mark = clamp((slip - 0.9) / 5, 0, 1) * clamp(loadShare, 0.15, 1) * clamp(view[w + WHEEL.gripUsed] * 1.4 - 0.7, 0, 1);
         this.marks.lay(id, x, y, z, left.x, left.z, half, 0.7 * Math.sqrt(mark) * (mark > 0.004 ? 1 : 0), 0.012, 0.012, 0.013);
         const burn = clamp((power - 9000) / 45000, 0, 1) * clamp((slip - 1.6) / 2.5, 0, 1);
-        this.debt[id] += burn * 46 * dt;
+        this.debt[id] += burn * 52 * dt;
         while (this.debt[id] > 1) {
           this.debt[id] -= 1;
           const spread = half * (Math.random() * 2 - 1);
-          const shade = 0.6 + Math.random() * 0.14;
-          this.particles.spawn(Kind.smoke, x + left.x * spread, y + 0.1, z + left.z * spread, vx * 0.16 + (Math.random() - 0.5) * 0.8, 0.35 + Math.random() * 0.6, -vy * 0.16 + (Math.random() - 0.5) * 0.8, 0.22, 1.5 + burn * 1.3, 0.07 + 0.2 * burn, 1 + Math.random() * 1.2, shade, shade, shade * 1.02, 1);
+          const shade = 0.52 + Math.random() * 0.16;
+          this.particles.spawn(Kind.smoke, x + left.x * spread, y + 0.1, z + left.z * spread, vx * 0.16 + (Math.random() - 0.5) * 0.8, 0.35 + Math.random() * 0.6, -vy * 0.16 + (Math.random() - 0.5) * 0.8, 0.2 + 0.15 * Math.random(), 1.4 + burn * 1.5, 0.05 + 0.16 * burn, 0.9 + Math.random() * 1.4, shade, shade, shade * 1.02, 1);
         }
       }
     }
