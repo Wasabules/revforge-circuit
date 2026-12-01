@@ -20,7 +20,7 @@ import { SeaLayer, bakeSeaFloor } from '../scene/sea.ts';
 import { Sky } from '../scene/sky.ts';
 import { SailLayer, isles, lighthouse, roadside } from './details.ts';
 import { ShrubLayer, type Shrub } from './flora.ts';
-import { ALONG, ROCK, STEPS, backCountry, brow, buildLand, setStreets } from './land.ts';
+import { ALONG, NEARER, ROCK, stepsAt as landSteps, backCountry, brow, buildLand, setStreets } from './land.ts';
 import { HUMPS, WORKS } from './layout.ts';
 import { BOX, PATCHES, PATCH_STEP, VAULTS, VIADUCT_JOINTS, type CornicheMap } from './map.ts';
 import { across, stepAt } from './ribbons.ts';
@@ -157,13 +157,14 @@ export async function cornicheScene(map: CornicheMap, options: MapSceneOptions):
       asphalt: [0x5f5d5a, 0x767370, 0.9], concrete: [0xb3aa9a, 0xc6beae, 0.85], gravel: [0xb5a78f, 0xcfc2aa, 0.95], dirt: [0x8f7b60, 0xab9576, 0.97],
       grass: [0x424d2a, 0x5d6535, 0.97], meadow: [0x8a7d50, 0xa89a69, 0.97], rock: [0xb0a08a, 0xd6c9b2, 0.93], kerb: [0x8a8a86, 0x8a8a86, 0.7],
     },
-    wear: 0.45, shade, shadeBox: BOX, glsl: ROCK.glsl + PATCH_GLSL, areas: ROCK.areas + AREAS(map), paint: PAINT(map),
+    wear: 0.45, shade, shadeBox: BOX, glsl: ROCK.glsl + PATCH_GLSL, areas: ROCK.areas(q === 'low') + AREAS(map), paint: PAINT(map),
   });
-  for (const m of [material.material, material.terrain, material.fine]) deepen(m, 'corniche', ROCK.shade);
+  const near = q === 'low' ? NEARER : 1;
+  for (const m of [material.material, material.terrain, material.fine]) deepen(m, `corniche-${near}`, ROCK.shade(near));
   scene.addGround(material, [], []);
   const town = main.point(5390, 8);
   setStreets({ x: town[0], y: town[1], r: 120 });
-  const land = await buildLand(map, { material: material.terrain, flank: material.material, breathe });
+  const land = await buildLand(map, { near, material: material.terrain, flank: material.material, breathe });
   scene.add(land);
   scene.add({ object: backCountry(map, material.terrain) });
   await breathe();
@@ -205,7 +206,7 @@ export async function cornicheScene(map: CornicheMap, options: MapSceneOptions):
     for (let i = 0; i < a.count; i++) a.setX(i, a.getX(i) + OLD);
     land.add(t, [160, 420]);
   }
-  land.merge(STEPS);
+  land.merge(landSteps(near));
   for (const t of isles(material.terrain)) land.add(t, [1500]);
   land.gather(1100);
   land.add(brow(map, WORKS.tunnel[0], 1, 12.8, material.material), []);

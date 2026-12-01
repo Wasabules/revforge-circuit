@@ -169,6 +169,9 @@ function openSpans(map: CornicheMap, k: 0 | 1, side: 1 | -1): [number, number][]
 
 /** Où une tuile passe à la finesse suivante (m, de l'œil à son bord), et où ses sommets y sont déjà allés, en douceur : avant ce passage. */
 export const STEPS: readonly number[] = [420, 1100, 2300];
+/** Les mêmes, plus près, en qualité basse ; le nuanceur a la même part. */
+export const NEARER = 0.55;
+export const stepsAt = (k: number): readonly number[] => STEPS.map((v) => v * k);
 const MORPH: readonly (readonly [number, number])[] = [[275, 362], [820, 1035]];
 export const MORPH_SCALE = 16;
 
@@ -181,7 +184,8 @@ export const ROCK = {
 float gRock = 0.0, gBed = 0.0, gJoint = 0.0, gWall = 0.0;
 vec3 gRockTone = vec3(1.0);
 `,
-  areas: /* glsl */ `
+  /** `simple` : ni joints ni lits minces. */
+  areas: (simple: boolean): string => /* glsl */ `
   bool wall = max(an.x, an.y) > 0.62 * an.z;
   // Le long d'un flanc, l'abscisse de sa route : elle ne saute pas quand la paroi tourne. Ailleurs, l'axe le plus proche.
   float along = s != 0.0 && e > 20.0 ? s : an.x > an.y ? gp.y : gp.x;
@@ -192,7 +196,7 @@ vec3 gRockTone = vec3(1.0);
   }
   if (e > 20.0 && wMat[3] + wMat[4] + wMat[5] > 0.35) {
     // La garrigue : des touffes sombres sur l'herbe sèche et la terre.
-    float tuft = texture2D(uNoise, gp / 10.3).g * 0.58 + texture2D(uNoise, gp.yx / 27.0 + 0.4).r * 0.42;
+    float tuft = ${simple ? 'texture2D(uNoise, gp / 10.3).g' : 'texture2D(uNoise, gp / 10.3).g * 0.58 + texture2D(uNoise, gp.yx / 27.0 + 0.4).r * 0.42'};
     float scrub = smoothstep(0.43, 0.62, tuft + 0.16 * (n1.b - 0.5)) * smoothstep(3.2, 1.2, texel) + 0.46 * smoothstep(1.2, 3.2, texel);
     float bare = wMat[3] + wMat[5], soil = wMat[4];
     wMat[4] = min(1.0, soil * (0.3 + 0.7 * scrub) + 0.55 * bare * scrub);
@@ -204,13 +208,15 @@ vec3 gRockTone = vec3(1.0);
     float lod = log2(max(texel, length(vec2(dFdx(vGround.z), dFdy(vGround.z)))) * 256.0 / 13.0);
     float b0 = textureLod(uNoise, vec2(zt / 13.0, 0.13), lod).r, b1 = textureLod(uNoise, vec2((zt + 0.3) / 13.0, 0.13), lod).r;
     float c0 = textureLod(uNoise, vec2(zt / 41.0, 0.57), lod - 1.6).g;
-    // Les joints verticaux changent de banc en banc.
+    float j0 = 0.6, j1 = 0.6;
+${simple ? '' : `    // Les joints verticaux changent de banc en banc.
     float bank = floor(zt / 2.7 + 3.0 * (c0 - 0.5));
-    float j0 = textureLod(uNoise, vec2(along / 13.0, bank * 0.37), lod).g, j1 = textureLod(uNoise, vec2((along + 0.35) / 13.0, bank * 0.37), lod).g;
-    float close = 1.0 - smoothstep(0.25, 1.2, texel);
+    j0 = textureLod(uNoise, vec2(along / 13.0, bank * 0.37), lod).g;
+    j1 = textureLod(uNoise, vec2((along + 0.35) / 13.0, bank * 0.37), lod).g;
+`}    float close = 1.0 - smoothstep(0.25, 1.2, texel);
     // De près, des lits minces, qui changent peu à peu le long de la paroi.
     float thin = 0.0, thinTone = 0.5;
-    if (close > 0.0) {
+    if (${simple ? 'false' : 'close > 0.0'}) {
       float at2 = along / 46.0 + 0.11 * (n1.r - 0.5);
       float f0 = textureLod(uNoise, vec2(zt / 4.7, at2), lod + 1.4).b, f1 = textureLod(uNoise, vec2((zt + 0.07) / 4.7, at2), lod + 1.4).b;
       thin = (f0 - f1) * 4.2 * close;
@@ -227,13 +233,13 @@ vec3 gRockTone = vec3(1.0);
     }
   }`,
   /** Ce que la matière de three en fait. Et dans les sommets : le passage en douceur à la finesse suivante (voir `morphs`). */
-  shade(s: THREE.WebGLProgramParametersWithUniforms): void {
+  shade: (k: number) => (s: THREE.WebGLProgramParametersWithUniforms): void => {
     s.vertexShader = s.vertexShader
       .replace('void main() {', 'attribute vec4 aMorph;\nattribute vec4 aMorphN;\nvoid main() {')
       .replace('#include <beginnormal_vertex>', `float morphK = 0.0;
 if (aMorphN.w < 0.75) {
   float away = distance(position, vec3(cameraPosition.x, -cameraPosition.z, cameraPosition.y));
-  morphK = aMorphN.w < 0.4 ? smoothstep(${MORPH[0][0].toFixed(1)}, ${MORPH[0][1].toFixed(1)}, away) : smoothstep(${MORPH[1][0].toFixed(1)}, ${MORPH[1][1].toFixed(1)}, away);
+  morphK = aMorphN.w < 0.4 ? smoothstep(${(k * MORPH[0][0]).toFixed(1)}, ${(k * MORPH[0][1]).toFixed(1)}, away) : smoothstep(${(k * MORPH[1][0]).toFixed(1)}, ${(k * MORPH[1][1]).toFixed(1)}, away);
 }
 vec3 objectNormal = mix(normal, aMorphN.xyz, morphK);`)
       .replace('#include <project_vertex>', `transformed += aMorph.xyz * ${MORPH_SCALE.toFixed(1)} * morphK;
@@ -260,6 +266,8 @@ vExtra.y += aMorph.w * morphK;
 };
 
 export interface LandStyle {
+  /** La part des distances où l'on change de finesse. */
+  near?: number;
   material: THREE.Material;
   flank: THREE.Material;
   breathe: () => Promise<void>;
@@ -847,7 +855,7 @@ async function terrain(map: CornicheMap, layer: LandLayer, style: LandStyle): Pr
   let done = 0;
   for (let j = 0; j < ty; j++) for (let i = 0; i < tx; i++) {
     if (!fine[j * tx + i]) continue;
-    make(BOX.x0 + i * size, BOX.y0 + j * size, CELL, TILE, () => false, STEPS, 4, 6);
+    make(BOX.x0 + i * size, BOX.y0 + j * size, CELL, TILE, () => false, stepsAt(style.near ?? 1), 4, 6);
     if (++done % 12 === 0) await style.breathe();
   }
   // Le reste de la carte, par carrés d'un kilomètre ; troués là où le pas fin est passé.
