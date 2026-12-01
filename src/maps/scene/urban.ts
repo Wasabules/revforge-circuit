@@ -375,6 +375,17 @@ const TONES: Record<keyof typeof URBAN, readonly [number, number]> = {
   asphalt: [0x303134, 0x434448], cobble: [0x4f4b47, 0x746d64], slab: [0x6f6d69, 0x85827b], granite: [0x85827d, 0x9a968f], grass: [0x1f2917, 0x343c22], paver: [0x6d655b, 0x867c6e], concrete: [0x77756f, 0x8d8a83],
 };
 
+/** L'enrobé renvoie les phares bien mieux qu'une surface mate ne le ferait au ras du sol : la loi de Lambert, relevée. */
+const grazing = THREE.ShaderChunk.lights_lambert_pars_fragment.replace('float dotNL = saturate( dot( geometryNormal, directLight.direction ) );', 'float dotNL = 2.2 * pow( saturate( dot( geometryNormal, directLight.direction ) ), 0.62 );');
+if (!grazing.includes('2.2 * pow')) throw new Error('three a changé : lights_lambert_pars_fragment');
+
+/** La lune est cuite avec les réverbères : le sol ne lit ni sa lumière ni ses ombres. Les phares, eux, l'éclairent. */
+const noMoon = ((): string => {
+  const c = THREE.ShaderChunk.lights_fragment_begin, at = c.indexOf('#if ( NUM_DIR_LIGHTS > 0 ) && defined( RE_Direct )');
+  if (at < 0) throw new Error('three a changé : lights_fragment_begin');
+  return `${c.slice(0, at)}#if 0${c.slice(at + '#if ( NUM_DIR_LIGHTS > 0 ) && defined( RE_Direct )'.length)}`;
+})();
+
 export function urbanMaterial(o: UrbanStyle): { ground: THREE.MeshLambertMaterial; paint: THREE.MeshLambertMaterial; dispose(): void } {
   const lin = (hex: number): THREE.Color => new THREE.Color().setHex(hex, THREE.SRGBColorSpace);
   const tones = (Object.keys(URBAN) as (keyof typeof URBAN)[]).flatMap((k) => (o.tones?.[k] ?? TONES[k]).map(lin));
@@ -382,7 +393,7 @@ export function urbanMaterial(o: UrbanStyle): { ground: THREE.MeshLambertMateria
     uDetail: { value: detailTexture() }, uNoise: { value: noiseTexture() }, uTone: { value: tones }, uWet: { value: o.wet }, uPuddle: { value: o.puddles },
     ...o.ambient, ...o.lamps, ...o.mirror, ...o.cars,
   };
-  const taps = o.quality === 'low' ? 2 : o.quality === 'high' ? 5 : 4;
+  const taps = o.quality === 'low' ? 2 : o.quality === 'high' ? 5 : 3;
   const make = (paint: boolean): THREE.MeshLambertMaterial => {
     const m = new THREE.MeshLambertMaterial(paint ? { transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -10 } : {});
     m.onBeforeCompile = (s) => {
@@ -450,7 +461,7 @@ vec4 layerAt(int l, vec2 uv, vec2 uv2, float blend) {
   vec4 a = texture(uDetail, vec3(uv, float(l)));
   return blend <= 0.0 ? a : mix(a, texture(uDetail, vec3(uv2, float(l))), blend);
 }
-float cellHash(vec2 c) { return fract(sin(dot(c, vec2(12.99, 78.23))) * 43758.5); }
+float cellHash(vec2 c) { vec3 p = fract(vec3(c.xyx) * 0.1031); p += dot(p, p.yzx + 33.33); return fract((p.x + p.y) * p.z); }
 ${o.glsl ?? ''}`)
         .replace('#include <map_fragment>', `
 {
@@ -510,7 +521,7 @@ ${o.glsl ?? ''}`)
     vec4 t = layerAt(4, uv, uv2, blend);
     c = mix(uTone[8], uTone[9], clamp(0.5 + (n2.r - 0.5) + 0.7 * (n1.r - 0.5), 0.0, 1.0)) * (0.5 + t.r);
     slope = (t.ba - 0.5) * 1.2;
-    wet *= 0.25;
+    wet = 0.0;
     rough = 0.9;
   } else if (kind == 5) {
     // La place : des bandes de pavés sciés, un motif de rues croisées.
@@ -559,15 +570,16 @@ ${paint ? `
         .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
 vec3 flatN = normal;
 normal = normalize(normal + normalize(vEx) * gSlope.x + normalize(vEy) * gSlope.y);`)
+        .replace('#include <lights_lambert_pars_fragment>', grazing)
+        .replace('#include <lights_fragment_begin>', noMoon)
         .replace('#include <lights_fragment_maps>', SKY_AMBIENT)
         .replace('#include <envmap_fragment>', '')
         .replace('#include <aomap_fragment>', `{
   float under = underCars(vGround.xy);
-  // Les phares : l'enrobé renvoie vers eux plus qu'un mur blanc ne le ferait au ras.
-  reflectedLight.directDiffuse *= 2.6;
   reflectedLight.indirectDiffuse *= vUrban.z * under;
   vec3 wn = inverseTransformDirection(normal, viewMatrix);
-  reflectedLight.indirectDiffuse += lampLight(vGround, vec3(wn.x, -wn.z, wn.y)) * diffuseColor.rgb * RECIPROCAL_PI * (0.4 + 0.6 * vUrban.z) * under;
+  vec3 falls = lampLight(vGround, vec3(wn.x, -wn.z, wn.y));
+  reflectedLight.indirectDiffuse += falls * diffuseColor.rgb * RECIPROCAL_PI * (0.4 + 0.6 * vUrban.z) * under;
   // ── Ce que l'eau renvoie ──
   vec3 V = normalize(vViewPosition);
   // Un relief fin, vu au ras du sol, ne dit que la direction : on l'adoucit.
@@ -582,7 +594,7 @@ normal = normalize(normal + normalize(vEx) * gSlope.x + normalize(vEy) * gSlope.
   float up = clamp(rv.y, 0.0, 1.0);
   // Sous une voûte (occlusion forte), pas de ciel : la voûte éclairée.
   vec3 sky = mix(uSkyRim, uSkyUp * 0.8, smoothstep(0.0, 0.5, up));
-  sky = mix(sky, texture2D(uLampMap, (vGround.xy - uLampBox.xy) * uLampBox.zw).rgb * 0.035, smoothstep(0.75, 0.6, vUrban.z));
+  sky = mix(sky, falls * 0.035, smoothstep(0.75, 0.6, vUrban.z));
   vec3 seen = sky;
   if (uMirrorOn > 0.5) {
     vec4 q = uMirrorMatrix * vec4(vGround.x + rv.x * 20.0, vGround.z + rv.y * 20.0, -vGround.y + rv.z * 20.0, 1.0);
@@ -605,14 +617,6 @@ normal = normalize(normal + normalize(vEx) * gSlope.x + normalize(vEy) * gSlope.
       seen = sky * (1.0 - m.a) + m.rgb;
     }
   }
-  // La lune sur l'eau.
-#if NUM_DIR_LIGHTS > 0
-  vec3 L = directionalLights[0].direction, H = normalize(V + L);
-  float ndl = max(dot(rn, L), 0.0), ndh = max(dot(rn, H), 0.0);
-  float a2 = mix(0.09, 0.004, gPud);
-  float dd = ndh * ndh * (a2 - 1.0) + 1.0;
-  reflectedLight.directDiffuse += ndl * directionalLights[0].color * min(a2 / (PI * dd * dd), 6.0) * fres * 0.3 * mix(film, 1.0, gPud) * smoothstep(0.6, 0.75, vUrban.z);
-#endif
   // Ce qui se reflète ne se diffuse pas.
   reflectedLight.indirectDiffuse *= 1.0 - gain;
   reflectedLight.indirectDiffuse += seen * gain * (0.3 + 0.7 * under);

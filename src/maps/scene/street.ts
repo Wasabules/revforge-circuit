@@ -292,8 +292,8 @@ export function parkedCar(d: Decor, at: V3, heading: number, pitch: number, mode
   for (const sd of [-1, 1]) {
     const f = s.frames[1], e = s.frames[n - 2];
     // Les optiques, les feux, les rétroviseurs.
-    d.box(f[0] - 0.16, sd * 0.68 * f[4] - 0.16, f[2] - 0.16, f[0] + 0.05, sd * 0.68 * f[4] + 0.16, f[2] - 0.02, paint(0xa9b0b4, 0.08, 0.6), 'x');
-    d.box(e[0] - 0.06, sd * 0.74 * e[4] - 0.14, e[2] - 0.22, e[0] + 0.2, sd * 0.74 * e[4] + 0.14, e[2] - 0.04, paint(0x5a0f0d, 0.2), 'X');
+    d.box(f[0] - 0.12, sd * 0.7 * f[4] - 0.13, f[2] - 0.13, f[0] + 0.03, sd * 0.7 * f[4] + 0.13, f[2] - 0.03, paint(0x5d6468, 0.06, 0.6), 'x');
+    d.box(e[0] - 0.06, sd * 0.76 * e[4] - 0.12, e[2] - 0.2, e[0] + 0.16, sd * 0.76 * e[4] + 0.12, e[2] - 0.06, paint(0x4a0d0c, 0.2), 'X');
     const w = s.frames[3];
     d.box(w[0] - 0.32, sd * (w[4] + 0.09) - 0.08, w[2] + 0.02, w[0] - 0.2, sd * (w[4] + 0.09) + 0.08, w[2] + 0.14, body, '');
   }

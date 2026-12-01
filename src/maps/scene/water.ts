@@ -68,7 +68,7 @@ void main() {
   r.z = abs(r.z);
   float ndv = max(-dot(v, n), 0.02);
   float fres = 0.02 + 0.98 * pow(1.0 - ndv, 5.0);
-  vec3 seen = mix(uSkyRim, uSkyUp * 0.8, smoothstep(0.0, 0.5, r.z));
+  vec3 seen = mix(uSkyRim * 0.45, uSkyUp * 0.6, smoothstep(0.0, 0.4, r.z));
   if (uMirrorOn > 0.5) {
     vec4 q = uMirrorMatrix * vec4(vP.x + r.x * 45.0, vP.z + r.z * 45.0, -(vP.y + r.y * 45.0), 1.0);
     vec2 uv = q.xy / q.w;

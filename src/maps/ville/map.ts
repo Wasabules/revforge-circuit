@@ -244,7 +244,7 @@ export function buildVille(): VilleMap {
       if (s.lamp === 'arm' && streets.distance(x, y) > -2.5) continue;
       const heading = left + (side > 0 ? Math.PI : 0);
       if (s.lamp === 'mast') addLamp('mast', x, y, heading, { h: 7.6, arm: 1.7, color: s.id === 'quai' || s.id === 'verriers' ? LAMP_TONES.cold : s.id === 'butte' ? LAMP_TONES.sodium : s.id === 'arsenal' ? LAMP_TONES.white : LAMP_TONES.warm, power: 1.15, reach: 24, radius: 0.09 });
-      else if (s.lamp === 'lantern') addLamp('lantern', x, y, heading, { h: 4.3, arm: 0, color: LAMP_TONES.sodium, power: 0.42, reach: 17, radius: 0.08 });
+      else if (s.lamp === 'lantern') addLamp('lantern', x, y, heading, { h: 4.3, arm: 0, color: LAMP_TONES.sodium, power: 0.6, reach: 20, radius: 0.08 });
       else addLamp('arm', x, y, heading, { h: 6.2, arm: 1.5, color: LAMP_TONES.sodium, power: 0.62, reach: 20, radius: 0 });
     }
   }
@@ -255,7 +255,7 @@ export function buildVille(): VilleMap {
     if (free(x, y, 2.5)) addLamp('mast', x, y, a + Math.PI, { h: 8.6, arm: 1.9, color: LAMP_TONES.warm, power: 1.3, reach: 27, radius: 0.1 });
   }
   for (const [x, y] of [[362, 322], [448, 322], [362, 392], [448, 392], [405, 306], [405, 410], [405, 340], [405, 374]] as const) addLamp('lantern', x, y, 0, { h: 5, arm: 0, color: LAMP_TONES.warm, power: 1.1, reach: 24, radius: 0.09 });
-  for (let k = 0; k < 10; k++) addLamp('lantern', 250 + 46 * Math.cos((k * Math.PI) / 5), 212 + 40 * Math.sin((k * Math.PI) / 5), 0, { h: 4, arm: 0, color: LAMP_TONES.cold, power: 0.4, reach: 15, radius: 0.08 });
+  for (let k = 0; k < 10; k++) addLamp('lantern', 250 + 46 * Math.cos((k * Math.PI) / 5), 212 + 40 * Math.sin((k * Math.PI) / 5), 0, { h: 4.4, arm: 0, color: LAMP_TONES.cold, power: 0.8, reach: 22, radius: 0.08 });
   for (let x = TUNNEL.x0 + 4, k = 0; x < TUNNEL.x1 - 2; x += 8.5, k++) {
     const g = terrain.height(x, TUNNEL.y);
     lamps.push({ kind: 'ceiling', at: [x, TUNNEL.y, g + TUNNEL.height - 0.25], heading: 0, head: [x, TUNNEL.y + (k % 2 ? 1.6 : -1.6), g + TUNNEL.height - 0.35], color: LAMP_TONES.tunnel, power: 1, reach: 17 });

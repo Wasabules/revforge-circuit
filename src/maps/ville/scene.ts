@@ -73,7 +73,7 @@ export async function villeScene(map: VilleMap, options: MapSceneOptions): Promi
       const a: [number, number] = [x + ux * t, y + uy * t], b: [number, number] = [a[0] + ux * w, a[1] + uy * w], d = 12;
       const lot: Lot = { front: [a, b], back: [[a[0] - uy * d, a[1] + ux * d], [b[0] - uy * d, b[1] + ux * d]], length: w, district, floors: floors[0] + rng.int(floors[1] - floors[0] + 1), seed: Math.floor(rng.next() * 1e9), corner: false, prev: 0, next: 0 };
       const style = lotStyle(lot);
-      far.push({ lot, style: { ...style, shop: style.shop === 1 && rng.next() < 0.5 ? 0 : style.shop, lit: style.lit * 1.1 }, z: lift, low: lift - 3 });
+      far.push({ lot, style: { ...style, shop: style.shop === 1 && rng.next() < 0.5 ? 0 : style.shop, lit: style.lit * 1.1 }, z: lift, low: lift - 3, far: true });
       t += w;
     }
   };
@@ -86,12 +86,12 @@ export async function villeScene(map: VilleMap, options: MapSceneOptions): Promi
     row(-100, 730 + 75 * k, 1, 0, 1100, k % 2 ? 'works' : 'boulevard', [4 + k, 7 + k], 8 + 3 * k);
   }
   // Au bout des impasses.
-  row(322, -78, 1, 0, 16, 'centre', [3, 4], z(330, -60));
-  row(632, -78, 1, 0, 16, 'centre', [3, 4], z(640, -60));
-  row(832, -78, 1, 0, 16, 'old', [3, 3], z(840, -60));
-  row(916, 132, 0, 1, 17, 'old', [3, 3], z(900, 140));
-  row(916, 277, 0, 1, 17, 'old', [2, 3], z(900, 285));
-  row(488, 652, -1, 0, 16, 'centre', [3, 4], z(480, 630));
+  row(338, -78, -1, 0, 16, 'centre', [3, 4], z(330, -60));
+  row(648, -78, -1, 0, 16, 'centre', [3, 4], z(640, -60));
+  row(848, -78, -1, 0, 16, 'old', [3, 3], z(840, -60));
+  row(916, 149, 0, -1, 17, 'old', [3, 3], z(900, 140));
+  row(916, 294, 0, -1, 17, 'old', [2, 3], z(900, 285));
+  row(472, 652, 1, 0, 16, 'centre', [3, 4], z(480, 630));
   await breathe();
 
   // ── Les lumières ──
@@ -102,7 +102,7 @@ export async function villeScene(map: VilleMap, options: MapSceneOptions): Promi
     const b = map.streets.blocks[map.streets.block];
     return b.kind === 'built' || (b.kind === 'quay' && x > CANAL.x1 + 1);
   };
-  const lamps = bakeLamps(allLamps, CITY, 1, (x, y) => terrain.height(x, y), built);
+  const lamps = bakeLamps(allLamps, CITY, 1, (x, y) => terrain.height(x, y), built, { toward: sky.direction, color: new THREE.Color().setHex(sky.style.sun, THREE.SRGBColorSpace).multiplyScalar(sky.style.sunPower * 1.5), height: 16 });
   const glows: Glow[] = [], mirrored: Glow[] = [];
   for (const l of map.lamps) {
     const big = l.kind === 'ceiling' ? 0.7 : l.kind === 'lantern' ? 1.2 : 1.7;
@@ -206,12 +206,12 @@ export async function villeScene(map: VilleMap, options: MapSceneOptions): Promi
 
 /** Le fond des cours, et le pays sous la ville : un sol sombre, un peu plus bas. */
 function courtyards(terrain: { height(x: number, y: number): number }): { object: THREE.Mesh; dispose(): void } {
-  const step = 24, x0 = CITY.x0 - 1200, x1 = CITY.x1 + 1200, y0 = CITY.y0 - 1200, y1 = CITY.y1 + 1200;
+  const step = 48, x0 = CITY.x0 - 1200, x1 = CITY.x1 + 1200, y0 = CITY.y0 - 1200, y1 = CITY.y1 + 1200;
   const nx = Math.ceil((x1 - x0) / step), ny = Math.ceil((y1 - y0) / step);
   const pos: number[] = [], idx: number[] = [];
   for (let j = 0; j <= ny; j++) for (let i = 0; i <= nx; i++) {
     const x = x0 + i * step, y = y0 + j * step;
-    const water = x < 24 && x > CANAL.x0 - 20;
+    const water = x < 48 && x > CANAL.x0 - 40;
     pos.push(x, y, Math.min(terrain.height(x, y), 60) - 0.5 - (water ? 6 : 0));
   }
   for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) {
@@ -257,6 +257,32 @@ function tunnel(d: Decor, terrain: { height(x: number, y: number): number }): vo
       const na = [0, -Math.cos((Math.PI * k) / n), -Math.sin((Math.PI * k) / n)], nb = [0, -Math.cos((Math.PI * (k + 1)) / n), -Math.sin((Math.PI * (k + 1)) / n)];
       d.face([[x, y + a[0], g0 + a[1]], [e, y + a[0], g1 + a[1]], [e, y + b[0], g1 + b[1]], [x, y + b[0], g0 + b[1]]], vault, { normals: [na, na, nb, nb] });
     }
+  }
+  // Les anneaux de la voûte, le chemin de câbles, les issues, les plots réfléchissants.
+  const rib = paint(0x6a655b, 0.95), cable = paint(0x3a3d40, 0.6, 0.3);
+  for (let x = x0 + 6, j = 0; x < x1; x += 12, j++) {
+    const g = terrain.height(x, y);
+    for (let k = 0; k < n; k++) {
+      const a = arch[k], b = arch[k + 1], f = 0.97;
+      d.face([[x - 0.35, y + a[0] * f, g + spring + (a[1] - spring) * f], [x + 0.35, y + a[0] * f, g + spring + (a[1] - spring) * f], [x + 0.35, y + b[0] * f, g + spring + (b[1] - spring) * f], [x - 0.35, y + b[0] * f, g + spring + (b[1] - spring) * f]], rib);
+    }
+    for (const s of [1, -1]) {
+      d.box(x - 0.35, y + s * w - 0.18, g, x + 0.35, y + s * w + 0.18, g + spring, rib, 'zZ');
+      d.fine = true;
+      for (const u of [2, 6]) d.box(x + u - 0.06, y + s * (w - 0.05) - 0.05, g + 0.75, x + u + 0.06, y + s * (w - 0.05) + 0.05, g + 0.85, paint(0xd8882a, 0.3, 0, 0.12), '');
+      d.fine = false;
+    }
+    if (j % 4 === 2) {
+      // Une issue de secours, son pictogramme.
+      const yy = y + w - 0.03;
+      d.face([[x + 4, yy, g + 0.1], [x + 5.3, yy, g + 0.1], [x + 5.3, yy, g + 2.3], [x + 4, yy, g + 2.3]], paint(0x2c5a3a, 0.6));
+      d.box(x + 4.1, yy - 0.12, g + 2.45, x + 5.2, yy, g + 2.85, paint(0x3ad07a, 0.5, 0, 0.35), 'Y');
+    }
+  }
+  for (let x = x0; x < x1 - 0.1; x += step) {
+    const e = Math.min(x1, x + step), g0 = terrain.height(x, y), g1 = terrain.height(e, y);
+    d.bar([x, y - w + 0.25, g0 + 3.02], [e, y - w + 0.25, g1 + 3.02], 0.22, cable);
+    d.bar([x, y + w - 0.2, g0 + 3.1], [e, y + w - 0.2, g1 + 3.1], 0.09, cable);
   }
   // Les têtes : un mur percé de l'arc, son bandeau, son couronnement.
   for (const [x, dir] of [[x0, -1], [x1, 1]] as const) {

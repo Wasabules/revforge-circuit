@@ -57,7 +57,7 @@ describe('Ville-Basse, son sol', () => {
     expect(rim.jump, `en ${rim.jumpAt}`).toBeLessThan(6e-6);
   });
   test('au ras des bordures non plus, d’un bout à l’autre de chaque contour', () => {
-    for (const d of [0.04, 0.5, 2.4, -0.06, -0.8]) {
+    for (const d of [0.0004, -0.0004, 0.04, 0.5, 2.4, -0.06, -0.8]) {
       const c = continuity(ground, besideKerbs(d));
       expect(c.jump, `à ${d} m, en ${c.jumpAt}`).toBeLessThan(6e-6);
     }

@@ -8,6 +8,9 @@ import { Mirror } from './mirror.ts';
 import type { Sky } from './sky.ts';
 import { CAR_SHADES, type CarUniforms } from './urban.ts';
 
+/** Les voitures dont on montre les feux, quatre halos chacune. */
+const LIT_CARS = 8;
+
 export interface NightOptions {
   lamps: LampUniforms;
   /** Ce qui brille à l'écran, et ce qui brille dans le miroir. */
@@ -36,14 +39,18 @@ export class NightScene extends BaseScene {
   private clock = 0;
   private turn = 0;
   private cars: THREE.Object3D[] = [];
+  /** La boîte de chaque voiture, dans son repère. */
+  private readonly boxes = new WeakMap<THREE.Object3D, THREE.Box3>();
+  private readonly spot = new THREE.Vector3();
   private readonly axis = new THREE.Vector3();
 
   constructor(sky: Sky, options: MapSceneOptions, night: NightOptions) {
     super(sky, options);
     this.night = night;
-    this.glow = new GlowLayer(night.glows, { fog: night.fog });
-    this.mirrorGlow = new GlowLayer(night.mirrored, { fog: night.fog });
+    this.glow = new GlowLayer(night.glows, { fog: night.fog, spare: 4 * LIT_CARS });
+    this.mirrorGlow = new GlowLayer(night.mirrored, { fog: night.fog, spare: 4 * LIT_CARS });
     this.root.add(this.glow.object);
+    this.root.userData.night = this;
     const q = options.quality;
     this.mirror = q === 'low' ? new Mirror(320, 180) : q === 'high' ? new Mirror(768, 432) : new Mirror(512, 288);
     this.mirror.group.add(this.mirrorGlow.object);
@@ -74,7 +81,22 @@ export class NightScene extends BaseScene {
         car ||= /_lod\d$/.test(m.name);
         if (m instanceof THREE.Mesh) for (const k of Array.isArray(m.material) ? m.material : [m.material]) this.lit(k as THREE.Material, true);
       });
-      if (car) this.cars.push(o);
+      if (car) {
+        this.cars.push(o);
+        if (!this.boxes.has(o)) {
+          const b = new THREE.Box3(), p = o.position.clone(), q = o.quaternion.clone();
+          o.position.set(0, 0, 0);
+          o.quaternion.identity();
+          o.updateMatrixWorld(true);
+          o.traverse((m) => {
+            if (m instanceof THREE.Mesh && /_paint_lod\d$/.test(m.name)) b.expandByObject(m);
+          });
+          o.position.copy(p);
+          o.quaternion.copy(q);
+          o.updateMatrixWorld(true);
+          if (!b.isEmpty()) this.boxes.set(o, b);
+        }
+      }
     }
   }
 
@@ -91,6 +113,35 @@ export class NightScene extends BaseScene {
       const f = this.axis.set(1, 0, 0).applyQuaternion(c.quaternion), l = Math.hypot(f.x, f.z) || 1;
       list[k].set(c.position.x, -c.position.z, f.x / l, -f.z / l);
     }
+  }
+
+  /** Les phares et les feux de position : des halos, et leurs traînées dans la route. */
+  private beams(eye: THREE.Vector3): void {
+    let n = 0;
+    for (const c of this.cars) {
+      const b = this.boxes.get(c);
+      if (!b || c.parent !== this.host || n >= 4 * LIT_CARS) continue;
+      const f = this.axis.set(1, 0, 0).applyQuaternion(c.quaternion), facing = f.dot(this.spot.copy(eye).sub(c.position).normalize());
+      const h = b.min.y + 0.46 * (b.max.y - b.min.y), w = 0.36 * (b.max.z - b.min.z);
+      for (const front of [true, false]) for (const side of [-1, 1]) {
+        const p = this.spot.set(front ? b.max.x - 0.1 : b.min.x + 0.08, h, side * w).applyQuaternion(c.quaternion).add(c.position);
+        const k = Math.max(0, front ? facing : -facing), a = k * k;
+        if (front) {
+          this.glow.move(n, p.x, -p.z, p.y, 1.1, 1.1 * a, 1.0 * a, 0.82 * a);
+          this.mirrorGlow.move(n, p.x, -p.z, p.y, 0.5, 14 * a, 12.5 * a, 10 * a);
+        } else {
+          this.glow.move(n, p.x, -p.z, p.y, 0.5, 0.3 * k, 0.018 * k, 0.008 * k);
+          this.mirrorGlow.move(n, p.x, -p.z, p.y, 0.42, 4.2 * k, 0.22 * k, 0.1 * k);
+        }
+        n++;
+      }
+    }
+    for (; n < 4 * LIT_CARS; n++) {
+      this.glow.move(n, 0, 0, -999, 0.01, 0, 0, 0);
+      this.mirrorGlow.move(n, 0, 0, -999, 0.01, 0, 0, 0);
+    }
+    this.glow.moved();
+    this.mirrorGlow.moved();
   }
 
   override light(scene: THREE.Scene, renderer: THREE.WebGLRenderer, focus: V3): void {
@@ -110,6 +161,7 @@ export class NightScene extends BaseScene {
     const r = this.gl;
     if (!r) return;
     this.shade(camera.position);
+    this.beams(camera.position);
     r.getDrawingBufferSize(this.size);
     this.glow.update(seconds, this.size.y, Math.tan((camera.fov * Math.PI) / 360));
     if (!this.mirror) return;

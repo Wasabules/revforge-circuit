@@ -20,13 +20,20 @@ export interface LampUniforms {
   [name: string]: THREE.IUniform;
 }
 
+/** Une lumière du ciel, cuite avec les autres : le sol n'a pas d'ombre à lire. Vers elle (unitaire), sa couleur linéaire, la hauteur du bâti. */
+export interface Moon {
+  toward: readonly [number, number, number];
+  color: THREE.Color;
+  height: number;
+}
+
 /** L'éclairement au pied d'un mât de puissance 1 (unités du jeu) : règle tout le reste. */
 const PEAK = 2.6;
 
 /**
  * Cuit la carte : `cell` mètres par point. `ground` : la hauteur du sol ; `solid` : ce qui arrête la lumière (le bâti).
  */
-export function bakeLamps(lamps: readonly Lamp[], box: LampBox, cell: number, ground: (x: number, y: number) => number, solid: (x: number, y: number) => boolean): LampUniforms {
+export function bakeLamps(lamps: readonly Lamp[], box: LampBox, cell: number, ground: (x: number, y: number) => number, solid: (x: number, y: number) => boolean, moon?: Moon): LampUniforms {
   const nx = Math.ceil((box.x1 - box.x0) / cell), ny = Math.ceil((box.y1 - box.y0) / cell);
   const rgb = new Float32Array(3 * nx * ny);
   const wall = new Uint8Array(nx * ny);
@@ -63,6 +70,29 @@ export function bakeLamps(lamps: readonly Lamp[], box: LampBox, cell: number, gr
       rgb[o] += e * color.r;
       rgb[o + 1] += e * color.g;
       rgb[o + 2] += e * color.b;
+    }
+  }
+  if (moon) {
+    // Au quart de la finesse : un bord d'ombre doux.
+    const k = 4, mx = Math.ceil(nx / k), my = Math.ceil(ny / k), lit = new Float32Array(mx * my);
+    const flat = Math.hypot(moon.toward[0], moon.toward[1]) || 1, reach = (moon.height * flat) / Math.max(0.05, moon.toward[2]);
+    const ux = moon.toward[0] / flat, uy = moon.toward[1] / flat;
+    for (let j = 0; j < my; j++) for (let i = 0; i < mx; i++) {
+      let free = 1;
+      for (let t = 2; t < reach && free; t += 3) {
+        const a = Math.floor(i * k + k / 2 + (ux * t) / cell), b = Math.floor(j * k + k / 2 + (uy * t) / cell);
+        if (a >= 0 && b >= 0 && a < nx && b < ny && wall[b * nx + a]) free = 0;
+      }
+      lit[j * mx + i] = free;
+    }
+    const at = (i: number, j: number): number => lit[clamp(j, 0, my - 1) * mx + clamp(i, 0, mx - 1)];
+    for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) {
+      const u = (i + 0.5) / k - 0.5, v = (j + 0.5) / k - 0.5, a = Math.floor(u), b = Math.floor(v), f = u - a, g = v - b;
+      const w = (at(a, b) * (1 - f) + at(a + 1, b) * f) * (1 - g) + (at(a, b + 1) * (1 - f) + at(a + 1, b + 1) * f) * g;
+      const o = 3 * (j * nx + i);
+      rgb[o] += w * moon.color.r * moon.toward[2];
+      rgb[o + 1] += w * moon.color.g * moon.toward[2];
+      rgb[o + 2] += w * moon.color.b * moon.toward[2];
     }
   }
   const data = new Uint16Array(4 * nx * ny), half = THREE.DataUtils.toHalfFloat;
@@ -174,20 +204,27 @@ export interface Glow {
 export class GlowLayer {
   readonly object: THREE.Mesh;
   readonly uniforms: Record<string, THREE.IUniform>;
-  constructor(glows: readonly Glow[], o: { fog: number }) {
+  private readonly fixed: number;
+  private readonly at: Float32Array;
+  private readonly tint: Float32Array;
+  /** `spare` : des places pour ce qui bouge (`move`). */
+  constructor(glows: readonly Glow[], o: { fog: number; spare?: number }) {
+    const count = glows.length + (o.spare ?? 0);
+    this.fixed = glows.length;
     const g = new THREE.InstancedBufferGeometry();
     g.setAttribute('position', new THREE.BufferAttribute(new Float32Array([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0]), 3));
     g.setIndex([0, 1, 2, 0, 2, 3]);
-    const at = new Float32Array(4 * glows.length), tint = new Float32Array(4 * glows.length);
+    const at = (this.at = new Float32Array(4 * count)), tint = (this.tint = new Float32Array(4 * count));
     const c = new THREE.Color();
     glows.forEach((q, i) => {
       at.set([q.x, q.y, q.z, q.size], 4 * i);
       c.setHex(q.color, THREE.SRGBColorSpace).multiplyScalar(q.power);
       tint.set([c.r, c.g, c.b, q.phase === undefined ? -1 : (q.slot ?? 0) + Math.min(0.999, q.phase)], 4 * i);
     });
+    for (let i = glows.length; i < count; i++) tint[4 * i + 3] = -1;
     g.setAttribute('aAt', new THREE.InstancedBufferAttribute(at, 4));
     g.setAttribute('aTint', new THREE.InstancedBufferAttribute(tint, 4));
-    g.instanceCount = glows.length;
+    g.instanceCount = count;
     this.uniforms = { uTime: { value: 0 }, uFog: { value: o.fog }, uPixel: { value: 1 / 1080 } };
     const m = new THREE.ShaderMaterial({
       uniforms: this.uniforms,
@@ -234,6 +271,28 @@ void main() {
     this.object.matrixAutoUpdate = false;
     this.object.renderOrder = 70;
     this.object.name = 'halos';
+  }
+  /** Un halo qui bouge : sa place parmi celles gardées, et sa couleur linéaire. */
+  move(k: number, x: number, y: number, z: number, size: number, r: number, g: number, b: number): void {
+    const o = 4 * (this.fixed + k);
+    if (o >= this.at.length) return;
+    this.at[o] = x;
+    this.at[o + 1] = y;
+    this.at[o + 2] = z;
+    this.at[o + 3] = size;
+    this.tint[o] = r;
+    this.tint[o + 1] = g;
+    this.tint[o + 2] = b;
+  }
+  /** Après les `move` d'une image. */
+  moved(): void {
+    const g = this.object.geometry;
+    for (const name of ['aAt', 'aTint']) {
+      const a = g.getAttribute(name) as THREE.InstancedBufferAttribute;
+      a.clearUpdateRanges();
+      a.addUpdateRange(4 * this.fixed, this.at.length - 4 * this.fixed);
+      a.needsUpdate = true;
+    }
   }
   update(seconds: number, height: number, tanHalf: number): void {
     this.uniforms.uTime.value = seconds;
