@@ -10,7 +10,7 @@ import type { Ground } from '../kit/ground.ts';
 import { clamp, hash2, smooth } from '../kit/num.ts';
 import type { Layer, Stage } from './base.ts';
 import { CELL } from './foliage.ts';
-import { GRASS_CUT, GRASS_GRID, GRASS_MARGIN, grassAtlas } from './grassAtlas.ts';
+import { GRASS_CUT, GRASS_GRID, GRASS_MARGIN, LAWN, grassAtlas } from './grassAtlas.ts';
 import { GLOW } from './groundMaterial.ts';
 import { BLOCK, GroundTint, PIXELS, TALLEST } from './groundTint.ts';
 import type { LeafUniforms } from './plants.ts';
@@ -57,8 +57,6 @@ const AHEAD = 0.1, AHEAD_M = 3;
 const URGENT_M = 1.2;
 /** Le temps que les semis prennent à une image (ms), et quand il en manque en vue de côté. */
 const BUDGET_MS = 0.9, HURRY_MS = 3;
-/** Un saut de caméra (m). */
-const JUMP = 12;
 
 /** Ce qui reste de la hauteur d'une touffe née à `born`, vue de `distance`. La même règle que le nuanceur. */
 export function grassGrowth(distance: number, born: number): number {
@@ -153,10 +151,9 @@ export class GrassPlan {
   readonly middle: Float32Array;
   readonly count: Int16Array;
   private readonly queueRow: Int32Array;
-  private readonly queueSlack: Float32Array;
+  private readonly queueHaste: Float32Array;
   private readonly queueI: Int32Array;
   private readonly queueJ: Int32Array;
-  private readonly lastX = new Float64Array(2).fill(1e9);
   /** Les lignes à dessiner, de la plus proche à la plus lointaine, et leur distance. */
   readonly visible: Float32Array;
   private readonly depth: Float32Array;
@@ -174,7 +171,7 @@ export class GrassPlan {
     this.middle = new Float32Array(4 * this.rows);
     this.count = new Int16Array(this.rows);
     this.queueRow = new Int32Array(this.rows);
-    this.queueSlack = new Float32Array(this.rows);
+    this.queueHaste = new Float32Array(this.rows);
     this.queueI = new Int32Array(this.rows);
     this.queueJ = new Int32Array(this.rows);
     this.visible = new Float32Array(this.rows);
@@ -192,9 +189,6 @@ export class GrassPlan {
 
   /** L'œil est en (x, y), `eyeZ` au-dessus : sème ce qu'il faut, puis range ce qui se voit. `wide` : en vue, le regard pouvant tourner ; `inView` : en vue. */
   step(x: number, y: number, eyeZ: number, inView: InView, wide: InView): void {
-    const jump = Math.hypot(x - this.lastX[0], y - this.lastX[1]) > JUMP;
-    this.lastX[0] = x;
-    this.lastX[1] = y;
     const start = this.clock();
     let queued = 0, late = 0;
     this.sown = 0;
@@ -206,17 +200,20 @@ export class GrassPlan {
         if (this.keyI[row] === i && this.keyJ[row] === j) continue;
         const slack = chunkDistance(i, j, c, x, y) - l.reach;
         if (slack > l.ahead - l.reach) continue;
-        // Ce qui est à portée et en vue se sème sans attendre : rien ne manque jamais devant l'œil.
+        let haste = slack / l.reach;
         if (slack < URGENT_M) {
-          const cx = (i + 0.5) * c, cy = (j + 0.5) * c;
-          if ((!jump && slack > -c) || wide(cx, cy, this.heightAt(cx, cy), 1.5 * c)) {
+          const cx = (i + 0.5) * c, cy = (j + 0.5) * c, z = this.heightAt(cx, cy);
+          // Ce qui est à portée et en vue se sème sans attendre : rien ne manque jamais devant l'œil.
+          if (inView(cx, cy, z, 1.5 * c)) {
             this.fill(k, i, j, row);
             continue;
           }
+          // Puis ce qu'un coup d'œil montrerait.
           late++;
+          if (wide(cx, cy, z, 1.5 * c)) haste -= 10;
         }
         this.queueRow[queued] = row;
-        this.queueSlack[queued] = slack / l.reach;
+        this.queueHaste[queued] = haste;
         this.queueI[queued] = i;
         this.queueJ[queued++] = j;
       }
@@ -226,7 +223,7 @@ export class GrassPlan {
     let left = queued;
     for (let n = 0; left > 0 && (n === 0 || this.clock() - start < budget); n++) {
       let best = -1;
-      for (let q = 0; q < queued; q++) if (this.queueRow[q] >= 0 && (best < 0 || this.queueSlack[q] < this.queueSlack[best])) best = q;
+      for (let q = 0; q < queued; q++) if (this.queueRow[q] >= 0 && (best < 0 || this.queueHaste[q] < this.queueHaste[best])) best = q;
       const row = this.queueRow[best];
       let k = this.levels.length - 1;
       while (this.levels[k].row > row) k--;
@@ -413,7 +410,7 @@ void main() {
  * Le tapis : des touffes rases, une par case de tant de mètres, par pavés de tant de cases, toutes calculées par la carte graphique. Lui aussi en semis
  * emboîtés : portée et case doublent.
  */
-export const LAWN_CELL = 0.44, LAWN_SIDE = 16, LAWN_REACH = 20, LAWN_LEVELS = 3;
+export const LAWN_CELL = 0.36, LAWN_SIDE = 16, LAWN_REACH = 20, LAWN_LEVELS = 3;
 /** La part de sa distance de naissance où une touffe du tapis a fini de lever. */
 const LAWN_GROWN = 0.6;
 
@@ -464,7 +461,7 @@ void main() {
   float height = uLawnHeight * (0.6 + 0.8 * fract(r.x * 7.0 + r.z)) * grow;
   vec3 p = place + along * side * 0.36 * (0.8 + 0.4 * r.y) * grow + normalize(vec3(n.xy * 0.5, 1.0)) * (height * top - 0.012);
   p.xy += top * height * uWind * gustAt(place, r.w * 25.0);
-  vUvAt = cellAt(0.0, r.y > 0.5 ? -side : side, top * 0.97);
+  vUvAt = cellAt(LAWN_SLOT, r.y > 0.5 ? -side : side, top * 0.97);
   vAlbedo = tint.rgb * tint.rgb * mix(1.0, (0.86 + 0.28 * r.w), grow * top) * (1.0 + grow * top * (r.x - 0.5) * vec3(0.16, 0.0, -0.16));
   vVary = smoothstep(0.0, 0.7, grow);
   vec4 mvPosition = modelViewMatrix * vec4(p, 1.0);
@@ -576,7 +573,7 @@ export class GrassLayer implements Layer {
   private mesh(g: THREE.InstancedBufferGeometry, vertexShader: string, own: number): THREE.Mesh<THREE.InstancedBufferGeometry, THREE.ShaderMaterial> {
     g.instanceCount = 0;
     const uniforms = { ...THREE.UniformsUtils.merge([THREE.UniformsLib.lights, THREE.UniformsLib.fog]), ...this.uniforms };
-    const material = new THREE.ShaderMaterial({ uniforms, vertexShader, fragmentShader: FRAGMENT, defines: { OWN: own, GLOW }, lights: true, fog: true, side: THREE.DoubleSide });
+    const material = new THREE.ShaderMaterial({ uniforms, vertexShader, fragmentShader: FRAGMENT, defines: { OWN: own, GLOW, LAWN_SLOT: grassAtlas().slot(LAWN).toFixed(1) }, lights: true, fog: true, side: THREE.DoubleSide });
     material.alphaToCoverage = true;
     material.name = 'herbe';
     const m = new THREE.Mesh(g, material);

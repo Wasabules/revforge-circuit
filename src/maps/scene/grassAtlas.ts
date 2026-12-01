@@ -27,6 +27,8 @@ const LOOKS: ReadonlyMap<number, Look> = new Map([
 ]);
 /** La place d'une sorte dans l'atlas. */
 export const GRASS_SLOT = [CELL.grass, CELL.tall, CELL.flowers, CELL.fern, CELL.reed, CELL.heather, CELL.dead] as const;
+/** Le gazon du tapis : une case à lui, sans bosse. */
+export const LAWN = -1;
 export const GRASS_GRID: readonly [number, number] = [COLUMNS, ROWS];
 /** La marge d'une case, en part de sa largeur et de sa hauteur. */
 export const GRASS_MARGIN: readonly [number, number] = [0.5 / W, 0.5 / H];
@@ -79,7 +81,12 @@ function draw(cell: number, rng: Rng): Sheet {
       s.blade(u * w, skirt(u) * mix(high, low, f * 0.7 + 0.3 * rng.next()) * rng.range(0.75, 1), rng.range(-lean, lean) + (u - 0.5) * 0.3, width * rng.range(0.8, 1.25), 0.72 + 0.42 * f + rng.range(-0.2, 0.2), hue(), 0.42, 1.25);
     }
   };
-  if (cell === CELL.grass) turf(150, 0.42, 1, 3);
+  if (cell === LAWN) {
+    for (let i = 0; i < 105; i++) {
+      const f = i / 105;
+      s.blade(rng.range(0.03, 0.97) * w, mix(0.95, 0.5, f) * rng.range(0.55, 1), rng.range(-0.5, 0.5), 2.7 * rng.range(0.8, 1.2), 0.76 + 0.4 * f + rng.range(-0.2, 0.2), hue(), 0.5, 1.22);
+    }
+  } else if (cell === CELL.grass) turf(150, 0.42, 1, 3);
   else if (cell === CELL.tall) {
     for (let i = 0; i < 120; i++) {
       const u = at(), f = i / 120;
@@ -168,7 +175,7 @@ export function grassAtlas(): GrassAtlas {
   const slots = new Map<number, number>();
   const color = new THREE.Color();
   // Les sortes dessinées, puis les autres cases, dans l'ordre où elles tiennent.
-  const cells: number[] = [...GRASS_SLOT, CELL.bush, CELL.small, CELL.broad];
+  const cells: number[] = [...GRASS_SLOT, LAWN, CELL.bush, CELL.small, CELL.broad];
   cells.forEach((cell, k) => {
     slots.set(cell, k);
     const s = draw(cell, rng);

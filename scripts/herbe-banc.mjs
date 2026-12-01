@@ -2,6 +2,8 @@
 //   node scripts/herbe-banc.mjs couronnes <adresse> <carte,…> [qualité]   par couronne de distance : le sol avec et sans herbe (teinte, contraste), et ce
 //                                                                        que change la seule avance de l'œil (5 m), la caméra immobile
 //   node scripts/herbe-banc.mjs point <adresse> <carte,…> [qualité]       un point du bas-côté qui s'approche de 120 m à 3 m : sa teinte, son contraste
+//   node scripts/herbe-banc.mjs suite <adresse> <carte,…> [qualité] [m par image] [images] [image.png]   ce qui change d'une image à la suivante, une fois le déplacement de l'œil
+//                                                                        compensé par la profondeur (tout le décor) ; l'image montre où
 //   node scripts/herbe-banc.mjs film <adresse> <carte> <dossier> [qualité] [km/h] [vue] [départ m] [secondes] [largeur] [hauteur] [image.…]
 // L'adresse : http://127.0.0.1:4251/dist-avant, par exemple.
 import { mkdirSync, writeFileSync } from 'node:fs';
@@ -226,6 +228,77 @@ async function rings(browser) {
   }
 }
 
+/** D'une image à la suivante : chaque pixel est cherché où il était, par sa profondeur ; ce qui s'en écarte a changé de lui-même. */
+async function sequence(browser) {
+  const [quality = 'medium', step = '1', count = '40', out = ''] = rest;
+  for (const map of maps.split(',')) {
+    const page = await open(browser, { base, map, quality, width: 1280, height: 720 });
+    const all = [];
+    for (const s0 of SPOTS[map] ?? [300]) {
+      const r = await page.evaluate(async ({ RINGS, s0, step, count, view }) => {
+        const B = globalThis.bench, { camera: cam, map } = globalThis.game.session;
+        const n = RINGS.length - 1, sum = new Float64Array(n), big = new Float64Array(n), px = new Float64Array(n);
+        const lum = (a, q) => 0.2126 * a[q] + 0.7152 * a[q + 1] + 0.0722 * a[q + 2];
+        let heat = null, W = 0, H = 0, before = null, beforeView = null;
+        const v = cam.position.clone();
+        B.t = 1;
+        B.pose(s0, view);
+        for (let k = 0; k < 6; k++) B.draw(1);
+        for (let f = 0; f < count; f++) {
+          B.pose(s0 + f * step, view);
+          const now = B.shot();
+          W = now.W; H = now.H;
+          heat ??= new Float32Array(W * H);
+          const e = cam.projectionMatrix.elements, lx = 1 / e[0], ly = 1 / e[5];
+          if (before) {
+            const toWorld = cam.matrixWorld.clone();
+            for (let y = 0; y < H; y++) for (let x = y & 1; x < W; x += 2) {
+              const i = y * W + x, d = now.dist[i];
+              if (d < RINGS[0] || d >= RINGS[n]) continue;
+              const nx = ((x + 0.5) / W * 2 - 1) * lx, ny = ((y + 0.5) / H * 2 - 1) * ly, z = d / Math.hypot(nx, ny, 1);
+              v.set(nx * z, ny * z, -z).applyMatrix4(toWorld);
+              // Ce qui tient au sol : l'herbe, les cailloux, les buissons, le sol lui-même ; les arbres et le bâti ont leurs bancs.
+              if (v.y - map.ground(v.x, -v.z, B.under).height > 1.2) continue;
+              v.applyMatrix4(beforeView);
+              const was = Math.hypot(v.x, v.y, v.z), sx = (v.x / -v.z / lx * 0.5 + 0.5) * W - 0.5, sy = (v.y / -v.z / ly * 0.5 + 0.5) * H - 0.5;
+              const ix = Math.floor(sx), iy = Math.floor(sy);
+              if (ix < 1 || iy < 1 || ix > W - 3 || iy > H - 3) continue;
+              // Ni découvert, ni bord : la profondeur est la même autour.
+              if (Math.abs(before.dist[iy * W + ix] - was) > 0.04 * was || Math.abs(before.dist[(iy + 1) * W + ix + 1] - was) > 0.04 * was) continue;
+              let k = 0;
+              while (d >= RINGS[k + 1]) k++;
+              // L'écart à ce que montraient ses voisins : la plus petite et la plus grande clarté autour, une marche de texture n'est pas un saut.
+              let lo = 1e9, hi = -1e9;
+              for (let b = -1; b <= 2; b++) for (let a = -1; a <= 2; a++) { const l = lum(before.rgb, 4 * ((iy + b) * W + ix + a)); if (l < lo) lo = l; if (l > hi) hi = l; }
+              const l = lum(now.rgb, 4 * i), off = Math.max(0, lo - l, l - hi);
+              px[k]++; sum[k] += off;
+              if (off > 12) { big[k]++; heat[i] += off; }
+            }
+          }
+          before = { rgb: now.rgb.slice(), dist: now.dist.slice() };
+          beforeView = cam.matrixWorld.clone().invert();
+          if (f % 4 === 0) await new Promise((ok) => setTimeout(ok, 0));
+        }
+        let top = null;
+        if (heat) {
+          top = document.createElement('canvas');
+          top.width = W; top.height = H;
+          const g = top.getContext('2d'), im = g.createImageData(W, H);
+          for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const i = (H - 1 - y) * W + x, o = 4 * (y * W + x); const h = Math.min(255, heat[i] * 2); im.data[o] = Math.min(255, before.rgb[4 * i] * 0.6 + h); for (const c of [1, 2]) im.data[o + c] = before.rgb[4 * i + c] * 0.6 * (1 - h / 255); im.data[o + 3] = 255; }
+          g.putImageData(im, 0, 0);
+          top = top.toDataURL('image/png');
+        }
+        return { sum: [...sum], big: [...big], px: [...px], top };
+      }, { RINGS, s0, step: +step, count: +count, view: { ...VIEWS.poursuite, car: false } });
+      if (out) writeFileSync(out.replace('.png', `-${map}-${s0}.png`), Buffer.from(r.top.split(',')[1], 'base64'));
+      all.push(r);
+    }
+    console.log(`\n${map} ${quality} ${base} : ${step} m par image`);
+    console.log(RINGS.slice(0, -1).map((_, k) => { const t = (f) => all.reduce((a, r) => a + r[f][k], 0); return `${RINGS[k]}-${RINGS[k + 1]} m : écart ${(t('sum') / Math.max(1, t('px'))).toFixed(3)}, sauts ${(1000 * t('big') / Math.max(1, t('px'))).toFixed(2)} ‰`; }).join('\n'));
+    await page.close();
+  }
+}
+
 /** Un point du bas-côté : là où l'herbe pousse au plus près de la route, de ce côté. */
 async function approach(browser) {
   for (const map of maps.split(',')) {
@@ -314,6 +387,7 @@ if (what) {
   const browser = await launch();
   if (what === 'couronnes') await rings(browser);
   else if (what === 'point') await approach(browser);
+  else if (what === 'suite') await sequence(browser);
   else if (what === 'film') await film(browser);
   await browser.close();
 }

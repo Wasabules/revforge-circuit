@@ -314,7 +314,7 @@ vec4 layerAt(int l, vec2 uv, vec2 uv2, float blend) {
     vec2 cu = R * gp / 5.9 + 0.13;
     float tuft = texture2D(uNoise, cu).b;
     // De tout près, ce sont les brins qui se voient : la nappe s'efface.
-    float seen = mix(0.45, 1.0, smoothstep(0.004, 0.035, texel));
+    float seen = mix(0.35, 1.0, smoothstep(0.006, 0.05, texel));
     clump = seen * (0.62 * tuft + 0.38 * texture2D(uNoise, gp / 14.3 + 0.6).g - 0.5);
 #if NUM_DIR_LIGHTS > 0
     // Le côté d'une touffe qui regarde le soleil est clair, l'autre sombre : d'autant plus que le soleil est bas.
