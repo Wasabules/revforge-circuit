@@ -1,0 +1,249 @@
+// La caisse d'une voiture, tenue par le jeu : un solide à six degrés de liberté, masse et inertie du montage, intégré en Euler semi-implicite.
+// À chaque pas, la brique véhicule de Revforge reçoit l'état de la caisse et le sol sous chaque roue, et rend la force et le couple à
+// appliquer dans ce même pas. Les chocs s'ajoutent entre les vitesses et les positions (world.ts).
+import type { Revforge, RevforgeVehicle, TyreName, VehicleInput, VehicleOutput } from '#revforge';
+import { physicsFor, presetOf, CAR_PRESETS, type BodyId, type CarPhysics } from '../../cars/index.ts';
+import type { GameMap } from '../../maps/types.ts';
+import { Body } from './body.ts';
+import { cross, orientationOn, rotate, smoothstep, spinBody, unrotate, type Vec } from './linear.ts';
+import { carShape, type Shape } from './shapes.ts';
+import { WheelProbe, groundSample, wheelContact, type WheelContact } from './wheelGround.ts';
+
+export const GRAVITY = 9.81;
+/** L'amortissement à l'arrêt (1/s) : environ le quart de l'amortissement critique d'une caisse sur quatre carcasses (4 Hz). */
+const SETTLE_RATE = 14;
+
+export interface CarSetup {
+  body: BodyId;
+  tyre?: TyreName;
+  /** Les détonations à la coupure : celles du préréglage, ou un réglage de Revforge. */
+  pops?: 'off' | 'light' | 'strong';
+  paint?: number;
+}
+
+/** La voiture demandée, au format de la bibliothèque : le préréglage tel quel, ou lui avec les réglages choisis. */
+export function vehicleOptions(setup: CarSetup): { preset: string; tyre?: TyreName } | { json: Record<string, unknown>; tyre?: TyreName } {
+  const preset = CAR_PRESETS[setup.body];
+  const tyre = setup.tyre ?? 'body';
+  if (setup.pops === undefined) return { preset, tyre };
+  return { json: { ...(presetOf(preset) as unknown as Record<string, unknown>), pops: setup.pops }, tyre };
+}
+
+export interface HostControls {
+  steeringWheelRad: number;
+  throttle: number;
+  brake: number;
+  handbrake: number;
+  ignitionOff: boolean;
+}
+
+export class CarHost {
+  readonly body = new Body();
+  readonly vehicle: RevforgeVehicle;
+  readonly physics: CarPhysics;
+  readonly shape: Shape;
+  readonly controls: HostControls = { steeringWheelRad: 0, throttle: 0, brake: 0, handbrake: 0, ignitionOff: false };
+  out: VehicleOutput;
+  readonly contacts: WheelContact[] = [wheelContact(), wheelContact(), wheelContact(), wheelContact()];
+  private readonly probes: WheelProbe[];
+  private readonly input: VehicleInput;
+  private readonly invSprung: number;
+  private readonly inertia: [number, number, number];
+  private readonly w: Vec = [0, 0, 0];
+  private readonly center: Vec = [0, 0, 0];
+  private readonly forward: Vec = [0, 0, 0];
+  private readonly up: Vec = [0, 0, 0];
+  private readonly axle: Vec = [0, 0, 0];
+  private readonly tmp: Vec = [0, 0, 0];
+  private readonly sample = groundSample();
+
+  constructor(
+    readonly library: Revforge,
+    readonly setup: CarSetup,
+    private map: GameMap,
+  ) {
+    this.vehicle = library.createVehicle(vehicleOptions(setup));
+    this.physics = physicsFor(library, this.vehicle, CAR_PRESETS[setup.body]);
+    this.shape = carShape(this.physics);
+    const m = this.vehicle.mount;
+    this.invSprung = 1 / m.sprungMassKg;
+    this.inertia = [...m.inertia];
+    // Aux chocs, les roues comptent : la voiture entière, ses masses non suspendues à leurs places.
+    const b = this.body;
+    b.invMass = 1 / m.massKg;
+    const unsprung = (m.massKg - m.sprungMassKg) / 4;
+    const total = [...m.inertia];
+    for (let i = 0; i < 4; i++) {
+      const [x, y, z] = m.attachment[i];
+      total[0] += unsprung * (y * y + z * z);
+      total[1] += unsprung * (x * x + z * z);
+      total[2] += unsprung * (x * x + y * y);
+    }
+    for (let i = 0; i < 3; i++) b.invInertia[i] = 1 / total[i];
+    b.radius = 0.5 * Math.hypot(m.bodyLengthM, m.bodyWidthM, m.bodyHeightM) + 0.4;
+    this.probes = [0, 1, 2, 3].map((i) => new WheelProbe(map, m.tyreRadiusM[i < 2 ? 0 : 1], this.physics.tyreWidth[i < 2 ? 0 : 1]));
+    this.input = { dt: 0, body: { position: [0, 0, 0], orientation: [1, 0, 0, 0], velocity: [0, 0, 0], angularVelocity: [0, 0, 0] }, gravity: [0, 0, -GRAVITY], controls: this.controls, ground: this.contacts };
+    this.out = this.vehicle.output();
+  }
+
+  setMap(map: GameMap): void {
+    this.map = map;
+    for (const p of this.probes) p.setMap(map);
+  }
+
+  /** Pose la voiture sur le sol, à plat sur sa pente, suspensions à l'équilibre, roulant à `speed`. */
+  place(x: number, y: number, heading: number, speed = 0): void {
+    const m = this.vehicle.mount;
+    const g = this.map.ground(x, y, this.sample);
+    // La pente sous la voiture entière, lue sous ses roues : la normale d'un point peut être celle d'un bord.
+    const c = Math.cos(heading), s = Math.sin(heading);
+    let front = 0, rear = 0, left = 0, right = 0;
+    for (let i = 0; i < 4; i++) {
+      const lx = m.axleXM[i < 2 ? 0 : 1], ly = (i % 2 === 0 ? 1 : -1) * m.halfTrackM[i < 2 ? 0 : 1];
+      const h = this.map.ground(x + c * lx - s * ly, y + s * lx + c * ly, this.sample).height;
+      if (i < 2) front += h / 2;
+      else rear += h / 2;
+      if (i % 2 === 0) left += h / 2;
+      else right += h / 2;
+    }
+    const gx = (front - rear) / m.wheelbaseM, gy = (left - right) / (m.halfTrackM[0] + m.halfTrackM[1]);
+    const n: Vec = [-gx * c + gy * s, -gx * s - gy * c, 1];
+    const l = Math.hypot(n[0], n[1], n[2]);
+    for (let i = 0; i < 3; i++) n[i] /= l;
+    const q = orientationOn(n, heading);
+    const share = -m.axleXM[1] / (m.axleXM[0] - m.axleXM[1]);
+    const base = share * front + (1 - share) * rear;
+    const b = this.body;
+    void g;
+    b.position[0] = x + n[0] * m.rideHeightM;
+    b.position[1] = y + n[1] * m.rideHeightM;
+    b.position[2] = base + n[2] * m.rideHeightM;
+    for (let i = 0; i < 4; i++) b.orientation[i] = q[i];
+    rotate(this.tmp, q, [speed, 0, 0]);
+    for (let i = 0; i < 3; i++) {
+      b.velocity[i] = this.tmp[i];
+      b.angular[i] = 0;
+      b.push[i] = 0;
+      b.turn[i] = 0;
+    }
+    b.impact = 0;
+    b.refresh();
+    this.vehicle.place({ position: b.position as [number, number, number], orientation: b.orientation as [number, number, number, number], velocity: b.velocity as [number, number, number], angularVelocity: [0, 0, 0] });
+    this.out = this.vehicle.output(this.out);
+  }
+
+  /** Le sol sous chaque roue, au milieu du pas qui vient. */
+  private probeWheels(dt: number): void {
+    const b = this.body, q = b.orientation;
+    const reach = this.vehicle.mount.rayLengthM;
+    rotate(this.up, q, UP);
+    for (let i = 0; i < 4; i++) {
+      const w = this.out.wheels[i];
+      rotate(this.center, q, w.center);
+      // Le centre de la roue tourne avec la caisse et coulisse le long de son axe ; le plan est pris là où il sera au milieu du pas.
+      cross(this.tmp, b.angular, this.center);
+      for (let k = 0; k < 3; k++) this.center[k] += b.position[k] + 0.5 * dt * (b.velocity[k] + this.tmp[k] + this.up[k] * w.travelMs);
+      const c = Math.cos(w.steer), s = Math.sin(w.steer);
+      this.tmp[0] = c;
+      this.tmp[1] = s;
+      this.tmp[2] = 0;
+      rotate(this.forward, q, this.tmp);
+      this.tmp[0] = -s;
+      this.tmp[1] = c;
+      rotate(this.axle, q, this.tmp);
+      this.probes[i].probe(this.contacts[i], this.center, this.forward, this.up, this.axle, reach);
+    }
+  }
+
+  /** Le sol, la brique, puis les vitesses de la caisse à la fin du pas ; les positions attendent les chocs (`move`). */
+  accelerate(dt: number): void {
+    const b = this.body;
+    this.probeWheels(dt);
+    const input = this.input;
+    input.dt = dt;
+    const s = input.body;
+    for (let i = 0; i < 3; i++) {
+      s.position[i] = b.position[i];
+      s.velocity![i] = b.velocity[i];
+      s.angularVelocity![i] = b.angular[i];
+    }
+    for (let i = 0; i < 4; i++) s.orientation[i] = b.orientation[i];
+    this.out = this.vehicle.step(input, this.out);
+    const f = this.out.force, q = b.orientation;
+    b.velocity[0] += f[0] * this.invSprung * dt;
+    b.velocity[1] += f[1] * this.invSprung * dt;
+    b.velocity[2] += (f[2] * this.invSprung - GRAVITY) * dt;
+    // L'équation d'Euler, dans le repère de la caisse.
+    const w = unrotate(this.w, q, b.angular);
+    const tau = unrotate(this.tmp, q, this.out.torque);
+    const [ix, iy, iz] = this.inertia;
+    const ax = (tau[0] - (w[1] * iz * w[2] - w[2] * iy * w[1])) / ix;
+    const ay = (tau[1] - (w[2] * ix * w[0] - w[0] * iz * w[2])) / iy;
+    const az = (tau[2] - (w[0] * iy * w[1] - w[1] * ix * w[0])) / iz;
+    w[0] += ax * dt;
+    w[1] += ay * dt;
+    w[2] += az * dt;
+    rotate(b.angular, q, w);
+    this.settle(dt);
+  }
+
+  /**
+   * À l'arrêt, freins serrés, en travers d'une pente, la carcasse du pneu de la brique balance sans s'amortir (4 Hz, 20 à 40 mm/s, et la voiture
+   * descend de 6 mm/s : le châssis de référence fait de même). Un vrai pneu s'amortit : on ajoute à la caisse, presque arrêtée et freinée
+   * seulement, l'amortissement qui lui manque. Il ne retient rien : il n'a d'effet que sur une vitesse.
+   */
+  private settle(dt: number): void {
+    const c = this.controls, b = this.body;
+    const held = Math.max(c.brake, c.handbrake);
+    if (held < 0.1 || this.out.wheels[0].contact === false) return;
+    const a = b.axes, v = b.velocity, w = b.angular;
+    const speed = Math.hypot(v[0], v[1], v[2]), yaw = a[6] * w[0] + a[7] * w[1] + a[8] * w[2];
+    const still = (1 - smoothstep(0.2, 0.5, speed)) * (1 - smoothstep(0.1, 0.3, Math.abs(yaw)));
+    if (still <= 0) return;
+    const k = 1 - Math.exp(-SETTLE_RATE * still * dt);
+    const side = (a[3] * v[0] + a[4] * v[1] + a[5] * v[2]) * k, turn = yaw * k, roll = (a[0] * w[0] + a[1] * w[1] + a[2] * w[2]) * k, along = (a[0] * v[0] + a[1] * v[1] + a[2] * v[2]) * 0.5 * k;
+    for (let i = 0; i < 3; i++) {
+      v[i] -= a[3 + i] * side + a[i] * along;
+      w[i] -= a[6 + i] * turn + a[i] * roll;
+    }
+  }
+
+  /** Les positions, des vitesses de fin de pas (chocs compris) et des vitesses fantômes. */
+  move(dt: number): void {
+    const b = this.body;
+    const v = b.velocity, p = b.push;
+    // Un garde-fou : rien ne dépasse ces vitesses, quoi qu'il arrive dans un choc.
+    const speed = Math.hypot(v[0], v[1], v[2]);
+    if (speed > 160) for (let i = 0; i < 3; i++) v[i] *= 160 / speed;
+    const spin = Math.hypot(b.angular[0], b.angular[1], b.angular[2]);
+    if (spin > 20) for (let i = 0; i < 3; i++) b.angular[i] *= 20 / spin;
+    for (let i = 0; i < 3; i++) b.position[i] += (v[i] + p[i]) * dt;
+    const q = b.orientation;
+    for (let i = 0; i < 3; i++) this.tmp[i] = b.angular[i] + b.turn[i];
+    const local = unrotate(this.w, q, this.tmp);
+    const real = unrotate(this.tmp, q, b.angular);
+    const rx = real[0], ry = real[1], rz = real[2];
+    spinBody(q, local[0], local[1], local[2], dt);
+    this.tmp[0] = rx;
+    this.tmp[1] = ry;
+    this.tmp[2] = rz;
+    rotate(b.angular, q, this.tmp);
+    for (let i = 0; i < 3; i++) p[i] = b.turn[i] = 0;
+    b.refresh();
+  }
+
+  /** La vitesse en avant de la caisse (m/s). */
+  get forwardSpeed(): number {
+    const a = this.body.axes, v = this.body.velocity;
+    return a[0] * v[0] + a[1] * v[1] + a[2] * v[2];
+  }
+  get heading(): number {
+    return Math.atan2(this.body.axes[1], this.body.axes[0]);
+  }
+
+  destroy(): void {
+    this.vehicle.destroy();
+  }
+}
+
+const UP: Vec = [0, 0, 1];
