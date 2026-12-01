@@ -11,8 +11,11 @@ export class RouteDriver {
   /** Le pilote veut être remis sur la piste. */
   lost = false;
 
+  /** Arrivé au bout d'une route ouverte. */
+  done = false;
+
   constructor(
-    readonly line: RacingLine,
+    public line: RacingLine,
     readonly skill: number,
   ) {}
 
@@ -28,6 +31,7 @@ export class RouteDriver {
     this.side = 0;
     this.stuck = 0;
     this.lost = false;
+    this.done = false;
   }
 
   drive(car: CarHost, cars: readonly CarHost[], dt: number): void {
@@ -46,6 +50,7 @@ export class RouteDriver {
       }
     }
     this.index = near;
+    this.done = !l.closed && near > l.n - 8;
     if (d2 > 60 * 60) this.lost = true;
     const v = car.forwardSpeed;
     // Qui roule devant : on s'écarte du côté où il y a de la place, et on lève si l'on ne passe pas.

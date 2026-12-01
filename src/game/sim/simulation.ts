@@ -8,7 +8,7 @@ import { clamp } from '../physics/linear.ts';
 import { STEP, World } from '../physics/world.ts';
 import { Chrono } from './chrono.ts';
 import { RouteDriver } from './driver.ts';
-import { racingLine } from './line.ts';
+import { racingLine, type RacingLine } from './line.ts';
 import { CAR, HEAD, MAX_CARS, MAX_PROPS, MAX_SPARKS, PROPS_AT, PROP_SIZE, SNAPSHOT_SIZE, SPARKS_AT, SPARK_SIZE, WHEEL, carAt, wheelAt, type BestLap, type Command, type PlayerInput, type PlayerSettings } from './protocol.ts';
 
 export { DEFAULT_SETTINGS } from './settings.ts';
@@ -35,7 +35,8 @@ interface Seat {
 export interface SimulationOptions {
   cars: CarSetup[];
   settings: PlayerSettings;
-  best?: BestLap | null;
+  /** Le meilleur tour gardé de chaque tracé de la carte. */
+  best?: readonly (BestLap | null)[];
   /** Combien des voitures, à partir de la deuxième, ont un pilote. */
   skill?: number;
 }
@@ -43,9 +44,15 @@ export interface SimulationOptions {
 export class Simulation {
   readonly world: World;
   readonly seats: Seat[] = [];
-  readonly chrono: Chrono | null;
+  /** Un chronomètre par tracé ; celui qui compte est le tracé du départ choisi. */
+  readonly chronos: (Chrono | null)[];
+  chrono: Chrono | null = null;
+  route = 0;
+  /** D'où l'on part : un indice dans `spawns`. */
+  start = 0;
   readonly input: PlayerInput = { keys: true, steer: 0, throttle: 0, brake: 0, handbrake: 0 };
   settings: PlayerSettings;
+  private readonly lines: (RacingLine | null)[];
   private throttle = 0;
   private brake = 0;
   private keySteer = 0;
@@ -64,15 +71,15 @@ export class Simulation {
   ) {
     this.world = new World(library, map);
     this.settings = options.settings;
-    const route = map.routes[0];
     const skill = options.skill ?? 0.92;
-    const line = route && options.cars.length > 1 ? racingLine(map, route, 1) : null;
+    this.lines = map.routes.map((r) => (options.cars.length > 1 ? racingLine(map, r, 1) : null));
+    const line = this.lines[0] ?? null;
     options.cars.slice(0, MAX_CARS).forEach((setup, k) => {
       const car = this.world.add(k === 0 ? { ...setup, tyre: options.settings.tyre } : setup);
       const driver = k > 0 && line ? new RouteDriver(line, skill * (1 - 0.025 * ((k * 2) % 5))) : null;
       this.seats.push({ car, impact: 0, roof: 0, rescues: 0, driver, reversing: false, hold: 0, stalled: 0, cranking: 0 });
     });
-    this.chrono = route && route.line.length > 2 && route.gates.length ? new Chrono(route, options.best ?? null) : null;
+    this.chronos = map.routes.map((r, k) => (r.line.length > 2 && r.gates.length ? new Chrono(r, options.best?.[k] ?? null) : null));
     this.restart();
     this.applySettings(options.settings);
   }
@@ -108,21 +115,73 @@ export class Simulation {
     this.player.vehicle.setSelector(reverse ? 'reverse' : 'drive');
   }
 
-  /** Tout le monde au départ : les places de la carte, puis une grille derrière la première. */
-  restart(): void {
-    const { spawns } = this.map;
-    const first = spawns[0];
-    this.seats.forEach((s, k) => {
-      let p: Pose = spawns[k];
-      if (!p) {
-        const back = 9 * k;
-        const c = Math.cos(first.heading), n = Math.sin(first.heading);
-        const lane = k % 2 ? 1.9 : -1.9;
-        p = { position: [first.position[0] - c * back - n * lane, first.position[1] - n * back + c * lane, first.position[2]], heading: first.heading };
+  /** Le tracé qui passe au plus près d'une pose, dans son sens. */
+  private routeAt(p: Pose): number {
+    let best = 0, score = Infinity;
+    this.map.routes.forEach((r, k) => {
+      const c = Math.cos(p.heading), s = Math.sin(p.heading);
+      r.line.forEach((a, i) => {
+        const b = r.line[(i + 1) % r.line.length];
+        const l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
+        const along = ((b[0] - a[0]) * c + (b[1] - a[1]) * s) / l;
+        const d = Math.hypot(a[0] - p.position[0], a[1] - p.position[1]) + (along < 0 ? 400 : 0);
+        if (d < score - 1e-6) {
+          score = d;
+          best = k;
+        }
+      });
+    });
+    return best;
+  }
+
+  /** La place d'une voiture sur la grille : sur le tracé, derrière la première (ou devant, si la route ne commence qu'ici), de part et d'autre. */
+  private grid(first: Pose, k: number): Pose {
+    const near = this.map.spawns.filter((s) => Math.hypot(s.position[0] - first.position[0], s.position[1] - first.position[1]) < 60);
+    if (near.length > k && near[0] === first) return near[k];
+    const lane = k % 2 ? 1 : -1;
+    const r = this.map.routes[this.route];
+    if (!r) {
+      const c = Math.cos(first.heading), n = Math.sin(first.heading);
+      return { position: [first.position[0] - c * 9 * k - n * lane * 1.9, first.position[1] - n * 9 * k + c * lane * 1.9, first.position[2]], heading: first.heading };
+    }
+    const n = r.line.length;
+    let at = 0, d2 = Infinity;
+    r.line.forEach((a, i) => {
+      const d = (a[0] - first.position[0]) ** 2 + (a[1] - first.position[1]) ** 2;
+      if (d < d2) {
+        d2 = d;
+        at = i;
       }
-      s.car.place(p.position[0], p.position[1], p.heading);
-      s.driver?.reset(p.position[0], p.position[1]);
-      s.roof = 0;
+    });
+    const step = r.closed || at > 25 ? -1 : 1;
+    let left = 10 * k, i = at;
+    for (let guard = 0; guard < n && left > 0; guard++) {
+      const j = r.closed ? (i + step + n) % n : Math.max(0, Math.min(n - 1, i + step));
+      if (j === i) break;
+      left -= Math.hypot(r.line[j][0] - r.line[i][0], r.line[j][1] - r.line[i][1]);
+      i = j;
+    }
+    const a = r.line[i], b = r.line[(i + 1) % n];
+    const heading = Math.atan2(b[1] - a[1], b[0] - a[0]);
+    const side = lane * Math.min(1.9, Math.max(r.halfWidth[i] - 1.4, 0));
+    return { position: [a[0] - Math.sin(heading) * side, a[1] + Math.cos(heading) * side, a[2]], heading };
+  }
+
+  private placeSeat(k: number, p: Pose): void {
+    const s = this.seats[k];
+    s.car.place(p.position[0], p.position[1], p.heading);
+    s.driver?.reset(p.position[0], p.position[1]);
+    s.roof = 0;
+  }
+
+  /** Tout le monde au départ choisi. */
+  restart(): void {
+    const first = this.map.spawns[Math.min(this.start, this.map.spawns.length - 1)];
+    this.route = this.routeAt(first);
+    this.chrono = this.chronos[this.route] ?? null;
+    this.seats.forEach((s, k) => {
+      if (s.driver && this.lines[this.route]) s.driver.line = this.lines[this.route]!;
+      this.placeSeat(k, k === 0 ? first : this.grid(first, k));
     });
     this.world.props.reset();
     if (!this.settings.manual) this.setReverse(false);
@@ -162,6 +221,10 @@ export class Simulation {
       case 'crank': this.crank(0); break;
       case 'rescue': this.rescue(0); break;
       case 'restart': this.restart(); break;
+      case 'start':
+        this.start = c.spawn;
+        this.restart();
+        break;
       case 'place':
         this.player.place(c.x, c.y, c.heading, c.speed);
         this.seats[0].roof = 0;
@@ -240,6 +303,11 @@ export class Simulation {
       if (s.driver) {
         s.driver.drive(s.car, world.cars, dt);
         if (s.driver.lost) this.rescue(k);
+        // Au bout d'une route ouverte, un adversaire repart de son début, s'il y a la place.
+        if (s.driver.done) {
+          const p = this.grid(this.map.spawns[0], k);
+          if (!seats.some((o) => o !== s && Math.hypot(o.car.body.position[0] - p.position[0], o.car.body.position[1] - p.position[1]) < 8)) this.placeSeat(k, p);
+        }
       } else {
         s.car.controls.throttle = 0;
         s.car.controls.brake = 0.4;

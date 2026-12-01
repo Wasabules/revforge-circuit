@@ -104,6 +104,11 @@ async function main(): Promise<void> {
       setPaused(false);
     },
     leave: () => leave(),
+    spawns: () => session?.map.spawns.length ?? 0,
+    startFrom: (spawn) => {
+      session?.startFrom(spawn);
+      setPaused(false);
+    },
     volume: () => kept.volume,
     setVolume: (v) => {
       kept.volume = v;

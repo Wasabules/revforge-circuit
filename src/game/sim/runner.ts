@@ -142,7 +142,7 @@ export class Runner {
     if (c?.finished) {
       const best = c.finished;
       c.finished = null;
-      this.send({ type: 'best', best: { seconds: best.seconds, gates: best.gates.slice(), trace: best.trace.slice() } });
+      this.send({ type: 'best', route: sim.route, best: { seconds: best.seconds, gates: best.gates.slice(), trace: best.trace.slice() } });
     }
   }
 

@@ -70,6 +70,7 @@ export type Command =
   | { name: 'crank' }
   | { name: 'rescue' }
   | { name: 'restart' }
+  | { name: 'start'; spawn: number }
   | { name: 'place'; x: number; y: number; heading: number; speed: number };
 
 /** Le meilleur tour gardé : son temps, et le temps à chaque point du tracé (pour l'écart continu). */
@@ -80,7 +81,7 @@ export interface BestLap {
 }
 
 export type ToSim =
-  | { type: 'init'; wasm: ArrayBuffer | null; map: MapId | 'secours'; cars: CarSetup[]; settings: PlayerSettings; best: BestLap | null; opponents: number; skill: number }
+  | { type: 'init'; wasm: ArrayBuffer | null; map: MapId | 'secours'; cars: CarSetup[]; settings: PlayerSettings; best: (BestLap | null)[]; opponents: number; skill: number }
   | { type: 'input'; input: PlayerInput }
   | { type: 'settings'; settings: PlayerSettings }
   | { type: 'command'; command: Command }
@@ -109,6 +110,6 @@ export interface MapInfo {
 export type FromSim =
   | { type: 'ready'; cars: number; ms: number }
   | { type: 'snapshot'; buffer: ArrayBuffer }
-  | { type: 'best'; best: BestLap }
+  | { type: 'best'; route: number; best: BestLap }
   | { type: 'described'; map: MapId | 'secours'; info: MapInfo | null; message?: string }
   | { type: 'error'; message: string };

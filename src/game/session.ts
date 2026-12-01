@@ -63,19 +63,23 @@ export class Frames {
   }
 }
 
-const bestKey = (o: RaceOptions): string => `revforge-circuit.best.${o.map}.${o.body}`;
+const bestKey = (o: RaceOptions, route: number): string => `revforge-circuit.best.${o.map}.${o.body}.${route}`;
+/** Les tracés dont on garde un meilleur tour. */
+const ROUTES = 4;
 
-export function loadBest(o: RaceOptions): BestLap | null {
-  try {
-    const kept = JSON.parse(localStorage.getItem(bestKey(o)) ?? 'null') as { seconds: number; gates: number[]; trace: (number | null)[] } | null;
-    return kept ? { seconds: kept.seconds, gates: kept.gates, trace: Float32Array.from(kept.trace, (v) => v ?? NaN) } : null;
-  } catch {
-    return null;
-  }
+function loadBest(o: RaceOptions): (BestLap | null)[] {
+  return Array.from({ length: ROUTES }, (_, route) => {
+    try {
+      const kept = JSON.parse(localStorage.getItem(bestKey(o, route)) ?? 'null') as { seconds: number; gates: number[]; trace: (number | null)[] } | null;
+      return kept ? { seconds: kept.seconds, gates: kept.gates, trace: Float32Array.from(kept.trace, (v) => v ?? NaN) } : null;
+    } catch {
+      return null;
+    }
+  });
 }
-function saveBest(o: RaceOptions, best: BestLap): void {
+function saveBest(o: RaceOptions, route: number, best: BestLap): void {
   try {
-    localStorage.setItem(bestKey(o), JSON.stringify({ seconds: best.seconds, gates: best.gates, trace: Array.from(best.trace, (v) => (Number.isFinite(v) ? Math.round(v * 1000) / 1000 : null)) }));
+    localStorage.setItem(bestKey(o, route), JSON.stringify({ seconds: best.seconds, gates: best.gates, trace: Array.from(best.trace, (v) => (Number.isFinite(v) ? Math.round(v * 1000) / 1000 : null)) }));
   } catch {
     // Un stockage plein ou refusé : le meilleur tour vaut pour cette visite.
   }
@@ -176,7 +180,7 @@ export class Session {
     await physicsReady;
     this.hud.setMap(this.map);
     this.client.onsnapshot = (a) => this.receive(a);
-    this.client.onbest = (best) => saveBest(this.options, best);
+    this.client.onbest = (best, route) => saveBest(this.options, route, best);
     this.sound.attach(this.physics);
     this.sound.onpop = (car, ratio) => {
       // Une flamme pour chaque coup vraiment rendu ; sa force est celle qu'on entend.
@@ -319,6 +323,12 @@ export class Session {
   }
   rescue(): void {
     this.client.send({ type: 'command', command: { name: 'rescue' } });
+  }
+  /** Partir d'un autre endroit de la carte. */
+  startFrom(spawn: number): void {
+    this.client.send({ type: 'command', command: { name: 'start', spawn } });
+    this.effects.clear();
+    this.rig.jump();
   }
   restart(): void {
     this.client.send({ type: 'command', command: { name: 'restart' } });

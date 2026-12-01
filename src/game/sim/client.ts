@@ -17,7 +17,7 @@ export class SimClient {
   /** L'état interpolé : la même disposition qu'un instantané (sans étincelles ni objets). */
   readonly view = new Float64Array(SNAPSHOT_SIZE);
   onsnapshot: ((a: Float64Array) => void) | null = null;
-  onbest: ((best: BestLap) => void) | null = null;
+  onbest: ((best: BestLap, route: number) => void) | null = null;
   private ready: ((ms: number) => void) | null = null;
   private failed: ((error: Error) => void) | null = null;
   /** Combien d'images ont manqué d'instantanés (l'état le plus récent était déjà montré). */
@@ -84,7 +84,7 @@ export class SimClient {
         this.failed?.(new Error(m.message));
         this.failed = null;
         break;
-      case 'best': this.onbest?.(m.best); break;
+      case 'best': this.onbest?.(m.best, m.route); break;
       case 'described': {
         const wait = this.describing.get(m.map);
         this.describing.delete(m.map);

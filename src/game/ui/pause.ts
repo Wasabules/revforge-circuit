@@ -8,6 +8,9 @@ interface PauseDeps {
   resume: () => void;
   restart: () => void;
   leave: () => void;
+  /** Les départs de la carte : combien, et en choisir un. */
+  spawns: () => number;
+  startFrom: (spawn: number) => void;
   volume: () => number;
   setVolume: (v: number) => void;
   rumble: () => boolean;
@@ -74,6 +77,13 @@ export class Pause {
     const left = add('div', 'acts', box);
     add('h2', '', left, t('paused'));
     for (const [key, act] of [['resume', this.d.resume], ['restart', this.d.restart], ['changeCar', this.d.leave]] as const) add('button', key === 'resume' ? 'go' : 'act', left, t(key)).addEventListener('click', act);
+    const spawns = this.d.spawns();
+    if (spawns > 1) {
+      const from = add('div', 'choice', left);
+      add('span', 'what', from, t('startFrom'));
+      const chips = add('div', 'chips', from);
+      for (let k = 0; k < Math.min(spawns, 8); k++) add('button', '', chips, String(k + 1)).addEventListener('click', () => this.d.startFrom(k));
+    }
     const s = this.d.settings();
     const rows = add('div', 'rows', box);
     add('h3', '', rows, t('settings'));
