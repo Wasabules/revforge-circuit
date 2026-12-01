@@ -4,7 +4,7 @@ import type { RevforgeVehicle, Revforge } from '#revforge';
 import { CAR_PRESETS, physicsFor } from '../cars/library.ts';
 import { DESIGNS } from '../cars/designs/index.ts';
 import type { BodyId, CarPhysics } from '../cars/physics.ts';
-import type { GameMap, MapScene } from '../maps/types.ts';
+import type { GameMap, GroundSample, MapScene } from '../maps/types.ts';
 import type { GameSound } from './audio/sound.ts';
 import type { Controls } from './input.ts';
 import type { MapCache } from './mapCache.ts';
@@ -177,6 +177,8 @@ export class Session {
       this.cars.push(view);
       this.effects.addCar(k, this.physics[k], view.model.exhaustOutlets);
     });
+    const under: GroundSample = { height: 0, normal: [0, 0, 1], surface: 'asphalt', grip: 1 };
+    this.effects.marks.ground = (x, z) => this.map.ground(x, -z, under).height;
     scene.add(this.effects.root);
     this.dark = this.measureLight() < 0.35;
     this.setLights(this.dark);

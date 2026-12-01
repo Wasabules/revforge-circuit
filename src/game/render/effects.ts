@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import { GROUNDS } from '#revforge';
 import type { CarPhysics } from '../../cars/physics.ts';
 import { clamp } from '../physics/linear.ts';
+import { Marks, contactLength, rubbingPower, type Rub } from './marks.ts';
 import { CAR, HEAD, MAX_CARS, SPARKS_AT, SPARK_SIZE, WHEEL, carAt, wheelAt } from '../sim/protocol.ts';
 
 // ── Les grains : des carrés face à la caméra, dans un seul appel de dessin ──
@@ -178,116 +179,6 @@ class Particles {
   }
 }
 
-// ── Les marques au sol : un anneau de petits quadrilatères, une bande par roue ──
-
-const QUADS = 3600;
-
-class Marks {
-  readonly mesh: THREE.Mesh;
-  private readonly position = new Float32Array(12 * QUADS);
-  private readonly color = new Float32Array(16 * QUADS);
-  private next = 0;
-  private from = QUADS;
-  private to = -1;
-  private readonly bands: { on: boolean; x: number; y: number; z: number; lx: number; ly: number; lz: number; rx: number; ry: number; rz: number; a: number }[] = [];
-
-  constructor() {
-    const g = new THREE.BufferGeometry();
-    g.setAttribute('position', new THREE.BufferAttribute(this.position, 3).setUsage(THREE.DynamicDrawUsage));
-    g.setAttribute('color', new THREE.BufferAttribute(this.color, 4).setUsage(THREE.DynamicDrawUsage));
-    const normal = new Float32Array(12 * QUADS);
-    for (let k = 0; k < 4 * QUADS; k++) normal[3 * k + 1] = 1;
-    g.setAttribute('normal', new THREE.BufferAttribute(normal, 3));
-    const index = new Uint32Array(6 * QUADS);
-    for (let k = 0; k < QUADS; k++) index.set([4 * k, 4 * k + 1, 4 * k + 2, 4 * k + 1, 4 * k + 3, 4 * k + 2], 6 * k);
-    g.setIndex(new THREE.BufferAttribute(index, 1));
-    const m = new THREE.MeshLambertMaterial({ vertexColors: true, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -8, side: THREE.DoubleSide });
-    this.mesh = new THREE.Mesh(g, m);
-    this.mesh.frustumCulled = false;
-    this.mesh.renderOrder = 1;
-    this.mesh.receiveShadow = true;
-    for (let k = 0; k < 4 * MAX_CARS; k++) this.bands.push({ on: false, x: 0, y: 0, z: 0, lx: 0, ly: 0, lz: 0, rx: 0, ry: 0, rz: 0, a: 0 });
-  }
-
-  /** La roue `id` est en (x, y, z), three.js ; (wx, wz) va vers sa gauche. `alpha` nul : la bande s'arrête. */
-  lay(id: number, x: number, y: number, z: number, wx: number, wz: number, half: number, alpha: number, r: number, g: number, b: number): void {
-    const s = this.bands[id];
-    const gap = Math.hypot(x - s.x, z - s.z);
-    if (alpha < 0.02 || gap > 4) {
-      if (alpha < 0.02 && !s.on) return;
-      s.on = alpha >= 0.02;
-      if (!s.on) return;
-      this.start(s, x, y, z, wx, wz, half, 0);
-      return;
-    }
-    if (!s.on) {
-      s.on = true;
-      this.start(s, x, y, z, wx, wz, half, 0);
-      return;
-    }
-    if (gap < 0.16) return;
-    const k = this.next;
-    this.next = (k + 1) % QUADS;
-    const p = this.position, c = this.color;
-    p[12 * k] = s.lx;
-    p[12 * k + 1] = s.ly;
-    p[12 * k + 2] = s.lz;
-    p[12 * k + 3] = s.rx;
-    p[12 * k + 4] = s.ry;
-    p[12 * k + 5] = s.rz;
-    const a0 = s.a;
-    this.start(s, x, y, z, wx, wz, half, alpha);
-    p[12 * k + 6] = s.lx;
-    p[12 * k + 7] = s.ly;
-    p[12 * k + 8] = s.lz;
-    p[12 * k + 9] = s.rx;
-    p[12 * k + 10] = s.ry;
-    p[12 * k + 11] = s.rz;
-    for (let v = 0; v < 4; v++) {
-      c[16 * k + 4 * v] = r;
-      c[16 * k + 4 * v + 1] = g;
-      c[16 * k + 4 * v + 2] = b;
-      c[16 * k + 4 * v + 3] = v < 2 ? a0 : alpha;
-    }
-    this.from = Math.min(this.from, k);
-    this.to = Math.max(this.to, k);
-  }
-
-  private start(s: (typeof this.bands)[number], x: number, y: number, z: number, wx: number, wz: number, half: number, alpha: number): void {
-    s.x = x;
-    s.y = y;
-    s.z = z;
-    s.lx = x + wx * half;
-    s.lz = z + wz * half;
-    s.rx = x - wx * half;
-    s.rz = z - wz * half;
-    s.ly = s.ry = y + 0.012;
-    s.a = alpha;
-  }
-
-  flush(): void {
-    if (this.to < this.from) return;
-    const g = this.mesh.geometry;
-    for (const [name, size] of [['position', 12], ['color', 16]] as const) {
-      const a = g.getAttribute(name) as THREE.BufferAttribute;
-      a.clearUpdateRanges();
-      a.addUpdateRange(this.from * size, (this.to - this.from + 1) * size);
-      a.needsUpdate = true;
-    }
-    this.from = QUADS;
-    this.to = -1;
-  }
-
-  clear(): void {
-    this.position.fill(0);
-    this.color.fill(0);
-    this.from = 0;
-    this.to = QUADS - 1;
-    for (const b of this.bands) b.on = false;
-    this.flush();
-  }
-}
-
 // ── Les flammes ──
 
 const FLAME_FRAGMENT = `
@@ -360,20 +251,25 @@ class Flame {
 
 /** La teinte de ce que soulève chaque revêtement, et la trace qu'il garde. */
 const DUST: Readonly<Record<string, readonly [number, number, number]>> = { grass: [0.36, 0.34, 0.2], gravel: [0.62, 0.56, 0.47], gravelTrap: [0.66, 0.6, 0.5] };
-const TRACK: Readonly<Record<string, readonly [number, number, number]>> = { grass: [0.1, 0.085, 0.045], gravel: [0.2, 0.175, 0.14], gravelTrap: [0.26, 0.23, 0.19] };
+const TRACK: Readonly<Record<string, readonly [number, number, number]>> = { grass: [0.1, 0.085, 0.045], gravel: [0.19, 0.16, 0.115], gravelTrap: [0.25, 0.215, 0.165] };
+/** La gomme étalée : sombre, pas noire. */
+const RUBBER = [0.02, 0.02, 0.021] as const;
 const CHIP: Readonly<Record<string, readonly [number, number, number]>> = { grass: [0.12, 0.17, 0.05], gravel: [0.36, 0.33, 0.29], gravelTrap: [0.46, 0.42, 0.36] };
 
 export class Effects {
   readonly root = new THREE.Group();
   private readonly particles = new Particles();
-  private readonly marks = new Marks();
+  readonly marks = new Marks();
+  private readonly rub: Rub = { loose: false, amount: 0, lean: 0, width: 0, length: 0, reach: 0 };
   private readonly flames: Flame[][] = [];
   private readonly flash = new THREE.PointLight(0xff8c3a, 0, 7, 2);
   private readonly debt = new Float32Array(4 * MAX_CARS);
   private readonly physics: (CarPhysics | null)[] = [];
   private readonly outlets: THREE.Object3D[][] = [];
+  private shown = 0;
   private readonly q = new THREE.Quaternion();
   private readonly left = new THREE.Vector3();
+  private readonly ahead = new THREE.Vector3();
   private readonly v = new THREE.Vector3();
 
   constructor() {
@@ -417,10 +313,13 @@ export class Effects {
 
   step(view: Float64Array, dt: number): void {
     const cars = view[HEAD.cars];
+    // Le temps de la physique depuis l'image d'avant : une image lente ne coupe pas les marques et n'en perd pas l'énergie.
+    const elapsed = clamp(view[HEAD.time] - this.shown, 0, 1);
+    this.shown = view[HEAD.time];
     if (dt > 0) {
       for (let k = 0; k < cars; k++) {
         const p = this.physics[k];
-        if (p) this.wheels(view, k, p, dt);
+        if (p) this.wheels(view, k, p, dt, elapsed);
       }
     }
     for (const list of this.flames) if (list) for (const f of list) f.step(dt);
@@ -429,7 +328,7 @@ export class Effects {
     this.marks.flush();
   }
 
-  private wheels(view: Float64Array, k: number, p: CarPhysics, dt: number): void {
+  private wheels(view: Float64Array, k: number, p: CarPhysics, dt: number, elapsed: number): void {
     const o = carAt(k);
     const q = this.q.set(view[o + CAR.orientation + 1], view[o + CAR.orientation + 3], -view[o + CAR.orientation + 2], view[o + CAR.orientation]);
     const vx = view[o + CAR.velocity], vy = view[o + CAR.velocity + 1];
@@ -441,11 +340,18 @@ export class Effects {
       const steer = view[w + WHEEL.steer];
       // La gauche de la roue : celle de la caisse, braquée.
       const left = this.left.set(-Math.sin(steer), 0, -Math.cos(steer)).applyQuaternion(q);
-      const half = 0.5 * p.tyreWidth[i < 2 ? 0 : 1];
+      const width = p.tyreWidth[i < 2 ? 0 : 1], half = 0.5 * width;
       if (!contact || load < 40) {
-        this.marks.lay(id, x, y, z, left.x, left.z, half, 0, 0, 0, 0);
+        this.marks.lift(id);
         continue;
       }
+      const ahead = this.ahead.set(Math.cos(steer), 0, -Math.sin(steer)).applyQuaternion(q);
+      const level = Math.hypot(ahead.x, ahead.z) || 1;
+      const rub = this.rub;
+      rub.width = width;
+      rub.length = contactLength(load, width);
+      rub.lean = 0;
+      rub.reach = 0.5 + 2 * speed * elapsed;
       const surface = GROUNDS[view[w + WHEEL.surface]] ?? 'asphalt';
       const sx = view[w + WHEEL.slipX], sy = view[w + WHEEL.slipY];
       const slip = Math.hypot(sx, sy);
@@ -455,7 +361,9 @@ export class Effects {
       const power = Math.abs(view[w + WHEEL.fx] * sx) + Math.abs(view[w + WHEEL.fy] * sy);
       if (loose) {
         const t = TRACK[surface];
-        this.marks.lay(id, x, y, z, left.x, left.z, half, clamp(0.22 * loadShare + 0.07 * slip, 0, 0.6), t[0], t[1], t[2]);
+        rub.loose = true;
+        rub.amount = clamp(0.16 * loadShare + 0.045 * slip, 0, 0.42);
+        this.marks.lay(id, x, y, z, ahead.x / level, ahead.z / level, rub, t[0], t[1], t[2]);
         const effort = clamp(speed * 0.05 + slip * 0.16, 0, 3.2) * clamp(loadShare, 0.2, 1.2) * (surface === 'grass' ? 0.4 : 1);
         this.debt[id] += effort * 26 * dt;
         while (this.debt[id] > 1) {
@@ -475,9 +383,11 @@ export class Effects {
           }
         }
       } else {
-        // La gomme marque quand elle glisse et porte ; un roulement ordinaire ne laisse rien.
-        const mark = clamp((slip - 0.9) / 5, 0, 1) * clamp(loadShare, 0.15, 1) * clamp(view[w + WHEEL.gripUsed] * 1.4 - 0.7, 0, 1);
-        this.marks.lay(id, x, y, z, left.x, left.z, half, 0.7 * Math.sqrt(mark) * (mark > 0.004 ? 1 : 0), 0.012, 0.012, 0.013);
+        // La gomme marque selon l'énergie qu'elle frotte sur la route, plus du côté de l'épaule que charge la force en travers.
+        rub.loose = false;
+        rub.amount = rubbingPower(view[w + WHEEL.fx], view[w + WHEEL.fy], sx, sy) * elapsed;
+        rub.lean = clamp((0.6 * view[w + WHEEL.fy]) / load, -0.6, 0.6);
+        this.marks.lay(id, x, y, z, ahead.x / level, ahead.z / level, rub, RUBBER[0], RUBBER[1], RUBBER[2]);
         const burn = clamp((power - 9000) / 45000, 0, 1) * clamp((slip - 1.6) / 2.5, 0, 1);
         this.debt[id] += burn * 52 * dt;
         while (this.debt[id] > 1) {
@@ -510,7 +420,6 @@ export class Effects {
     this.root.removeFromParent();
     this.particles.mesh.geometry.dispose();
     (this.particles.mesh.material as THREE.Material).dispose();
-    this.marks.mesh.geometry.dispose();
-    (this.marks.mesh.material as THREE.Material).dispose();
+    this.marks.dispose();
   }
 }
