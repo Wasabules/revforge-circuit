@@ -5,7 +5,7 @@ import * as THREE from 'three';
 import type { V3 } from '../../cars/kit/vec.ts';
 import type { Layer } from './base.ts';
 import { lightAxes, toLight, touches, type CascadeSize, type LightAxes, type Spot } from './cascades.ts';
-import { DITHER, GROWN, KEPT, band, relay } from './fade.ts';
+import { GROWN, KEPT, band, relay } from './fade.ts';
 import { SKY_AMBIENT, type AmbientUniforms } from './groundMaterial.ts';
 import { IMPOSTOR_FILL, SPECIES, buildPlant, foliageAtlas, impostors, type ImpostorAtlas, type Species } from './foliage.ts';
 import type { ShadowSource } from './sunShadows.ts';
@@ -364,7 +364,7 @@ export class PlantLayer implements Layer, ShadowSource {
     farMaterial.onBeforeCompile = (s) => {
       Object.assign(s.uniforms, this.uniforms, { uGrid: { value: new THREE.Vector2(1 / atlas.columns, 1 / atlas.rows) }, uBand: { value: band(middle.comes, bands.far) } });
       s.vertexShader = s.vertexShader
-        .replace('#include <common>', `#include <common>\nuniform vec2 uGrid;\nuniform vec3 uSunDir;\nvarying vec3 vSunView;\nuniform vec4 uBand;\nvarying vec2 vKeep;\n${KEPT}\n${IMAGE_NORMAL}`)
+        .replace('#include <common>', `#include <common>\nuniform vec2 uGrid;\nuniform vec3 uSunDir;\nvarying vec3 vSunView;\nuniform vec4 uBand;\n${KEPT}\n${IMAGE_NORMAL}`)
         .replace('#include <uv_vertex>', `#include <uv_vertex>
 // instanceMatrix : colonne 0 = demi-largeur, hauteur, case ; colonne 1 = cap ; colonne 3 = pied.
 vMapUv = ((uv - 0.5) * vec2(${IMPOSTOR_FILL[0]}, ${IMPOSTOR_FILL[1]}) + 0.5 + vec2(instanceMatrix[0].z, instanceMatrix[1].x > 0.5 ? 1.0 : 0.0)) * uGrid;`)
@@ -374,17 +374,16 @@ vec2 flatEye = normalize(toEye.xy + vec2(1e-5, 0.0));
 vec3 rightAxis = vec3(-flatEye.y, flatEye.x, 0.0);
 vec3 objectNormal = imageNormal(flatEye, position.x, position.z);`)
         .replace('#include <defaultnormal_vertex>', 'vec3 transformedNormal = normalMatrix * objectNormal;')
-        .replace('#include <begin_vertex>', `vec3 transformed = instanceMatrix[3].xyz + rightAxis * position.x * instanceMatrix[0].x + vec3(0.0, 0.0, position.z * instanceMatrix[0].y - 0.15);
+        .replace('#include <begin_vertex>', `
+// L'image s'ouvre depuis le tronc, derrière les panneaux qui vont partir ; au bout de sa portée, elle rapetisse.
+vec2 kept = keptAt(uBand, length(toEye));
+float tall = smoothstep(0.0, 1.0, kept.y), wide = tall * smoothstep(0.0, 1.0, 1.0 - kept.x);
+vec3 transformed = instanceMatrix[3].xyz + rightAxis * position.x * instanceMatrix[0].x * wide + vec3(0.0, 0.0, position.z * instanceMatrix[0].y * tall - 0.15);
 vSunView = normalize((viewMatrix * vec4(uSunDir.x, uSunDir.z, -uSunDir.y, 0.0)).xyz);`)
-        .replace('#include <project_vertex>', 'vec4 mvPosition = modelViewMatrix * vec4(transformed, 1.0);\ngl_Position = projectionMatrix * mvPosition;\nvKeep = keptAt(uBand, length(toEye));\nif (vKeep.x >= vKeep.y) gl_Position = vec4(0.0, 0.0, 2.0, 1.0);')
+        .replace('#include <project_vertex>', 'vec4 mvPosition = modelViewMatrix * vec4(transformed, 1.0);\ngl_Position = projectionMatrix * mvPosition;')
         .replace('#include <worldpos_vertex>', '#if defined( USE_ENVMAP ) || defined( DISTANCE ) || defined ( USE_SHADOWMAP ) || defined ( USE_TRANSMISSION ) || NUM_SPOT_LIGHT_COORDS > 0\nvec4 worldPosition = modelMatrix * vec4(transformed, 1.0);\n#endif');
       s.fragmentShader = s.fragmentShader
-        .replace('#include <common>', `#include <common>\nvarying vec3 vSunView;\nuniform vec3 uSunTone;\nuniform vec3 uSkyUp;\nuniform vec3 uSkyDown;\nvarying vec2 vKeep;\n${DITHER}`)
-        .replace('#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>
-{
-  float at = ditherAt();
-  if (at < vKeep.x || at >= vKeep.y) discard;
-}`)
+        .replace('#include <common>', '#include <common>\nvarying vec3 vSunView;\nuniform vec3 uSunTone;\nuniform vec3 uSkyUp;\nuniform vec3 uSkyDown;')
         .replace('#include <lights_fragment_maps>', SKY_AMBIENT)
         .replace('#include <envmap_fragment>', '')
         .replace('#include <normal_fragment_begin>', 'vec3 normal = normalize(vNormal);\nvec3 nonPerturbedNormal = normal;')

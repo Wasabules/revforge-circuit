@@ -1,6 +1,7 @@
-// Les passages d'une finesse à l'autre, sur une bande de distance, sans transparence. De près, la forme change : chaque panneau de feuilles se rétracte
-// ou se déploie à son tour (arbres), un rocher rentre en terre. Le reste se relaie pixel par pixel ; le motif est fixe à l'écran (il ne lit que
-// gl_FragCoord) et le même pour tous : ce que l'un ne dessine pas, l'autre le dessine. Les passes d'ombre n'en ont pas : leur dessin ne dépend pas de l'œil.
+// Les passages d'une finesse à l'autre, sur une bande de distance, sans transparence. La forme change : chaque panneau de feuilles se rétracte ou se déploie
+// à son tour, l'image d'un arbre s'ouvre depuis son tronc, un rocher rentre en terre. Le bâti, lui, se relaie pixel par pixel ; le motif est fixe à
+// l'écran (il ne lit que gl_FragCoord) et le même pour tous : ce que l'un ne dessine pas, l'autre le dessine. Les passes d'ombre n'ont rien de cela :
+// leur dessin ne dépend pas de l'œil.
 import * as THREE from 'three';
 
 /** Un nombre de 0 à 1 propre au pixel. */
