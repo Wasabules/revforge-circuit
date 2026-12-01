@@ -61,7 +61,7 @@ export class BodyKit {
     readonly lod: Lod,
   ) {
     // L'aile couvre le pneu : sa tôle reste dehors du flanc, d'un peu plus que le retour.
-    for (const f of shape.lower.flares ?? []) f.target = physics.width / 2 - 0.003;
+    for (const f of shape.lower.flares ?? []) f.target = physics.width / 2 - 0.0015;
     this.F = buildField(shape);
     const step = STEPS[lod];
     this.lines = { ...lines, step, frontCorner: corner(lines.edge, lines.frontEdge, physics.axleX[0] + 0.5), rearCorner: corner(lines.edge, lines.rearEdge, physics.axleX[1] - 0.2) };
@@ -220,7 +220,7 @@ export class BodyKit {
       const at = (o: [number, number][], y: (k: number) => number): V3[] => o.map(([x, z], k) => [x, y(k), z]);
       // Le retour, sans jamais atteindre le flanc du pneu.
       const face = this.physics.halfTrack[a.axle] + this.physics.tyreWidth[a.axle] / 2 + 0.003;
-      const depth = skin.map((y) => Math.max(0.003, Math.min(a.lip, y - face)));
+      const depth = skin.map((y) => Math.max(0.001, Math.min(a.lip, y - face)));
       const lipIn = at(open, (k) => skin[k] - depth[k]);
       const turn = (k: number): number => (k === 0 ? 0 : k === N + 2 ? Math.PI : (Math.PI * (k - 1)) / N);
       const rings = [lipIn, at(wide, (k) => skin[k] - depth[k] - 0.001), at(wide, (k) => a.inner(turn(k)))];
