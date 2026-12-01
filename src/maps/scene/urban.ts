@@ -74,7 +74,7 @@ export interface UrbanMesh {
 
 /** Les rangées de chaussée d'un contour : jusqu'au milieu d'une rue ; au-delà de `CORE`, une grille. */
 const ROAD_ROWS = [0, 0.45, 1, 1.7, 2.42, 5.15], DENSE_ROWS = [0, 0.16, 0.3, 0.44, 0.6, 0.74, 1.2, 1.8, 2.42, 3.3, 4.2, 5.15];
-const CORE = 5.04;
+const CORE = 5.005;
 
 /** Les tuiles du sol. */
 export function urbanTiles(streets: Streets, ground: GroundFn, o: UrbanMesh, material: THREE.Material): LodTile[] {
@@ -177,7 +177,8 @@ export function urbanTiles(streets: Streets, ground: GroundFn, o: UrbanMesh, mat
         if (far(m)) lo = m;
         else hi = m;
       }
-      return hi;
+      // Un peu au-delà du milieu : les deux bords se recouvrent, rien ne bâille à l'entrée d'un carrefour.
+      return Math.min(5.15, hi + 0.6);
     };
     const row = (t: ReturnType<typeof tile>, s: number, groups: ReturnType<typeof layout>): number[][] => {
       const lim = maxIn(s), open = reach(s);
@@ -230,27 +231,34 @@ export function urbanTiles(streets: Streets, ground: GroundFn, o: UrbanMesh, mat
   const emit = (x0: number, y0: number, size: number): void => {
     const P = [[x0, y0], [x0 + size, y0], [x0 + size, y0 + size], [x0, y0 + size]];
     const D = P.map(([x, y]) => dist(x, y));
+    const mx = x0 + size / 2, my = y0 + size / 2, Dm = dist(mx, my);
     const cut = (kind: number, level: (v: number) => number): void => {
-      if (Math.max(...D.map(level)) <= 0 || o.skip?.(x0 + size / 2, y0 + size / 2)) return;
-      // Le carré coupé par la ligne de niveau.
-      const poly: number[][] = [];
-      for (let k = 0; k < 4; k++) {
-        const a = level(D[k]), c = level(D[(k + 1) % 4]), p = P[k], q = P[(k + 1) % 4];
-        if (a >= 0) poly.push(p);
-        if (a * c < 0) {
-          const f = a / (a - c);
-          poly.push([p[0] + f * (q[0] - p[0]), p[1] + f * (q[1] - p[1])]);
+      const L = D.map(level), m = level(Dm);
+      if (Math.max(...L, m) <= 0 || o.skip?.(mx, my)) return;
+      const t = tile(mx, my);
+      // Le polygone coupé par la ligne de niveau.
+      const clip = (P0: number[][], L0: number[]): void => {
+        const poly: number[][] = [], n = P0.length;
+        for (let k = 0; k < n; k++) {
+          const a = L0[k], c = L0[(k + 1) % n], p = P0[k], q = P0[(k + 1) % n];
+          if (a >= 0) poly.push(p);
+          if (a * c < 0) {
+            const f = a / (a - c);
+            poly.push([p[0] + f * (q[0] - p[0]), p[1] + f * (q[1] - p[1])]);
+          }
         }
-      }
-      if (poly.length < 3) return;
-      const t = tile(x0 + size / 2, y0 + size / 2);
-      const v = poly.map(([x, y]) => put(t.soup, x, y, kind, 4));
-      for (let k = 1; k + 1 < v.length; k++) {
-        t.near.push(v[0], v[k], v[k + 1]);
-        t.far.push(v[0], v[k], v[k + 1]);
-      }
+        if (poly.length < 3) return;
+        const v = poly.map(([x, y]) => put(t.soup, x, y, kind, 4));
+        for (let k = 1; k + 1 < v.length; k++) {
+          t.near.push(v[0], v[k], v[k + 1]);
+          t.far.push(v[0], v[k], v[k + 1]);
+        }
+      };
+      // Une crête passe au milieu (le milieu d'une rue qui s'ouvre) : quatre triangles la gardent.
+      if (m > Math.max(...L) && Math.min(...L) < 0) for (let k = 0; k < 4; k++) clip([P[k], P[(k + 1) % 4], [mx, my]], [L[k], L[(k + 1) % 4], m]);
+      else clip(P, L);
     };
-    if (Math.max(...D) > CORE) cut(o.road(x0 + size / 2, y0 + size / 2), (v) => v - CORE);
+    if (Math.max(...D, Dm) > CORE) cut(o.road(x0 + size / 2, y0 + size / 2), (v) => v - CORE);
     const low = D.indexOf(Math.min(...D));
     if (D[low] < 0) {
       streets.find(P[low][0], P[low][1]);

@@ -215,6 +215,33 @@ describe('Ville-Basse, son sol', () => {
     // Des pierres de 13 mm, dont on ne dessine que les affaissements.
     expect(cobble).toBeLessThan(0.012);
   });
+  test('le maillage couvre toute la chaussée, carrefours compris, de près comme de loin', () => {
+    const tiles = urbanTiles(map.streets, ground, { tile: 144, cell: 2, box: CITY, fine: [], road: () => URBAN.asphalt, walk: () => 3.4, walkKind: () => URBAN.slab }, new THREE.MeshBasicMaterial());
+    const step = 0.1, x0 = -8, y0 = -60, nx = 9080, ny = 6900;
+    for (const level of [0, 1]) {
+      const seen = new Uint8Array(nx * ny);
+      for (const t of tiles) {
+        const g = (t as unknown as { levels: THREE.BufferGeometry[] }).levels[level], p = g.getAttribute('position').array, idx = g.getIndex()!.array;
+        for (let i = 0; i < idx.length; i += 3) {
+          const ax = (p[3 * idx[i]] - x0) / step, ay = (p[3 * idx[i] + 1] - y0) / step, bx = (p[3 * idx[i + 1]] - x0) / step, by = (p[3 * idx[i + 1] + 1] - y0) / step, cx = (p[3 * idx[i + 2]] - x0) / step, cy = (p[3 * idx[i + 2] + 1] - y0) / step;
+          const area = (bx - ax) * (cy - ay) - (by - ay) * (cx - ax);
+          if (Math.abs(area) < 1e-9) continue;
+          const i1 = Math.min(nx - 1, Math.ceil(Math.max(ax, bx, cx))), j1 = Math.min(ny - 1, Math.ceil(Math.max(ay, by, cy)));
+          for (let j = Math.max(0, Math.floor(Math.min(ay, by, cy) - 0.5)); j <= j1; j++) for (let k = Math.max(0, Math.floor(Math.min(ax, bx, cx) - 0.5)); k <= i1; k++) {
+            const x = k + 0.5, y = j + 0.5, u = ((bx - x) * (cy - y) - (by - y) * (cx - x)) / area, v = ((cx - x) * (ay - y) - (cy - y) * (ax - x)) / area;
+            if (u >= -0.02 && v >= -0.02 && u + v <= 1.02) seen[j * nx + k] = 1;
+          }
+        }
+      }
+      let holes = 0, at = '';
+      for (let j = 0; j < ny; j++) for (let k = 0; k < nx; k++) if (!seen[j * nx + k] && map.streets.distance(x0 + (k + 0.5) * step, y0 + (j + 0.5) * step) > 0.1) {
+        holes++;
+        at = `${(x0 + (k + 0.5) * step).toFixed(1)}, ${(y0 + (j + 0.5) * step).toFixed(1)}`;
+      }
+      // Des points de dix centimètres, sur plus de cent mille mètres carrés.
+      expect(holes, `niveau ${level}, en ${at}`).toBeLessThan(5);
+    }
+  }, 60000);
 });
 
 describe('Ville-Basse, au volant', () => {
