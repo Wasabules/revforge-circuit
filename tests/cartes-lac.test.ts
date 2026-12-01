@@ -1,12 +1,15 @@
 import { beforeAll, describe, expect, test } from 'vitest';
 import * as THREE from 'three';
-import { GRIP, LINKS, RING, SHEETS, buildLac, type LacMap } from '../src/maps/lac/map.ts';
+import { GRIP, LAC, LINKS, RING, SHEETS, buildLac, type LacMap } from '../src/maps/lac/map.ts';
 import { iceAt, lakeAt } from '../src/maps/lac/ice.ts';
 import { areaDistance } from '../src/maps/kit/areas.ts';
-import { ribbonExtent, ribbonTiles } from '../src/maps/scene/groundMesh.ts';
+import { ribbonExtent, ribbonTiles, terrainTiles } from '../src/maps/scene/groundMesh.ts';
+import { SPECIES, buildPlant } from '../src/maps/scene/foliage.ts';
+import { fitLod } from '../src/maps/scene/lod.ts';
 import { alongRoad, callTime, continuity, drawnError, everywhere, holes, newSample, profile, rescueError, wallClearance, type GroundFn } from './cartes-outils.ts';
 import { Host, drive, library } from './cartes-pilote.ts';
 import { rolling } from './cartes-adversaires.ts';
+import { drawnGround, silhouette } from './cartes-pieds.ts';
 import { BODY_IDS } from '../src/cars/physics.ts';
 import { STEP, World } from '../src/game/physics/world.ts';
 import type { GameMap } from '../src/maps/types.ts';
@@ -34,6 +37,36 @@ describe('le Lac de Givre, son sol', () => {
     const far = continuity(ground, everywhere(map.bounds, 50000));
     expect(far.jump).toBeLessThan(5e-6);
   });
+  test('chaque sapin touche le sol dessiné, de près comme de loin, finesse du terrain comprise', () => {
+    const style = { ground: (_x: number, _y: number, _z: number, _s: number, out: Float32Array) => void out.fill(1), cell: 4, tile: 32 };
+    const g = map.groundModel, main = ribbonExtent(g, 0, 6), round = ribbonExtent(g, 1, 5);
+    const none = new THREE.MeshBasicMaterial();
+    const terrain = terrainTiles(g, [main, round], LAC, style, none);
+    fitLod(terrain, (x, y) => g.terrain.height(x, y), 4);
+    const tiles = [...terrain, ...ribbonTiles(g, 0, main, { ground: style.ground, tile: 84, step: 1 }, none), ...ribbonTiles(g, 1, round, { ground: style.ground, tile: 104, step: 1.4 }, none)];
+    expect(map.plants.length).toBeGreaterThan(4000);
+    // Les seules essences dont l'image de loin porte le pied.
+    expect([...new Set(map.plants.map((p) => p.species))]).toEqual(['spruce']);
+    const tall = SPECIES.spruce.height, r = silhouette(buildPlant('spruce', 0, 1));
+    expect(r.low).toBeLessThan(-0.3);
+    for (const [distance, allowed] of [[0, 0.01], [151, 0.15], [331, 0.33], [701, 0.7]] as const) {
+      const at = drawnGround(tiles, [150, 330, 700], distance);
+      let high = -9, deep = 0, where = '';
+      for (const p of map.plants) {
+        const z = at(p.x, p.y);
+        if (Number.isNaN(z)) continue;
+        // De près, le tronc descend de 40 cm ; au loin, l'image de 15.
+        const gap = p.z - (distance > 130 ? 0.15 : 0.4 * p.scale) - z;
+        if (gap > high) {
+          high = gap;
+          where = `${p.x.toFixed(0)}, ${p.y.toFixed(0)}`;
+        }
+        deep = Math.max(deep, (z - p.z) / (tall * p.scale));
+      }
+      console.log(`lac, ${map.plants.length} sapins vus à ${distance} m : pied au plus ${(100 * high).toFixed(1)} cm au-dessus du sol dessiné (en ${where}), au pire enfoui de ${(100 * deep).toFixed(0)} % de sa hauteur`);
+      expect(high, `en ${where}`).toBeLessThan(allowed);
+    }
+  }, 60000);
   test('la piste est de neige ou de glace, sans trou', () => {
     expect(holes(ground, map.road, ['gravel'])).toBe(0);
     expect(holes(ground, map.ring, ['gravel'])).toBe(0);

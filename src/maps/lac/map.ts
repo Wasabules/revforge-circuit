@@ -347,7 +347,7 @@ export function buildLac(): LacMap {
   }
   walls.push(...bales);
 
-  // ── La forêt de la berge : des sapins, quelques pins, des pousses sous la neige ──
+  // ── La forêt de la berge : des sapins de tous les âges ──
   const blocked = (x: number, y: number): boolean => tents.some((b) => Math.hypot(b.x - x, b.y - y) < 12);
   const plants: Plant[] = scatter(model, {
     box, spacing: 6, seed: 761, clear: 1.9, blocked,
@@ -359,11 +359,11 @@ export function buildLac(): LacMap {
       const edge = smooth(5, 24, l);
       const p = (0.3 + 0.34 * smooth(-0.2, 0.3, dense)) * (0.35 + 0.65 * edge) * (gap > 0.36 ? 0.12 : 1) * (0.35 + 0.65 * away);
       const u = r.next();
-      if (u > p) return u > 0.985 && l < 60 ? { species: 'bush', scale: r.range(0.3, 0.6) } : null;
+      if (u > p) return u > 0.985 && l < 60 ? { species: 'spruce', scale: r.range(0.1, 0.2) } : null;
       const t = r.next();
       const far = clearance(model, x, y);
       if (far < 4 && t < 0.3) return { species: 'spruce', scale: r.range(0.28, 0.5) };
-      return t < 0.74 ? { species: 'spruce', scale: r.range(0.62, 1.22) } : t < 0.9 ? { species: 'spruce', scale: r.range(0.26, 0.55) } : { species: 'pine', scale: r.range(0.8, 1.15) };
+      return t < 0.74 ? { species: 'spruce', scale: r.range(0.62, 1.22) } : t < 0.9 ? { species: 'spruce', scale: r.range(0.26, 0.55) } : { species: 'spruce', scale: r.range(1, 1.22) };
     },
   });
   const rocks: LacMap['rocks'] = [];

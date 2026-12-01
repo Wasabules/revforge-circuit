@@ -18,11 +18,11 @@ export function roughness(height: (x: number, y: number) => number, box: THREE.B
   return worst;
 }
 
-/** Borne la finesse de ces tuiles (mailles de 2, 4, 8 et 16 m) ; `near` : ce qu'il faut de la première distance. */
-export function fitLod(tiles: readonly LodTile[], height: (x: number, y: number) => number, near = 1): void {
+/** Borne la finesse de ces tuiles (mailles de `cell` mètres, puis 2, 4 et 8 fois plus) ; `near` : ce qu'il faut de la première distance. */
+export function fitLod(tiles: readonly LodTile[], height: (x: number, y: number) => number, cell: number, near = 1): void {
   for (const t of tiles) {
     const box = t.mesh.geometry.boundingBox!;
-    const wide = roughness(height, box, 8) < 0.4, wider = wide && roughness(height, box, 16) < 0.75;
+    const wide = roughness(height, box, 4 * cell) < 0.4, wider = wide && roughness(height, box, 8 * cell) < 0.75;
     const select = t.select.bind(t);
     t.select = (distance, steps) => select(distance, [near * steps[0], wide ? steps[1] : 1e9, wider ? steps[2] : 1e9]);
   }

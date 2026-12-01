@@ -5,7 +5,7 @@ import type { V3 } from '../../cars/kit/vec.ts';
 import type { GroundSample, MapSceneOptions, Trail } from '../types.ts';
 import { areaDistance } from '../kit/areas.ts';
 import type { Ground } from '../kit/ground.ts';
-import { clamp, fbm, hash2, noise2, ridged, smooth } from '../kit/num.ts';
+import { clamp, fbm, hash2, noise2, smooth } from '../kit/num.ts';
 import { clearance } from '../kit/scatter.ts';
 import { BaseScene, breathe } from '../scene/base.ts';
 import { flag, tent, truck } from '../scene/buildings.ts';
@@ -15,17 +15,19 @@ import { withUniforms } from '../scene/extra.ts';
 import { CELL } from '../scene/foliage.ts';
 import { GrassLayer } from '../scene/grass.ts';
 import { groundMaterial, lookIndex } from '../scene/groundMaterial.ts';
-import { farLand, ribbonExtent, ribbonTiles, terrainTiles } from '../scene/groundMesh.ts';
+import { ribbonExtent, ribbonTiles, terrainTiles } from '../scene/groundMesh.ts';
+import { fitLod } from '../scene/lod.ts';
 import { PlantLayer } from '../scene/plants.ts';
 import { propLayer } from '../scene/props.ts';
 import { SIGN, board } from '../scene/roadside.ts';
 import { RockLayer } from '../scene/rocks.ts';
 import { bakeShade } from '../scene/shade.ts';
 import { Sky } from '../scene/sky.ts';
-import { snowOnPlants } from '../scene/snowyTrees.ts';
+import { fullConifers, snowOnPlants } from '../scene/snowyTrees.ts';
 import { SNOW, arch, baleWall, boat, drifted, fishing, hut, pier, sled, stake } from './decor.ts';
 import { iceAt, lakeAt, lakeGlsl } from './ice.ts';
 import { crackTexture } from '../scene/cracks.ts';
+import { MountainLayer } from './mountains.ts';
 import { maskTexture, snowTexture } from './snowTexture.ts';
 import { BERM, ICE_CELL, ICE_NX, ICE_NY, LAC, LINKS, RING, SHEETS, land, type LacMap } from './map.ts';
 
@@ -293,7 +295,7 @@ export async function lacScene(map: LacMap, options: MapSceneOptions): Promise<B
   await breathe();
 
   // ── Le sol ──
-  const C = lookIndex('concrete'), R = lookIndex('rock'), D = lookIndex('dirt');
+  const C = lookIndex('concrete'), R = lookIndex('rock');
   const cover = (x: number, y: number, _z: number, slope: number, out: Float32Array): void => {
     out.fill(0);
     const rock = smooth(0.85, 1.25, slope + 0.25 * fbm(x / 31, y / 31, 3, 811));
@@ -313,39 +315,24 @@ export async function lacScene(map: LacMap, options: MapSceneOptions): Promise<B
     shade, shadeBox: LAC, ...snowGlsl(q !== 'low'),
   }), { uIce: { value: ice }, uSnowMap: { value: snow }, uMask: { value: mask }, uMaskBox: { value: new THREE.Vector4(LAC.x0, LAC.y0, 1 / (ICE_CELL * ICE_NX), 1 / (ICE_CELL * ICE_NY)) }, uBlow: blow });
   const drawn = underSnow(map);
+  const shore = (x: number, y: number): number => land(clamp(x, LAC.x0, LAC.x1), clamp(y, LAC.y0, LAC.y1));
   const main = ribbonExtent(ground, 0, 6), round = ribbonExtent(ground, 1, 5);
   await breathe();
   const gumAt = (s: number): number => map.gum[road.node(s)], lineAt = (s: number): number => map.line[road.node(s)];
+  const terrain = terrainTiles(drawn, [main, round], LAC, { ground: cover, cell: 4, tile: 32 }, material.terrain);
+  fitLod(terrain, (x, y) => ground.terrain.height(x, y), 4);
   scene.addGround(
     material,
-    terrainTiles(drawn, [main, round], LAC, { ground: cover, cell: 4, tile: 32 }, material.terrain),
+    terrain,
     [
       ...ribbonTiles(drawn, 0, main, { ground: cover, tile: 84, step: 1, line: lineAt, gum: gumAt }, material.material),
       ...ribbonTiles(drawn, 1, round, { ground: cover, tile: 104, step: 1.4, line: () => 0, gum: () => 0.6 }, material.material),
     ],
-    farLand(ground, LAC, {
-      height: (x, y) => {
-        const r = Math.hypot(x, y - 40);
-        const t = smooth(900, 3000, r);
-        // Une trouée à l'est, où le soleil se lève ; les montagnes tout autour.
-        const gap = smooth(0.15, 0.75, Math.abs(Math.atan2(Math.sin(Math.atan2(y, x) + 0.42), Math.cos(Math.atan2(y, x) + 0.42))));
-        const peaks = 90 + 820 * ridged(x / 1750 + 0.7, y / 1750 + 2.3, 6, 821, 0.56) + 200 * fbm(x / 3100, y / 3100, 2, 822);
-        return land(clamp(x, LAC.x0, LAC.x1), clamp(y, LAC.y0, LAC.y1)) * (1 - t) + 24 * smooth(700, 1100, r) * (1 + fbm(x / 400, y / 400, 3, 823)) + t * peaks * (0.2 + 0.8 * gap);
-      },
-      ground: (x, y, z, slope, out) => {
-        cover(x, y, z, slope, out);
-        const crag = 0.92 * smooth(0.5, 0.85, slope + 0.5 * fbm(x / 260, y / 260, 4, 824)) * smooth(90, 240, z);
-        // La forêt du bas des pentes : pas d'arbres, une teinte de sapins enneigés.
-        const wood = 0.72 * smooth(330, 170, z + 90 * fbm(x / 260, y / 260, 3, 825)) * smooth(-0.14, 0.12, fbm(x / 190, y / 190, 4, 826)) * smooth(1.3, 0.8, slope) * smooth(-30, -60, lakeAt(x, y));
-        out[R] = crag;
-        out[D] = (1 - crag) * wood;
-        out[C] = (1 - crag) * (1 - wood);
-      },
-      radius: 9000, rings: 70, around: 330,
-    }, material.terrain),
   );
   await breathe();
-  const leaf = snowOnPlants(new PlantLayer(map.plants, { near: q === 'low' ? 18 : q === 'high' ? 52 : 32, middle: q === 'low' ? 46 : q === 'high' ? 130 : 80, far: q === 'low' ? 700 : 900, sun: sky.direction, sunColor: 0xffe2bf, translucency: 0.5, ambient: sky.ambient, wind: 0.5 }), { color: 0xeef3f7, amount: 0.92, grain: q !== 'low' });
+  scene.add(new MountainLayer({ box: LAC, edge: (x, y) => ground.height(x, y), shore, sun: sky.direction, ambient: sky.ambient, around: q === 'low' ? 480 : 768, rings: q === 'low' ? 64 : 104, fine: q !== 'low' }));
+  await breathe();
+  const leaf = snowOnPlants(fullConifers(new PlantLayer(map.plants, { near: q === 'low' ? 18 : q === 'high' ? 52 : 32, middle: q === 'low' ? 46 : q === 'high' ? 130 : 80, far: q === 'low' ? 700 : 900, sun: sky.direction, sunColor: 0xffe2bf, translucency: 0.5, ambient: sky.ambient, wind: 0.5 })), { color: 0xeef3f7, amount: 0.92, grain: q !== 'low' });
   scene.add(leaf);
   scene.add(new RockLayer(map.rocks, { color: 0xa9adb2, reach: q === 'low' ? 90 : 170 }));
   scene.add(new RockLayer(q === 'low' ? map.clods.filter((_, i) => i % 3 === 0) : map.clods, { color: 0xffffff, reach: q === 'low' ? 60 : 110 }));

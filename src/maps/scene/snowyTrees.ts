@@ -1,6 +1,7 @@
 // La neige sur les arbres d'une plantation : les mêmes arbres (plants.ts), dont chaque matière blanchit ce qui regarde le ciel et le bout des rameaux.
 // Rien ne change pour les autres cartes : ce sont les matières de cette plantation-là, sous un autre nom de programme.
 import * as THREE from 'three';
+import { SPECIES, type Species } from './foliage.ts';
 import type { PlantLayer } from './plants.ts';
 
 export interface SnowOnTrees {
@@ -47,9 +48,26 @@ const FAR = /* glsl */ `
 {
   float lum = dot(texture2D(map, vMapUv).rgb, vec3(0.25, 0.65, 0.1));
   float out_ = smoothstep(0.012, 0.1, lum);
-  diffuseColor.rgb = mix(diffuseColor.rgb, uSnowTone * (0.52 + 0.34 * out_), min(0.58 * out_ * uSnow, 1.0));
+  diffuseColor.rgb = mix(diffuseColor.rgb, uSnowTone * (0.52 + 0.34 * out_), min(0.9 * out_ * uSnow, 1.0));
 }
 `;
+
+/**
+ * Les conifères d'une plantation gardent leur ramure entière à mi-distance. Le conifère moyen a moitié moins d'étages, posés presque à plat : de loin, des
+ * disques minces sur un mât, qu'un fond sombre cache et que la neige, avec le ciel derrière, montre. L'image de loin est peinte sur l'arbre fin : les
+ * trois finesses ont alors la même silhouette, et plus rien à rattraper de leurs couleurs.
+ */
+export function fullConifers(layer: PlantLayer): PlantLayer {
+  const of = (name: string): THREE.Mesh | undefined => layer.object.children.find((m) => m.name === name) as THREE.Mesh | undefined;
+  const { groups, slots } = layer as unknown as { groups: { species: Species }[]; slots: { match: [number, number, number] }[] };
+  groups.forEach(({ species }, k) => {
+    const fine = of(`arbre_${species}_0`), middle = of(`arbre_${species}_1`);
+    if (!SPECIES[species].conifer || !fine || !middle) return;
+    middle.geometry = fine.geometry;
+    slots[k].match = [1, 1, 1];
+  });
+  return layer;
+}
 
 export function snowOnPlants(layer: PlantLayer, o: SnowOnTrees): PlantLayer {
   const uniforms = { uSnowTone: { value: new THREE.Color().setHex(o.color, THREE.SRGBColorSpace) }, uSnow: { value: o.amount } };

@@ -135,8 +135,9 @@ describe('la Carrière, son sol', () => {
   test('chaque buisson touche le sol dessiné, de près comme de loin, finesse du terrain comprise', () => {
     const style = { ground: (_x: number, _y: number, _z: number, _s: number, out: Float32Array) => void out.fill(1), cell: 2, tile: 64 };
     const extent = ribbonExtent(map.flat, 0, 4);
-    const tiles = [...terrainTiles(map.flat, [extent], PIT, style, new THREE.MeshBasicMaterial()), ...ribbonTiles(map.flat, 0, extent, { ground: style.ground, tile: 60, step: 1 }, new THREE.MeshBasicMaterial())];
-    fitLod(tiles.slice(0, -1).filter((t) => t.radius > 80), (x, y) => map.flat.terrain.height(x, y), 0.7);
+    const terrain = terrainTiles(map.flat, [extent], PIT, style, new THREE.MeshBasicMaterial());
+    fitLod(terrain, (x, y) => map.flat.terrain.height(x, y), 2, 0.7);
+    const tiles = [...terrain, ...ribbonTiles(map.flat, 0, extent, { ground: style.ground, tile: 60, step: 1 }, new THREE.MeshBasicMaterial())];
     expect(map.scrubs.length).toBeGreaterThan(900);
     const steps = [150, 330, 700];
     // Le pied est enfoui de 8 % de la hauteur : de près, il reste sous le sol ; de loin, il n'en sort pas d'un pixel (un millième de la distance).

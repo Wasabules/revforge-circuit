@@ -365,7 +365,7 @@ vec3 paintTone(float s, float d, float e) {
   await breathe();
   const ribbons = ribbonTiles(flat, 0, extent, { ground: cover, tile: 63, step: 1 }, material.material);
   const terrain = terrainTiles(flat, [extent], PIT, { ground: cover, cell: 2, tile: 64 }, material.terrain);
-  fitLod(terrain, (x, y) => flat.terrain.height(x, y), 0.7);
+  fitLod(terrain, (x, y) => flat.terrain.height(x, y), 2, 0.7);
   scene.addGround(
     material,
     terrain,
