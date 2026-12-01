@@ -17,12 +17,12 @@ import { PlantLayer } from '../scene/plants.ts';
 import { propLayer } from '../scene/props.ts';
 import { concreteWall } from '../scene/roadside.ts';
 import { Sky } from '../scene/sky.ts';
-import { bench, bollard, busShelter, digger, forgeWheel, fountain, kiosk, lampPost, lorry, planter, posterColumn, roadworkFence, signalLamps, trafficLight } from '../scene/street.ts';
+import { bandstand, bench, bollard, busShelter, cafe, digger, forgeWheel, fountain, kiosk, lampPost, lorry, parterre, planter, posterColumn, roadworkFence, signalLamps, trafficLight } from '../scene/street.ts';
 import { URBAN, carUniforms, markTiles, urbanMaterial, urbanTiles, type UrbanKind } from '../scene/urban.ts';
 import { waterLayer } from '../scene/water.ts';
 import type { VilleMap } from './map.ts';
 import { villeMarks } from './marks.ts';
-import { BRIDGE, CANAL, CITY, COBBLED, TABLES, TUNNEL } from './plan.ts';
+import { BED, BRIDGE, CAFE_BOXES, CANAL, CITY, COBBLED, TABLES, TUNNEL } from './plan.ts';
 
 const ADS = [0x4a7488, 0x86566a, 0xa8894e, 0x5a7a62, 0x6a6290, 0x9a5f4e];
 
@@ -33,7 +33,7 @@ export async function villeScene(map: VilleMap, options: MapSceneOptions): Promi
     azimuth: 128, elevation: 38, sun: 0xa9c0ea, sunPower: 0.16, glow: 0x9aa6c0, glowPower: 0.06,
     zenith: 0x0d1018, mid: 0x1d1e25, horizon: 0x453d3b, bounce: 0x1c1d22,
     clouds: { cover: 0.42, soft: 0.2, light: 0x37343a, dark: 0x15161d, scale: 1.1, alpha: 0.75, high: 0.12 },
-    ambient: 1.35, fog: { color: 0x211f25, density: 0.0021 }, exposure: 1.3, disc: 0.05, soft: 0.3, cloudSpeed: 0.0025,
+    ambient: 1.35, fog: { color: 0x211f25, density: 0.0021 }, exposure: 1.4, disc: 0.05, soft: 0.3, cloudSpeed: 0.0025,
   }, options.shadows ?? q);
   const ground = map.groundModel;
   const terrain = ground.terrain;
@@ -107,7 +107,7 @@ export async function villeScene(map: VilleMap, options: MapSceneOptions): Promi
     return b.kind === 'built' || (b.kind === 'quay' && x > CANAL.x1 + 1);
   };
   const lamps = bakeLamps(allLamps, CITY, 1, (x, y) => terrain.height(x, y), built, {
-    pale: 0.5, tight: 0.7, moon: { toward: sky.direction, color: new THREE.Color().setHex(sky.style.sun, THREE.SRGBColorSpace).multiplyScalar(sky.style.sunPower * 1.5), height: 16 },
+    pale: 0.56, tight: 0.7, moon: { toward: sky.direction, color: new THREE.Color().setHex(sky.style.sun, THREE.SRGBColorSpace).multiplyScalar(sky.style.sunPower * 1.5), height: 16 },
   });
   const glows: Glow[] = [], mirrored: Glow[] = [];
   for (const l of map.lamps) {
@@ -133,7 +133,7 @@ export async function villeScene(map: VilleMap, options: MapSceneOptions): Promi
 
   // ── Le mobilier ──
   map.spots.forEach((s, k) => {
-    const at: V3 = [s.x, s.y, s.z];
+    const at: V3 = [s.x, s.y, s.z], lift = (x: number, y: number): number => z(s.x + x, s.y + y) - s.z;
     switch (s.kind) {
       case 'bollard': bollard(d, at); break;
       case 'bench': bench(d, at, s.heading); break;
@@ -149,6 +149,9 @@ export async function villeScene(map: VilleMap, options: MapSceneOptions): Promi
       case 'column': posterColumn(d, at, [ADS[k % 6], ADS[(k + 2) % 6], ADS[(k + 3) % 6], ADS[(k + 5) % 6]]); break;
       case 'planter': planter(d, at, s.heading); break;
       case 'fountain': fountain(d, at); break;
+      case 'bandstand': bandstand(d, at, s.heading); break;
+      case 'cafe': cafe(d, at, s.heading, 'CHEZ LOUISON', CAFE_BOXES, lift); break;
+      case 'parterre': parterre(d, at, s.heading, BED.half, BED.r0, BED.r1, lift); break;
       case 'statue': forgeWheel(d, at); break;
       case 'digger': digger(d, at, s.heading); break;
       case 'barrier': roadworkFence(d, at, s.heading, 18); break;

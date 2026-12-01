@@ -33,6 +33,18 @@ export const STREETS: readonly Street[] = [
 export const street = (id: string): Street => STREETS.find((s) => s.id === id)!;
 const X = STREETS.filter((s) => s.axis === 'y'), Y = STREETS.filter((s) => s.axis === 'x');
 
+/** La place : sa fontaine, son kiosque à musique, son café, ses parterres en couronne. */
+export const PLAZA = { x: 405, y: 357 } as const;
+export const BANDSTAND = { x: 374, y: 391, heading: 0.8 } as const;
+export const CAFE = { x: 437, y: 393.5 } as const;
+export const BED = { r0: 15.4, r1: 19.6, half: 0.52 } as const;
+/** Les bacs d'un café, dans son repère : leur milieu, leur sens. */
+export const CAFE_BOXES: readonly (readonly [number, number, boolean])[] = [
+  ...[-7.4, -4.95, -2.5, 0, 2.5, 4.95, 7.4].map((x) => [x, 6.2, true] as const),
+  ...[-1.6, 0.7, 3].flatMap((y) => [[-8.4, y, false], [8.4, y, false]] as const),
+];
+/** La hauteur de leur terre. */
+export const BOX_SOIL = 0.5;
 /** Le rond-point : son îlot, et le bord de sa chaussée. */
 export const ROUNDABOUT = { x: 840, y: 0, inner: 12.5, outer: 23.5 };
 /** Le tunnel sous la butte, le pont du bassin. */

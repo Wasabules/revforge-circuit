@@ -14,7 +14,7 @@ import { Terrain } from '../kit/terrain.ts';
 import type { Species } from '../scene/foliage.ts';
 import type { Plant } from '../scene/plants.ts';
 import type { Pose, Post, Prop, Route, Wall } from '../types.ts';
-import { BLOCKS, BRIDGE, CANAL, CITY, COBBLED, COVERS, CROSSINGS, DRIVEWAYS, DROPS, JUNCTIONS, LOOP, ROUNDABOUT, STREETS, TABLES, TUNNEL, junctionDistance, loopHalf, nearLoop, onStreet, relief, setbacks, street, type Street } from './plan.ts';
+import { BANDSTAND, BED, BLOCKS, BOX_SOIL, BRIDGE, CAFE, CAFE_BOXES, CANAL, CITY, COBBLED, COVERS, CROSSINGS, DRIVEWAYS, DROPS, JUNCTIONS, LOOP, PLAZA, ROUNDABOUT, STREETS, TABLES, TUNNEL, junctionDistance, loopHalf, nearLoop, onStreet, relief, setbacks, street, type Street } from './plan.ts';
 
 /** L'adhérence après la pluie (supposée) : enrobé, pavés, trottoir, herbe. */
 export const GRIP = { asphalt: 0.78, cobble: 0.7, walk: 0.76, park: 0.9 } as const;
@@ -26,7 +26,7 @@ export interface Signal {
   phase: number;
 }
 export interface Spot {
-  kind: 'bollard' | 'bench' | 'shelter' | 'kiosk' | 'post' | 'hydrant' | 'planter' | 'barrier' | 'digger' | 'fountain' | 'bin' | 'column' | 'statue' | 'rail';
+  kind: 'bollard' | 'bench' | 'shelter' | 'kiosk' | 'post' | 'hydrant' | 'planter' | 'barrier' | 'digger' | 'fountain' | 'bandstand' | 'cafe' | 'parterre' | 'bin' | 'column' | 'statue' | 'rail';
   x: number;
   y: number;
   z: number;
@@ -235,8 +235,8 @@ export function buildVille(): VilleMap {
       if (s.lamp === 'arm' && streets.distance(x, y) > -2.5) continue;
       const heading = left + (side > 0 ? Math.PI : 0);
       if (s.lamp === 'mast') addLamp('mast', x, y, heading, { h: 7.6, arm: 1.7, color: s.id === 'quai' || s.id === 'verriers' ? LAMP_TONES.cold : s.id === 'butte' ? LAMP_TONES.sodium : s.id === 'arsenal' ? LAMP_TONES.white : LAMP_TONES.warm, power: 1.15, reach: 24, radius: 0.09 });
-      else if (s.lamp === 'lantern') addLamp('lantern', x, y, heading, { h: 4.3, arm: 0, color: LAMP_TONES.sodium, power: 0.75, reach: 21, radius: 0.08 });
-      else addLamp('arm', x, y, heading, { h: 6.2, arm: 1.5, color: LAMP_TONES.sodium, power: 0.62, reach: 20, radius: 0 });
+      else if (s.lamp === 'lantern') addLamp('lantern', x, y, heading, { h: 4.3, arm: 0, color: LAMP_TONES.sodium, power: 1.05, reach: 21, radius: 0.08 });
+      else addLamp('arm', x, y, heading, { h: 6.2, arm: 1.5, color: LAMP_TONES.sodium, power: 0.9, reach: 20, radius: 0 });
     }
   }
   // Le rond-point, la place, le parc, le tunnel.
@@ -245,7 +245,17 @@ export function buildVille(): VilleMap {
     const x = ROUNDABOUT.x + r * Math.cos(a), y = ROUNDABOUT.y + r * Math.sin(a);
     if (free(x, y, 2.5)) addLamp('mast', x, y, a + Math.PI, { h: 8.6, arm: 1.9, color: LAMP_TONES.warm, power: 1.3, reach: 27, radius: 0.1 });
   }
-  for (const [x, y] of [[362, 322], [448, 322], [362, 392], [448, 392], [405, 306], [405, 410], [405, 340], [405, 374]] as const) addLamp('lantern', x, y, 0, { h: 5, arm: 0, color: LAMP_TONES.warm, power: 1.1, reach: 24, radius: 0.09 });
+  // Un cercle de lanternes autour de la fontaine, d'autres le long des allées.
+  for (let k = 0; k < 8; k++) addLamp('lantern', PLAZA.x + 13.2 * Math.cos(((k + 0.5) * Math.PI) / 4), PLAZA.y + 13.2 * Math.sin(((k + 0.5) * Math.PI) / 4), 0, { h: 4.6, arm: 0, color: LAMP_TONES.warm, power: 1.15, reach: 20, radius: 0.09 });
+  for (const x of [356, 380.5, 429.5, 454]) for (const y of [309, 408]) addLamp('lantern', x, y, 0, { h: 4.6, arm: 0, color: LAMP_TONES.warm, power: 1.1, reach: 22, radius: 0.09 });
+  for (const x of [351, 459]) for (const y of [333, 381]) addLamp('lantern', x, y, 0, { h: 4.6, arm: 0, color: LAMP_TONES.warm, power: 1.1, reach: 22, radius: 0.09 });
+  for (const [dx, dy] of [[-29, 0], [29, 0], [0, 29], [-8, -29], [-31, -26], [31, -27], [-12, 45], [8, 45]] as const) addLamp('lantern', PLAZA.x + dx, PLAZA.y + dy, 0, { h: 4.6, arm: 0, color: LAMP_TONES.warm, power: 1.1, reach: 22, radius: 0.09 });
+  const hidden = (x: number, y: number, h: number, color: number, power: number, reach: number): void => {
+    lamps.push({ kind: 'spill', at: [x, y, z(x, y)], heading: 0, head: [x, y, z(x, y) + h], color, power, reach, hidden: true });
+  };
+  hidden(PLAZA.x, PLAZA.y, 2.2, LAMP_TONES.cold, 1.3, 14);
+  hidden(BANDSTAND.x, BANDSTAND.y, 3.6, LAMP_TONES.warm, 2.6, 15);
+  for (const [dx, dy] of [[-5, 1], [0, 2], [5, 1], [-4, 5], [4, 5]] as const) hidden(CAFE.x + dx, CAFE.y + dy, 3.1, LAMP_TONES.warm, 0.8, 11);
   for (let k = 0; k < 10; k++) addLamp('lantern', 250 + 46 * Math.cos((k * Math.PI) / 5), 212 + 40 * Math.sin((k * Math.PI) / 5), 0, { h: 4.4, arm: 0, color: LAMP_TONES.cold, power: 0.8, reach: 22, radius: 0.08 });
   for (let x = TUNNEL.x0 + 4, k = 0; x < TUNNEL.x1 - 2; x += 8.5, k++) {
     const g = terrain.height(x, TUNNEL.y);
@@ -269,11 +279,26 @@ export function buildVille(): VilleMap {
     const a = m.points[0][0], b = m.points[1][0];
     for (let x = a + 10; x < b - 8; x += 11) if (clearOf(x, 0, 3)) tree(x, 0, 'bush', rng.range(0.4, 0.55));
   }
-  for (const [x, y] of [[350, 306], [350, 330], [350, 384], [350, 408], [460, 306], [460, 330], [460, 384], [460, 408], [378, 304], [432, 304], [378, 411], [432, 411]] as const) tree(x, y, 'ash', rng.range(0.55, 0.68));
+  // La place : deux allées d'arbres, deux rangs sur les côtés, et les parterres.
+  for (let k = 0; k < 5; k++) for (const side of [-1, 1]) for (const y of [304.5, 413]) tree(PLAZA.x + side * (12.2 + 12.2 * k), y, 'ash', rng.range(0.5, 0.64));
+  for (const x of [345.5, 464.5]) for (const y of [321, 345, 369, 393]) tree(x, y, 'ash', rng.range(0.5, 0.62));
+  for (let k = 0; k < 4; k++) for (const t of [-0.22, 0.22]) {
+    const a = ((k + 0.5) * Math.PI) / 2 + t;
+    tree(PLAZA.x + 17.6 * Math.cos(a), PLAZA.y + 17.6 * Math.sin(a), 'young', rng.range(0.8, 1));
+  }
   for (let k = 0; k < 46; k++) {
     const x = rng.range(186, 314), y = rng.range(156, 269);
     if (Math.hypot((x - 250) / 1.3, y - 212) < 24 || Math.abs(x - 250) < 5 || Math.abs(y - 212) < 5 || !clearOf(x, y, 3) || plants.some((p) => Math.hypot(p.x - x, p.y - y) < 5.5)) continue;
     tree(x, y, rng.pick(['oak', 'ash', 'birch', 'bush'] as const), rng.range(0.6, 0.9));
+  }
+  // Les buissons des bacs du café, et ceux du bord des parterres.
+  const shrub = (x: number, y: number, up: number, scale: number): void => {
+    plants.push({ x, y, z: z(x, y) + up, species: 'bush', scale, yaw: rng.next() * 6.283, tint: rng.range(0.85, 1.05) });
+  };
+  for (const [u, v, along] of CAFE_BOXES) for (const t of [-0.4, 0.4]) shrub(CAFE.x + u + (along ? t : 0), CAFE.y + v + (along ? 0 : t), BOX_SOIL - 0.12, rng.range(0.2, 0.26));
+  for (let k = 0; k < 4; k++) for (let t = -0.88; t <= 0.89; t += 0.11) {
+    const a = ((k + 0.5) * Math.PI) / 2 + t * BED.half;
+    shrub(PLAZA.x + (BED.r1 - 0.55) * Math.cos(a), PLAZA.y + (BED.r1 - 0.55) * Math.sin(a), 0.06, rng.range(0.3, 0.38));
   }
   for (let y = 24; y < 560; y += 17) if (Math.abs(y - 362) > 42 && free(-6.2, y) && clearOf(-6.2, y, 3)) tree(-6.3, y, 'young', rng.range(0.9, 1.25));
   for (let t = 46; t < 270; t += 21) for (const side of [1, -1] as const) {
@@ -317,13 +342,24 @@ export function buildVille(): VilleMap {
     spot('shelter', x, y, heading);
     closed(x, y, heading, 4, 1.3, 'fence', 2.4);
   }
-  for (const [x, y, h] of [[372, 340, 0], [438, 340, Math.PI], [372, 374, 0], [438, 374, Math.PI], [405, 322, Math.PI / 2], [230, 235, 0], [270, 190, 0], [-7.4, 60, 0], [-7.4, 130, 0], [-7.4, 215, 0], [-7.4, 440, 0], [-7.4, 500, 0]] as const) {
+  for (const [x, y, h] of [[PLAZA.x + 10.6, PLAZA.y, Math.PI], [PLAZA.x - 10.6, PLAZA.y, 0], [PLAZA.x, PLAZA.y + 10.6, -Math.PI / 2], [PLAZA.x, PLAZA.y - 10.6, Math.PI / 2], [348.5, 351, 0], [348.5, 375, 0], [461.5, 351, Math.PI], [461.5, 375, Math.PI], [230, 235, 0], [270, 190, 0], [-7.4, 60, 0], [-7.4, 130, 0], [-7.4, 215, 0], [-7.4, 440, 0], [-7.4, 500, 0]] as const) {
     if (Math.abs(streets.distance(x, y)) < 0.5 || !clearOf(x, y, 1.2)) continue;
     spot('bench', x, y, h);
     closed(x, y, h + Math.PI / 2, 1.9, 0.6, 'fence', 0.8);
   }
-  spot('fountain', 405, 357, 0);
-  posts.push({ at: [405, 357, z(405, 357)], radius: 4.6, height: 1.2 });
+  spot('fountain', PLAZA.x, PLAZA.y, 0);
+  posts.push({ at: [PLAZA.x, PLAZA.y, z(PLAZA.x, PLAZA.y)], radius: 6.4, height: 1.2 });
+  spot('bandstand', BANDSTAND.x, BANDSTAND.y, BANDSTAND.heading);
+  posts.push({ at: [BANDSTAND.x, BANDSTAND.y, z(BANDSTAND.x, BANDSTAND.y)], radius: 4.6, height: 4 });
+  spot('cafe', CAFE.x, CAFE.y, 0);
+  closed(CAFE.x, CAFE.y, 0, 17.4, 12.9, 'fence', 0.9);
+  for (let k = 0; k < 4; k++) {
+    // Les parterres, en quarts de couronne.
+    const m = ((k + 0.5) * Math.PI) / 2, at = (r: number, t: number): [number, number] => [PLAZA.x + r * Math.cos(m + t), PLAZA.y + r * Math.sin(m + t)];
+    spot('parterre', PLAZA.x, PLAZA.y, m);
+    const ring = [...[-1, -0.5, 0, 0.5, 1].map((t) => at(BED.r1, t * BED.half)), ...[1, 0.5, 0, -0.5, -1].map((t) => at(BED.r0, t * BED.half))];
+    walls.push(wallThrough(ground, ring, { kind: 'fence', height: 0.8, thickness: 0.1, closed: true, step: 10 }));
+  }
   spot('statue', ROUNDABOUT.x, ROUNDABOUT.y, 0);
   posts.push({ at: [ROUNDABOUT.x, ROUNDABOUT.y, z(ROUNDABOUT.x, ROUNDABOUT.y)], radius: 2.4, height: 5 });
   for (const [x, y] of [[344, 357], [466, 357]] as const) {
