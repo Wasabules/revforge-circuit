@@ -192,13 +192,23 @@ export class PlantSoup {
   uv: number[] = [];
   /** Teinte (occlusion, jeune pousse), et la prise au vent. */
   col: number[] = [];
+  /** Où chaque point se rétracte (le milieu de son panneau, l'axe de sa branche), et son tour (0 à 1). */
+  card4: number[] = [];
   idx: number[] = [];
+  private turn = 0;
   vertex(p: readonly number[], n: readonly number[], u: number, v: number, shade: number, sway: number): number {
     const at = this.pos.length / 3;
     this.pos.push(p[0], p[1], p[2]);
     this.nor.push(n[0], n[1], n[2]);
     this.uv.push(u, v);
     this.col.push(shade, shade, shade, sway);
+    this.card4.push(p[0], p[1], p[2], 0);
+    return at;
+  }
+  /** Un point d'un tube, autour de son axe. */
+  private ring(axis: readonly number[], ...v: Parameters<PlantSoup['vertex']>): number {
+    const at = this.vertex(...v);
+    this.card4.splice(4 * at, 4, axis[0], axis[1], axis[2], 0);
     return at;
   }
   /** Un panneau : centre, deux demi-axes, la case, la normale de ses coins. */
@@ -208,6 +218,9 @@ export class PlantSoup {
     const q = [P(-1, -1), P(1, -1), P(1, 1), P(-1, 1)];
     const t = [[u0, v1], [u1, v1], [u1, v0], [u0, v0]];
     const i = q.map((p, k) => this.vertex(p, normal(p), t[k][0], t[k][1], shade(p), sway));
+    // Le nombre d'or : des tours répartis, jamais deux voisins ensemble.
+    const turn = (this.turn = (this.turn + 0.6180339887) % 1);
+    for (const v of i) this.card4.splice(4 * v, 4, c[0], c[1], c[2], turn);
     this.idx.push(i[0], i[1], i[2], i[0], i[2], i[3]);
   }
   /** Un tronc ou une branche : un tube effilé. */
@@ -232,7 +245,7 @@ export class PlantSoup {
       for (let s = 0; s <= sides; s++) {
         const t = (2 * Math.PI * s) / sides, c = Math.cos(t), e = Math.sin(t);
         const n = [ux * c + vx * e, uy * c + vy * e, uz * c + vz * e];
-        row.push(this.vertex([p[0] + n[0] * radii[k], p[1] + n[1] * radii[k], p[2] + n[2] * radii[k]], n, mix(u0, u1, s / sides), mix(v1, v0, ((k / (path.length - 1)) * repeat) % 1.0001), shade * (k === 0 ? 0.72 : 1), 0));
+        row.push(this.ring(p, [p[0] + n[0] * radii[k], p[1] + n[1] * radii[k], p[2] + n[2] * radii[k]], n, mix(u0, u1, s / sides), mix(v1, v0, ((k / (path.length - 1)) * repeat) % 1.0001), shade * (k === 0 ? 0.72 : 1), 0));
       }
       rows.push(row);
     });
@@ -243,6 +256,7 @@ export class PlantSoup {
     g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(this.pos), 3));
     g.setAttribute('normal', new THREE.BufferAttribute(new Float32Array(this.nor), 3));
     g.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(this.uv), 2));
+    g.setAttribute('aCard', new THREE.BufferAttribute(new Float32Array(this.card4), 4));
     g.setAttribute('aShade', new THREE.BufferAttribute(Uint8Array.from(this.col, (v) => Math.round(255 * clamp(v, 0, 1))), 4, true));
     g.setIndex(this.idx);
     return g;
@@ -266,18 +280,20 @@ interface Shape {
   card: [number, number];
   conifer?: boolean;
   tint: readonly [number, number, number];
+  /** Ce que vaut l'image de loin face à l'arbre moyen, mesuré à l'écran à leur passage : l'arbre moyen s'y ramène en s'éloignant. */
+  image: number;
 }
 
 export const SPECIES: Record<Species, Shape> = {
-  oak: { height: 13, crown: [5.4, 3.2, 4.8], cell: CELL.broad, cell2: CELL.broadB, bark: CELL.bark, trunk: 0.42, cards: [150, 44], card: [1.75, 3.1], tint: [0.92, 0.95, 0.85] },
-  ash: { height: 15, crown: [4.3, 3.6, 5.7], cell: CELL.broadB, cell2: CELL.small, bark: CELL.bark, trunk: 0.34, cards: [140, 42], card: [1.6, 2.9], tint: [1, 1.02, 0.9] },
-  poplar: { height: 21, crown: [2.1, 1.6, 9.8], cell: CELL.small, cell2: CELL.broadB, bark: CELL.bark, trunk: 0.32, cards: [190, 60], card: [1.75, 3.0], tint: [0.93, 1, 0.86] },
-  birch: { height: 13, crown: [2.9, 3.2, 4.9], cell: CELL.small, cell2: CELL.broadB, bark: CELL.birch, trunk: 0.19, cards: [110, 34], card: [1.2, 2.2], tint: [1.08, 1.08, 0.86] },
-  spruce: { height: 19, crown: [3.3, 1.2, 0], cell: CELL.spruce, cell2: CELL.spruce, bark: CELL.bark, trunk: 0.3, cards: [22, 12], card: [1, 1], conifer: true, tint: [0.88, 0.98, 0.92] },
-  larch: { height: 17, crown: [3.0, 2.0, 0], cell: CELL.larch, cell2: CELL.larch, bark: CELL.bark, trunk: 0.28, cards: [19, 11], card: [1, 1], conifer: true, tint: [1.06, 1, 0.8] },
-  pine: { height: 15, crown: [3.4, 5.0, 4.8], cell: CELL.pine, cell2: CELL.pine, bark: CELL.bark, trunk: 0.3, cards: [130, 40], card: [1.9, 3.2], tint: [0.92, 1, 0.86] },
-  bush: { height: 2.6, crown: [1.6, 0.1, 1.25], cell: CELL.bush, cell2: CELL.broadB, bark: CELL.bark, trunk: 0.05, cards: [34, 10], card: [0.8, 1.35], tint: [0.95, 0.98, 0.9] },
-  young: { height: 6.5, crown: [1.7, 1.6, 2.3], cell: CELL.small, cell2: CELL.broadB, bark: CELL.bark, trunk: 0.1, cards: [54, 16], card: [0.9, 1.6], tint: [1.05, 1.06, 0.86] },
+  oak: { height: 13, crown: [5.4, 3.2, 4.8], cell: CELL.broad, cell2: CELL.broadB, bark: CELL.bark, trunk: 0.42, cards: [150, 44], card: [1.75, 3.1], tint: [0.92, 0.95, 0.85], image: 0.92 },
+  ash: { height: 15, crown: [4.3, 3.6, 5.7], cell: CELL.broadB, cell2: CELL.small, bark: CELL.bark, trunk: 0.34, cards: [140, 42], card: [1.6, 2.9], tint: [1, 1.02, 0.9], image: 0.92 },
+  poplar: { height: 21, crown: [2.1, 1.6, 9.8], cell: CELL.small, cell2: CELL.broadB, bark: CELL.bark, trunk: 0.32, cards: [190, 60], card: [1.75, 3.0], tint: [0.93, 1, 0.86], image: 0.95 },
+  birch: { height: 13, crown: [2.9, 3.2, 4.9], cell: CELL.small, cell2: CELL.broadB, bark: CELL.birch, trunk: 0.19, cards: [110, 34], card: [1.2, 2.2], tint: [1.08, 1.08, 0.86], image: 0.96 },
+  spruce: { height: 19, crown: [3.3, 1.2, 0], cell: CELL.spruce, cell2: CELL.spruce, bark: CELL.bark, trunk: 0.3, cards: [22, 12], card: [1, 1], conifer: true, tint: [0.88, 0.98, 0.92], image: 0.76 },
+  larch: { height: 17, crown: [3.0, 2.0, 0], cell: CELL.larch, cell2: CELL.larch, bark: CELL.bark, trunk: 0.28, cards: [19, 11], card: [1, 1], conifer: true, tint: [1.06, 1, 0.8], image: 0.77 },
+  pine: { height: 15, crown: [3.4, 5.0, 4.8], cell: CELL.pine, cell2: CELL.pine, bark: CELL.bark, trunk: 0.3, cards: [130, 40], card: [1.9, 3.2], tint: [0.92, 1, 0.86], image: 0.97 },
+  bush: { height: 2.6, crown: [1.6, 0.1, 1.25], cell: CELL.bush, cell2: CELL.broadB, bark: CELL.bark, trunk: 0.05, cards: [34, 10], card: [0.8, 1.35], tint: [0.95, 0.98, 0.9], image: 0.83 },
+  young: { height: 6.5, crown: [1.7, 1.6, 2.3], cell: CELL.small, cell2: CELL.broadB, bark: CELL.bark, trunk: 0.1, cards: [54, 16], card: [0.9, 1.6], tint: [1.05, 1.06, 0.86], image: 0.95 },
 };
 
 /** Un arbre, l'axe en z, le pied à l'origine ; `lod` 0 ou 1. */
@@ -305,7 +321,7 @@ export function buildPlant(species: Species, lod: 0 | 1, seed: number): PlantSou
         // Un panneau le long de la branche, un peu tombant, et un autre en travers.
         const c = [ca * l * 0.5, sa * l * 0.5, z - drop * l * 0.5];
         const ax = [ca * l * 0.52, sa * l * 0.52, -drop * l * 0.52];
-        const width = (lod === 0 ? 0.42 : 0.62) * l + 0.16;
+        const width = (lod === 0 ? 0.42 : species === 'larch' ? 1.0 : 0.82) * l + 0.16;
         const nrm = (p: readonly number[]): number[] => {
           const r = Math.hypot(p[0], p[1]) || 1;
           const n = [p[0] / r, p[1] / r, 0.75];
@@ -392,8 +408,8 @@ const IW = 128, IH = 256, PAD = 8;
 /** La part de la case que l'arbre occupe. */
 export const IMPOSTOR_FILL: readonly [number, number] = [(IW - 2 * PAD) / IW, (IH - 2 * PAD) / IH];
 
-/** Peint un arbre de profil dans un rectangle : projection à plat, profondeur, l'occlusion des sommets. Rend ses dimensions (m). */
-function paintImpostor(soup: PlantSoup, yaw: number, out: Uint8Array, stride: number, ox: number, oy: number, half: number, height: number, tint: readonly [number, number, number]): void {
+/** Peint un arbre de profil dans un rectangle : projection à plat, profondeur, l'occlusion des sommets. */
+function paintImpostor(soup: PlantSoup, yaw: number, out: Uint8Array, stride: number, ox: number, oy: number, half: number, height: number): void {
   const atlas = atlasData!;
   const z = new Float32Array(IW * IH).fill(-1e9);
   const cy = Math.cos(yaw), sy = Math.sin(yaw);
@@ -422,16 +438,29 @@ function paintImpostor(soup: PlantSoup, yaw: number, out: Uint8Array, stride: nu
       z[o] = depth;
       const s = wa * a[5] + wb * b[5] + wc * c[5];
       const k = 4 * ((oy + y) * stride + ox + x);
-      for (let i = 0; i < 3; i++) out[k + i] = clamp(atlas[q + i] * s * tint[i], 0, 255);
+      for (let i = 0; i < 3; i++) out[k + i] = clamp(atlas[q + i] * s, 0, 255);
       out[k + 3] = 255;
     }
   }
 }
 
+/** La couleur moyenne (linéaire) d'un arbre peint. */
+function meanColor(data: Uint8Array, stride: number, ox: number, oy: number): [number, number, number] {
+  const sum: [number, number, number] = [0, 0, 0];
+  let n = 0;
+  for (let y = 0; y < IH; y++) for (let x = 0; x < IW; x++) {
+    const o = 4 * ((oy + y) * stride + ox + x);
+    if (data[o + 3] === 0) continue;
+    n++;
+    for (let i = 0; i < 3; i++) sum[i] += Math.pow(data[o + i] / 255, 2.2);
+  }
+  return [sum[0] / Math.max(1, n), sum[1] / Math.max(1, n), sum[2] / Math.max(1, n)];
+}
+
 export interface ImpostorAtlas {
   texture: THREE.DataTexture;
-  /** Par essence : la case, la demi-largeur et la hauteur (m). */
-  slots: Map<Species, { index: number; half: number; height: number }>;
+  /** Par essence : la case, la demi-largeur et la hauteur (m) ; ce qui ramène la couleur de l'arbre moyen à celle de l'arbre fin. */
+  slots: Map<Species, { index: number; half: number; height: number; match: [number, number, number] }>;
   columns: number;
   rows: number;
 }
@@ -452,8 +481,12 @@ export function impostors(species: readonly Species[]): ImpostorAtlas {
     }
     half *= 1.02;
     height *= 1.02;
-    for (let v = 0; v < rows; v++) paintImpostor(soup, v * 1.9 + 0.3, data, W, k * IW, v * IH, half, height, [1, 1, 1]);
-    slots.set(sp, { index: k, half, height });
+    for (let v = 0; v < rows; v++) paintImpostor(soup, v * 1.9 + 0.3, data, W, k * IW, v * IH, half, height);
+    // L'arbre moyen, peint pareil : avec moins de panneaux, il n'a pas tout à fait la même couleur, et le passage se verrait.
+    const medium = new Uint8Array(4 * IW * IH);
+    paintImpostor(buildPlant(sp, 1, 1), 0.3, medium, IW, 0, 0, half, height);
+    const fine = meanColor(data, W, k * IW, 0), own = meanColor(medium, IW, 0, 0);
+    slots.set(sp, { index: k, half, height, match: fine.map((v, i) => clamp(v / Math.max(1e-4, own[i]), 0.6, 1.4)) as [number, number, number] });
   });
   // Les bords s'étalent sous la transparence : pas de liseré sombre. Chaque passe ne regarde que la frange de la précédente.
   let fringe: number[] = [];

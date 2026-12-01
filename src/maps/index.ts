@@ -1,7 +1,7 @@
 // Le registre des cartes : le sol d'abord (sans three.js), le décor à la demande.
 import type { GameMap, MapEntry, MapId } from './types.ts';
 
-export type { GameMap, GroundSample, MapEntry, MapId, MapScene, MapSceneOptions, Pose, Post, Prop, Route, Wall } from './types.ts';
+export type { GameMap, GroundSample, MapEntry, MapId, MapScene, MapSceneOptions, Pose, Post, Prop, Route, ShadowLevel, Wall } from './types.ts';
 
 const entry = <M extends GameMap>(id: MapId, map: () => Promise<M>, scene: (m: M, o: Parameters<MapEntry['loadScene']>[1]) => ReturnType<MapEntry['loadScene']>): MapEntry => ({
   id,

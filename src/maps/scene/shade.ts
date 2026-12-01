@@ -1,5 +1,5 @@
-// L'ombre des arbres et des bâtiments, cuite une fois sur toute la carte : au loin, elle prend la place de l'ombre portée, et elle assombrit le
-// pied des bois. Une texture d'un octet par maille.
+// L'ombre des arbres et des bâtiments, cuite une fois sur toute la carte : au-delà des cartes d'ombre (ou sans elles), elle prend leur place, et elle
+// assombrit partout le pied des bois. Une texture d'un octet par maille.
 import * as THREE from 'three';
 import type { V3 } from '../../cars/kit/vec.ts';
 import { clamp } from '../kit/num.ts';

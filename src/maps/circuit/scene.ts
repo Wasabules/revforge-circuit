@@ -24,8 +24,8 @@ export async function circuitScene(map: CircuitMap, options: MapSceneOptions): P
     azimuth: -58, elevation: 31, sun: 0xffecd0, sunPower: 3.5, glow: 0xffdcae, glowPower: 0.5,
     zenith: 0x1f5ea8, mid: 0x7fb2de, horizon: 0xdbe6ea, bounce: 0x676a5a,
     clouds: { cover: 0.53, soft: 0.1, light: 0xffffff, dark: 0xa9b7c8, scale: 1.7, alpha: 0.96, high: 0.3 },
-    ambient: 0.8, fog: { color: 0xcfe0e8, density: 0.00036 }, exposure: 1.02, shadow: { size: 120, map: q === 'low' ? 1024 : q === 'high' ? 4096 : 2048 },
-  }, q !== 'low');
+    ambient: 0.8, fog: { color: 0xcfe0e8, density: 0.00036 }, exposure: 1.02,
+  }, options.shadows ?? q);
   const scene = new BaseScene(sky, options);
   const { road, length: L, marks } = map;
   const ground = map.groundModel;
@@ -169,7 +169,7 @@ export async function circuitScene(map: CircuitMap, options: MapSceneOptions): P
   }
   d.world();
   scene.add({ object: fence.finish().object, dispose: () => fence.dispose() });
-  scene.add(d.build({ far: 1300, near: q === 'low' ? 90 : 190, shadows: q !== 'low' }));
+  scene.add(d.build({ far: 1300, near: q === 'low' ? 90 : 190 }));
 
   await breathe();
 
@@ -256,7 +256,7 @@ vec3 paintTone(float s, float d, float e) { return vec3(0.80, 0.79, 0.75); }
 
   // ── Les arbres, l'herbe, les objets ──
   await breathe();
-  const leaf = new PlantLayer(map.plants, { near: q === 'low' ? 24 : q === 'high' ? 70 : 42, middle: q === 'low' ? 60 : q === 'high' ? 170 : 110, far: 2200, sun: sky.direction, sunColor: 0xffecc8, shadows: q !== 'low', ambient: sky.ambient });
+  const leaf = new PlantLayer(map.plants, { near: q === 'low' ? 24 : q === 'high' ? 70 : 42, middle: q === 'low' ? 60 : q === 'high' ? 170 : 110, far: 2200, sun: sky.direction, sunColor: 0xffecc8, ambient: sky.ambient });
   scene.add(leaf);
   if (q !== 'low') {
     scene.add(new GrassLayer(ground, {

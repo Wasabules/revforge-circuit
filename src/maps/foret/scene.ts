@@ -24,8 +24,8 @@ export async function foretScene(map: ForetMap, options: MapSceneOptions): Promi
     azimuth: 38, elevation: 24, sun: 0xffedcf, sunPower: 2.1, glow: 0xffe9c8, glowPower: 0.95,
     zenith: 0x9fb0ba, mid: 0xc0cac9, horizon: 0xd6dad2, bounce: 0x6a6b58,
     clouds: { cover: 0.42, soft: 0.4, light: 0xe9ebe6, dark: 0xb9c2c2, scale: 0.8, alpha: 0.45, high: 0.15 },
-    ambient: 1.0, fog: { color: 0xcbd1cb, density: 0.0064 }, exposure: 1.02, disc: 0.25, shadow: { size: 100, map: q === 'low' ? 1024 : q === 'high' ? 4096 : 2048, radius: 3.5 }, cloudSpeed: 0.002,
-  }, q !== 'low');
+    ambient: 1.0, fog: { color: 0xcbd1cb, density: 0.0064 }, exposure: 1.02, disc: 0.25, soft: 0.18, cloudSpeed: 0.002,
+  }, options.shadows ?? q);
   const scene = new BaseScene(sky, options);
   const { road } = map;
   const L = road.length;
@@ -119,7 +119,7 @@ export async function foretScene(map: ForetMap, options: MapSceneOptions): Promi
     tent(d, p, 0.2, 5, [0xefece3, 0xb5392c][k]);
   }
   truck(d, place(16, -14), road.heading(16) + 0.1, 0xe9e7e0, 0x1f5a7a);
-  scene.add(d.build({ far: 420, near: q === 'low' ? 70 : 130, shadows: q !== 'low' }));
+  scene.add(d.build({ far: 420, near: q === 'low' ? 70 : 130 }));
 
   await breathe();
 
@@ -161,9 +161,9 @@ export async function foretScene(map: ForetMap, options: MapSceneOptions): Promi
     farLand(ground, FOREST, { height: (x, y) => hills(Math.max(FOREST.x0, Math.min(FOREST.x1, x)), Math.max(FOREST.y0, Math.min(FOREST.y1, y))) + 40, ground: cover, radius: 3200, rings: 12, around: 96 }, material.terrain),
   );
   await breathe();
-  const leaf = new PlantLayer(map.plants, { near: q === 'low' ? 18 : q === 'high' ? 46 : 28, middle: q === 'low' ? 44 : q === 'high' ? 120 : 72, far: q === 'low' ? 300 : 430, sun: sky.direction, sunColor: 0xffe6bc, translucency: 0.8, shadows: q !== 'low', ambient: sky.ambient, wind: 0.6 });
+  const leaf = new PlantLayer(map.plants, { near: q === 'low' ? 18 : q === 'high' ? 46 : 28, middle: q === 'low' ? 44 : q === 'high' ? 120 : 72, far: q === 'low' ? 300 : 430, sun: sky.direction, sunColor: 0xffe6bc, translucency: 0.8, ambient: sky.ambient, wind: 0.6 });
   scene.add(leaf);
-  scene.add(new RockLayer(map.rocks, { color: 0x8b887f, reach: q === 'low' ? 90 : 170, shadows: q !== 'low' }));
+  scene.add(new RockLayer(map.rocks, { color: 0x8b887f, reach: q === 'low' ? 90 : 170 }));
   if (q !== 'low') {
     scene.add(new GrassLayer(ground, {
       radius: q === 'high' ? 46 : 34, chunk: 6, perChunk: q === 'high' ? 130 : 90, tint: 0xc8d0a6, uniforms: leaf.uniforms,

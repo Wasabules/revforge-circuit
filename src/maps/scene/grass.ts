@@ -1,5 +1,5 @@
 // L'herbe de près : des touffes semées dans des cases autour de l'œil, posées sur la vraie fonction du sol. Une case qui sort laisse sa place à
-// une autre ; rien ne se recalcule sur place.
+// une autre ; rien ne se recalcule sur place. Une case se sème avant que sa touffe la plus proche ne soit à portée : elle y lève, elle n'y surgit pas.
 import * as THREE from 'three';
 import type { GroundSample } from '../types.ts';
 import type { Ground } from '../kit/ground.ts';
@@ -27,6 +27,11 @@ export interface GrassOptions {
   tint: number;
 }
 
+/** Semé d'avance au-delà de la portée (m), le temps que les cases se sèment ; et gardé encore un peu, pour un œil qui balance au bord d'une case. */
+const AHEAD = 3, KEPT_ON = 1.5;
+/** La distance de l'œil au point le plus proche d'une case. */
+export const chunkDistance = (i: number, j: number, chunk: number, x: number, y: number): number => Math.hypot(Math.max(0, i * chunk - x, x - (i + 1) * chunk), Math.max(0, j * chunk - y, y - (j + 1) * chunk));
+
 export class GrassLayer implements Layer {
   readonly object: THREE.InstancedMesh;
   private readonly ground: Ground;
@@ -44,7 +49,7 @@ export class GrassLayer implements Layer {
   constructor(ground: Ground, o: GrassOptions) {
     this.ground = ground;
     this.o = o;
-    this.reach = Math.ceil(o.radius / o.chunk);
+    this.reach = Math.ceil((o.radius + AHEAD + KEPT_ON) / o.chunk);
     this.base = new THREE.Color().setHex(o.tint, THREE.SRGBColorSpace);
     this.material = leafMaterial(o.uniforms, { alphaTest: 0.4 });
     const before = this.material.onBeforeCompile;
@@ -65,8 +70,13 @@ export class GrassLayer implements Layer {
 }`);
     };
     this.material.customProgramCacheKey = () => 'revforge-grass';
+    // Autant de places que de cases à portée, où que soit l'œil dans la sienne.
     let count = 0;
-    for (let j = -this.reach; j <= this.reach; j++) for (let i = -this.reach; i <= this.reach; i++) if (Math.hypot(Math.max(0, Math.abs(i) - 0.5), Math.max(0, Math.abs(j) - 0.5)) * o.chunk < o.radius) count++;
+    for (let k = 0; k < 64; k++) {
+      let n = 0;
+      for (let j = -this.reach; j <= this.reach; j++) for (let i = -this.reach; i <= this.reach; i++) if (chunkDistance(i, j, o.chunk, ((k % 8) / 8) * o.chunk, (Math.floor(k / 8) / 8) * o.chunk) < o.radius + AHEAD + KEPT_ON) n++;
+      count = Math.max(count, n);
+    }
     const slots = count + 6;
     for (let k = slots - 1; k >= 0; k--) this.free.push(k);
     const soup = new PlantSoup();
@@ -90,10 +100,10 @@ export class GrassLayer implements Layer {
   update(eye: THREE.Vector3): void {
     const { o, reach, slots } = this;
     const cx = Math.floor(eye.x / o.chunk), cy = Math.floor(eye.y / o.chunk);
-    const wanted = (i: number, j: number): boolean => Math.hypot(Math.max(0, Math.abs(i - cx) - 0.5), Math.max(0, Math.abs(j - cy) - 0.5)) * o.chunk < o.radius;
+    const wanted = (i: number, j: number, more = 0): boolean => chunkDistance(i, j, o.chunk, eye.x, eye.y) < o.radius + AHEAD + more;
     for (const [key, slot] of slots) {
       const [i, j] = key.split(',').map(Number);
-      if (!wanted(i, j)) {
+      if (!wanted(i, j, KEPT_ON)) {
         slots.delete(key);
         this.free.push(slot);
       }
@@ -103,7 +113,7 @@ export class GrassLayer implements Layer {
     if (!this.queue.length) return;
     this.queue.sort((a, b) => Math.hypot(a[0] - cx, a[1] - cy) - Math.hypot(b[0] - cx, b[1] - cy));
     // Quelques cases par image ; tout d'un coup au premier passage ou après un saut.
-    const burst = this.queue.length > 24 ? this.queue.length : 4;
+    const burst = this.queue.length > 60 ? this.queue.length : Math.max(4, Math.ceil(this.queue.length / 3));
     for (const [i, j] of this.queue.slice(0, burst)) {
       const slot = this.free.pop();
       if (slot === undefined) break;

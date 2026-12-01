@@ -5,7 +5,7 @@ import { GROUNDS, type GroundName } from '#revforge';
 import wasmUrl from '#revforge/revforge.wasm?url';
 import { BODY_IDS, CAR_PRESETS, CarModel, DESIGNS, Garage, loadLibrary, physicsFor, poseState, type BodyId } from '../../cars/index.ts';
 import type { V3 } from '../../cars/kit/vec.ts';
-import { MAPS, MAP_NAMES, mapEntry, type GameMap, type GroundSample, type MapScene, type MapSceneOptions } from '../index.ts';
+import { MAPS, MAP_NAMES, mapEntry, type GameMap, type GroundSample, type MapScene, type MapSceneOptions, type ShadowLevel } from '../index.ts';
 
 const q = new URLSearchParams(location.search);
 document.body.classList.toggle('bare', q.has('bare'));
@@ -216,7 +216,7 @@ async function open(id: string, quality: MapSceneOptions['quality']): Promise<vo
   map = await entry.load();
   times.map = performance.now() - t;
   t = performance.now();
-  decor = await entry.loadScene(map, { quality });
+  decor = await entry.loadScene(map, { quality, shadows: (q.get('ombres') as ShadowLevel | null) ?? undefined });
   times.scene = performance.now() - t;
   scene.add(decor.root);
   scene.updateMatrixWorld();
@@ -254,8 +254,8 @@ function frame(seconds: number, sync = false): void {
   if (!ready || !map || !decor) return;
   const t0 = performance.now();
   camera.updateMatrixWorld();
-  decor.update(camera, seconds);
   decor.light(scene, renderer, focus);
+  decor.update(camera, seconds);
   // D'avion, la brume cacherait tout.
   if (mode === 'plane' && scene.fog instanceof THREE.FogExp2) scene.fog = new THREE.FogExp2(scene.fog.color.getHex(), 0.00004);
   renderer.info.reset();

@@ -57,8 +57,6 @@ export interface GroundMaterial {
   /** Les bandes fines posées sur le terrain : elles passent devant lui. */
   fine: THREE.MeshLambertMaterial;
   dispose(): void;
-  /** Où l'ombre portée est vraie : au-delà, l'ombre cuite. */
-  focus: { value: THREE.Vector3 };
 }
 
 /** Une matière : son dessin, mêlé aux autres. Écrit une fois par matière, l'indice en constante : le compilateur n'en garde que la sienne. */
@@ -168,7 +166,6 @@ export function groundMaterial(style: GroundStyle): GroundMaterial {
     tones.push(linear(style.palette[l][0]), linear(style.palette[l][1]));
     rough[i] = style.palette[l][2];
   });
-  const focus = { value: new THREE.Vector3(0, 0, 60) };
   const box = style.shadeBox ?? { x0: 0, y0: 0, x1: 1, y1: 1 };
   const white = new THREE.DataTexture(new Uint8Array([255, 255, 255, 255]), 1, 1);
   white.needsUpdate = true;
@@ -185,7 +182,6 @@ export function groundMaterial(style: GroundStyle): GroundMaterial {
     uDamp: { value: style.damp ?? 0 },
     uShade: { value: style.shade ?? white },
     uShadeBox: { value: new THREE.Vector4(box.x0, box.y0, 1 / (box.x1 - box.x0), 1 / (box.y1 - box.y0)) },
-    uFocus: focus,
     ...style.ambient,
   };
   const make = (push: number): THREE.MeshLambertMaterial => {
@@ -237,7 +233,6 @@ uniform float uWear;
 uniform float uDamp;
 uniform sampler2D uShade;
 uniform vec4 uShadeBox;
-uniform vec3 uFocus;
 uniform vec3 uSkyUp;
 uniform vec3 uSkyDown;
 uniform vec3 uSkyRim;
@@ -314,7 +309,11 @@ normal = normalize(normal + normalize(vEx) * gSlope.x + normalize(vEy) * gSlope.
       .replace('#include <aomap_fragment>', `{
   vec2 su = (vGround.xy - uShadeBox.xy) * uShadeBox.zw;
   float baked = texture2D(uShade, su).r;
-  float far = smoothstep(uFocus.z * 0.62, uFocus.z * 0.92, distance(vGround.xy, uFocus.xy));
+  // Là où aucune carte d'ombre n'est lue (trop loin, ou sans ombres), l'ombre cuite.
+  float far = 1.0;
+#ifdef SUN_CASCADES
+  far = gSunOut;
+#endif
   float occ = mix(1.0, 0.55 + 0.45 * baked, 0.85) * vExtra.y;
 #if NUM_DIR_LIGHTS > 0
   // Le soleil dans le grain de l'enrobé, et le ciel à l'horizon dessus : un reflet rasant, pas de carte d'environnement.
@@ -344,5 +343,5 @@ normal = normalize(normal + normalize(vEx) * gSlope.x + normalize(vEy) * gSlope.
     style.shade?.dispose();
     white.dispose();
   };
-  return { material, terrain, fine, focus, dispose };
+  return { material, terrain, fine, dispose };
 }

@@ -1,10 +1,11 @@
 // Le squelette d'un décor : le sol en tuiles, le ciel, et tout ce qu'on y ajoute, dans un groupe tourné (z vers le haut dedans, y vers le haut dehors).
 import * as THREE from 'three';
 import type { V3 } from '../../cars/kit/vec.ts';
-import type { MapScene, MapSceneOptions } from '../types.ts';
+import type { MapScene, MapSceneOptions, ShadowLevel } from '../types.ts';
 import type { LodTile } from './groundMesh.ts';
 import type { GroundMaterial } from './groundMaterial.ts';
 import type { Sky } from './sky.ts';
+import type { ShadowSource } from './sunShadows.ts';
 
 /** Rend la main à la page entre deux étapes d'une construction. */
 export const breathe = (): Promise<void> => new Promise((r) => setTimeout(r, 0));
@@ -13,7 +14,8 @@ export interface Layer {
   object?: THREE.Object3D;
   /** `eye` : l'œil dans le repère de la carte. */
   update?(eye: THREE.Vector3, camera: THREE.PerspectiveCamera, seconds: number): void;
-  aim?(focus: V3): void;
+  /** Ce qui porte ombre sans bouger (sunShadows.ts). */
+  collect?: ShadowSource['collect'];
   dispose?(): void;
 }
 
@@ -25,6 +27,8 @@ export class BaseScene implements MapScene {
   private readonly ribbons: LodTile[] = [];
   private readonly layers: Layer[] = [];
   private readonly eye = new THREE.Vector3();
+  private readonly focus: V3 = [0, 0, 0];
+  private renderer: THREE.WebGLRenderer | null = null;
   private ground: GroundMaterial | null = null;
   private terrainSteps: number[] = [150, 330, 700];
   private ribbonSteps: number[] = [110, 260];
@@ -56,6 +60,7 @@ export class BaseScene implements MapScene {
 
   add(layer: Layer): void {
     this.layers.push(layer);
+    if (layer.collect) this.sky.shadows.sources.push(layer as ShadowSource);
     if (layer.object) this.root.add(layer.object);
   }
 
@@ -76,12 +81,18 @@ export class BaseScene implements MapScene {
     pick(this.ribbons, this.ribbonSteps);
     this.sky.update(e, seconds);
     for (const l of this.layers) l.update?.(e, camera, seconds);
+    // Les ombres suivent l'œil et la voiture : en dernier, la place de la caméra étant connue.
+    if (this.renderer) this.sky.shadows.update(this.renderer, camera, this.focus, seconds);
   }
 
   light(scene: THREE.Scene, renderer: THREE.WebGLRenderer, focus: V3): void {
-    this.sky.light(scene, renderer, focus);
-    if (this.ground) this.ground.focus.value.set(focus[0], focus[1], this.options.quality === 'low' ? 1 : this.sky.shadowSize / 2);
-    for (const l of this.layers) l.aim?.(focus);
+    this.renderer = renderer;
+    for (let i = 0; i < 3; i++) this.focus[i] = focus[i];
+    this.sky.light(scene, renderer);
+  }
+
+  setShadows(level: ShadowLevel): void {
+    this.sky.shadows.setLevel(level);
   }
 
   dispose(): void {
