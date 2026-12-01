@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="fr">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Revforge — cartes</title>
+    <link rel="icon" href="data:," />
+    <style>
+      html, body { margin: 0; height: 100%; background: #14161a; overflow: hidden; font: 13px/1.4 system-ui, sans-serif; color: #e8e9ea; }
+      canvas { display: block; width: 100%; height: 100%; }
+      #bar { position: fixed; left: 12px; top: 12px; display: flex; gap: 8px; flex-wrap: wrap; align-items: center; background: rgb(16 18 22 / .72); padding: 8px 10px; border-radius: 8px; }
+      #bar select, #bar button { font: inherit; color: inherit; background: #2a2e35; border: 0; border-radius: 5px; padding: 5px 9px; }
+      #bar button[aria-pressed='true'] { background: #c7672b; }
+      #stats { position: fixed; left: 12px; bottom: 12px; font-variant-numeric: tabular-nums; white-space: pre; background: rgb(16 18 22 / .72); padding: 8px 10px; border-radius: 8px; }
+      #plan { position: fixed; inset: 0; margin: auto; max-width: 96%; max-height: 92%; background: #14161a; image-rendering: auto; }
+      [hidden] { display: none !important; }
+      body.bare #bar, body.bare #stats { display: none; }
+    </style>
+  </head>
+  <body>
+    <canvas id="stage"></canvas>
+    <div id="bar">
+      <select id="map"></select>
+      <select id="quality"><option value="low">bas</option><option value="medium" selected>moyen</option><option value="high">haut</option></select>
+      <button data-mode="free">Vol libre</button>
+      <button data-mode="lap">Tour</button>
+      <button data-mode="plane">Avion</button>
+      <button data-mode="surfaces">Revêtements</button>
+      <span id="help">ZQSD ou WASD, E/A monter et descendre, souris pour regarder, molette pour la vitesse</span>
+    </div>
+    <div id="stats"></div>
+    <canvas id="plan" hidden></canvas>
+    <script type="module" src="/src/maps/viewer/main.ts"></script>
+  </body>
+</html>
