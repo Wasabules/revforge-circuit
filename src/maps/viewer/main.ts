@@ -256,6 +256,8 @@ function frame(seconds: number, sync = false): void {
   camera.updateMatrixWorld();
   decor.update(camera, seconds);
   decor.light(scene, renderer, focus);
+  // D'avion, la brume cacherait tout.
+  if (mode === 'plane' && scene.fog instanceof THREE.FogExp2) scene.fog = new THREE.FogExp2(scene.fog.color.getHex(), 0.00004);
   renderer.info.reset();
   renderer.render(scene, camera);
   if (sync) gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, pixel);
