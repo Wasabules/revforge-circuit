@@ -118,6 +118,29 @@ machine (charge moyenne de 8 à 11 pour 12 fils), une mesure a donné 21 et 22 m
 - Le dessus des passages de roue est haut sur les voitures à grand débattement : la roue y passe braquée à fond et suspension à fond, comme l'essai le demande.
 - La chaleur des disques est un ordre de grandeur, pour l'image.
 
+## Le jeu
+
+`jeu.html` : choisir une carte et une voiture, et rouler, avec le son. `src/game` ne contient que le jeu ; les cartes sont dans `src/maps`
+(le contrat est `src/maps/types.ts`), branchées par `src/game/maps.ts`. `?secours` ajoute une carte minuscule, `?worker=0` garde la physique dans la
+page, `?map=…&car=…&opponents=…&quality=…&lang=…` choisissent d'avance, `?go` part tout de suite.
+
+```bash
+npx vite build && npx vite preview --port 4232     # http://127.0.0.1:4232/jeu.html
+npm test -- tests/jeu-*                            # la physique, les chocs, le son, les caméras, le volant : sans navigateur
+npx playwright test -c playwright.jeu.config.ts    # la fumée sous Chromium et Firefox, muette
+```
+
+- `physics/` : la caisse (un solide, masse et inertie du montage) intégrée à 1/240 s en Euler semi-implicite sous `RevforgeVehicle.step` (`carHost.ts`) ; le
+  sol sous chaque roue, plan équivalent d'un disque enfoncé dans le profil (`wheelGround.ts`, exact sur un plan, sans saut sur une marche) ; les chocs par
+  impulsions (`solver.ts`, `shapes.ts`, `boxes.ts`, `statics.ts`), les objets renversables (`props.ts`), le monde (`world.ts`).
+- `sim/` : une partie (joueur, adversaires, chronomètre par portes), son instantané, et le worker où elle tourne ; `client.ts` interpole pour l'image.
+- `audio/` : un worklet de la bibliothèque par voiture écoutée (la sienne et les trois plus proches), nourri droit par le worker ; l'auditeur est la
+  caméra. `extend.js` y ajoute la détection des détonations rendues, qui allume les flammes. Aucun fichier de son.
+- `render/` : les voitures (maillages calculés dans des workers), caméras, fumée, poussière, marques, flammes, phares. `ui/` : accueil, tableau de bord, pause, textes.
+
+À l'arrêt, frein serré, en travers d'une pente, le pneu de la brique balance sans s'amortir : le jeu ajoute l'amortissement qui manque (`CarHost.settle`).
+Les murs ne se déforment pas et les voitures non plus. Le tactile est sommaire.
+
 ## Licence
 
 MIT. [three.js](https://threejs.org) (MIT) dessine ; `vendor/revforge` est sous sa propre licence MIT. Aucun autre élément extérieur.

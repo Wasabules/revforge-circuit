@@ -185,7 +185,7 @@ export class CameraRig {
       const slope = this.lookUp.to(climb, 0.45, dt);
       const lag = speed > 1 ? 0.2 : 0.35;
       const y = this.height.to(p.y + Math.tan(slope) * speed * lag, lag, dt);
-      const lift = ph.height * 0.55 + 0.86 + wantPitch * 2;
+      const lift = ph.height * 0.55 + 0.86 + Math.max(0, ph.height - 1.5) * 0.9 + wantPitch * 2;
       cam.position.set(p.x - Math.cos(h) * dist * Math.cos(slope * 0.8), y + lift - Math.sin(slope) * dist * 0.75, p.z + Math.sin(h) * dist * Math.cos(slope * 0.8));
       this.target.set(p.x + Math.cos(h) * 3, y + ph.height * 0.42 + Math.sin(slope) * 3, p.z - Math.sin(h) * 3);
       this.clear(p, ph.height * 0.5);
