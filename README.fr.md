@@ -1,0 +1,75 @@
+# Revforge Circuit
+
+[English](README.md)
+
+**Un petit jeu de conduite où rien n'est truqué : chaque force de pneu et chaque son est calculé en direct par [Revforge](https://github.com/Wasabules/revforge), une simulation physique en temps réel d'une voiture et de son moteur.**
+
+![Une compacte rouge dans la spéciale en forêt](docs/images/forest.jpg)
+
+C'est la démo jouable de la bibliothèque Revforge. Il n'y a ni échantillon sonore, ni fichier de modèle, de texture ou d'image : les voitures, les routes, les arbres et le ciel sont faits de code, et le son vient, échantillon par échantillon, du modèle qui fait avancer la voiture.
+
+## Ce qu'on peut faire
+
+- **Conduire six voitures**, de la citadine 1,4 l à la supercar V12 de 8 900 tr/min. Les dimensions, les débattements, la direction, les sorties d'échappement et la place du conducteur viennent de la bibliothèque, pas du dessin : ce qui bouge à l'écran est ce qui est simulé.
+- **Rouler sur cinq cartes** : un circuit de 3,5 km, un col de 6 km à douze lacets, un aérodrome et sa piste de 2,2 km, un centre d'essais (anneau relevé, pavés, tôle ondulée, rampes, route à moitié mouillée) et une spéciale de gravier de 4 km à trois sauts. Tous les lieux sont inventés.
+- **Sentir la physique.** Chaque roue a son pneu, son ressort, son amortisseur et son frein. Les bordures, les vibreurs, les ornières et l'eau sont dans le sol que lisent les pneus, et le maillage dessiné échantillonne ce même sol.
+- **Regarder dessous.** Suivre une roue, carrosserie transparente, pour voir travailler la suspension, ou afficher la force, la charge et le glissement de chaque pneu.
+- **Écouter.** Un worklet audio par voiture qu'on entend, placé à la caméra, avec l'effet Doppler, l'habitacle et les détonations qui allument les flammes.
+- **Courir** contre sept voitures au plus, contre la montre, ou se promener.
+- **Régler l'image** : anticrénelage (FXAA, SMAA, MSAA, TAA), échelle de rendu, ombres, décor et cadence.
+
+Le jeu existe en anglais et en français.
+
+## Essayer
+
+Il faut Node 24 ou plus, et un navigateur avec WebGL 2 et `AudioWorklet`.
+
+```bash
+npm ci
+npm run build
+npm run preview        # puis ouvrir http://127.0.0.1:4190/jeu.html
+```
+
+`npm run dev` sert les sources sans construire. Le showroom est à la racine, `plateau.html` montre huit voitures, et `cartes.html` est le visualiseur de cartes (serveur de développement seulement).
+
+Sur un portable à deux cartes graphiques, les navigateurs prennent souvent la plus lente ; le volet **Image** nomme celle qui sert.
+
+## Commandes
+
+| Touche (selon sa place : WASD en QWERTY est ZQSD en AZERTY) | Action |
+| --- | --- |
+| Flèches, ou W A S D | Accélérer, freiner (puis reculer), tourner |
+| Espace | Frein à main |
+| E, Q | Rapport supérieur, inférieur |
+| G, M | Automatique ou manuelle, mode de boîte |
+| C, V | Caméra suivante, précédente |
+| F, B | Forces des pneus, carrosserie transparente |
+| T, L, N | Ralenti, phares, couper le son |
+| R, Retour arrière | Retour sur la piste, recommencer |
+| Y | Pilote automatique |
+| Échap ou P | Pause et réglages |
+
+Une manette standard marche (gâchettes progressives, stick gauche), et il y a un mode tactile sommaire.
+
+## Comment ça marche
+
+- Le jeu garde la caisse (un solide, à 240 Hz) ; Revforge, tout ce qui tourne ou touche la route (`RevforgeVehicle.step`). Le sol sous chaque roue est une fonction analytique de la carte.
+- La physique tourne dans un worker, le son dans des worklets audio qu'il nourrit directement, et la page interpole pour l'image.
+- Voitures, décors et matières sont construits par le code, dans `src/cars` et `src/maps`.
+
+[`docs/technique.md`](docs/technique.md) décrit le code, le budget de triangles, le contrat des cartes et ce qui est simplifié.
+
+## Limites connues
+
+- Les murs et les voitures ne se déforment pas. Les adversaires sont prudents.
+- Les tunnels ne résonnent pas : la bibliothèque simule le son dehors et dans l'habitacle.
+- La première ouverture d'une carte prend quelques secondes, et le tactile est sommaire.
+- La cadence dépend de la carte graphique : en 1440p, une Intel UHD 630 a besoin d'une échelle de rendu réduite.
+
+## Contribuer
+
+Voir [CONTRIBUTING.md](CONTRIBUTING.md) (en anglais).
+
+## Licence
+
+[MIT](LICENSE). [three.js](https://threejs.org) (MIT) dessine ; `vendor/revforge` est le paquet Revforge construit, sous sa propre licence MIT. Rien d'autre n'est embarqué.

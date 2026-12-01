@@ -1,7 +1,8 @@
-# revforge-circuit
+# Revforge Circuit : notes techniques
 
-Les voitures 3D de la future démo de jeu de [Revforge](https://github.com/Wasabules/revforge), et un showroom pour les regarder. La démo vit
-à part du dépôt et du site de Revforge ; le circuit et le jeu viendront ici.
+[English](technical.md)
+
+Le jeu, les voitures et les cartes, du côté du code. Pour jouer, voir le [README](../README.fr.md).
 
 Six voitures, une par carrosserie de Revforge, entièrement générées par du code (aucun fichier de modèle, aucune texture, aucune image) : des
 dessins originaux, sans marque ni modèle existant. Dimensions, voies, empattement, roues, garde au sol, débattements, sorties
@@ -21,7 +22,7 @@ node scripts/mesure-plateau.mjs 8        # le temps d'une image à huit voitures
 node scripts/captures.mjs dossier        # les captures ; node scripts/film.mjs banc.mp4 supercar bumps frontAxle pour un film du banc (ffmpeg)
 ```
 
-Aucune page ne joue de son, aucune ne charge quoi que ce soit d'ailleurs.
+Seul `jeu.html` joue du son, après un geste. Aucune page ne charge quoi que ce soit d'ailleurs.
 
 ## Le paquet de Revforge
 
@@ -135,7 +136,7 @@ npx playwright test -c playwright.jeu.config.ts    # la fumée sous Chromium et 
   impulsions (`solver.ts`, `shapes.ts`, `boxes.ts`, `statics.ts`), les objets renversables (`props.ts`), le monde (`world.ts`).
 - `sim/` : une partie (joueur, adversaires, chronomètre par portes), son instantané, et le worker où elle tourne ; `client.ts` interpole pour l'image.
 - `audio/` : un worklet de la bibliothèque par voiture écoutée (la sienne et les trois plus proches), nourri droit par le worker ; l'auditeur est la
-  caméra. `extend.js` y ajoute la détection des détonations rendues, qui allume les flammes. Aucun fichier de son.
+  caméra. Les flammes s'allument aux détonations que la bibliothèque signale. Aucun fichier de son.
 - `render/` : les voitures (maillages calculés dans des workers), caméras, fumée, poussière, marques, flammes, phares. `ui/` : accueil, tableau de bord, pause, textes.
 
 Les ombres d'une carte (`src/maps/scene/cascades.ts`, `sunShadows.ts`, `sunChunks.ts`) : trois boîtes emboîtées autour de l'œil et de la voiture, calées sur
@@ -144,9 +145,4 @@ fixe y est dessiné par tranches, dans une carte de rechange, quand la boîte do
 copie. `MapScene.setShadows` change de niveau (`off`, `low`, `medium`, `high`) sans recompiler ni reconstruire. Les passages de finesse se fondent
 (`fade.ts`) : les panneaux d'un arbre se rétractent un à un, le bâti se trame, les rochers rentrent en terre, l'herbe lève.
 
-À l'arrêt, frein serré, en travers d'une pente, le pneu de la brique balance sans s'amortir : le jeu ajoute l'amortissement qui manque (`CarHost.settle`).
 Les murs ne se déforment pas et les voitures non plus. Le tactile est sommaire.
-
-## Licence
-
-MIT. [three.js](https://threejs.org) (MIT) dessine ; `vendor/revforge` est sous sa propre licence MIT. Aucun autre élément extérieur.
