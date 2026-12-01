@@ -163,10 +163,11 @@ export class Relief {
         z = Z + first + up + soft * rough * smooth(430, 260, t) * 15 * (crag - 0.45) + peaks;
       }
       // Les bancs de calcaire : la pente monte par gradins, plus ou moins nets.
-      const step = soft * smooth(6, 22, D) * smooth(-0.35, 0.35, noise2(x / 240 + 11, y / 240, 327));
+      const step = soft * smooth(6, 22, D) * smooth(-0.25, 0.4, noise2(x / 240 + 11, y / 240, 327) + 0.45 * noise2(x / 62, y / 62, 335));
       if (step > 0.01) {
         const period = 17, tilt = 0.06 * x - 0.03 * y + 4 * noise2(x / 130, y / 130, 328);
-        const a = (z + tilt) / period, f = a - Math.floor(a);
+        // Des bancs d'épaisseurs inégales, qui se perdent par endroits.
+        const a = (z + tilt) / period + 0.9 * noise2((z + tilt) / 41, 4.2, 333) + 0.35 * noise2(x / 150, y / 150, 334), f = a - Math.floor(a);
         z += step * period * 0.5 * (smooth(0.2, 0.8, f) - f);
       }
     }

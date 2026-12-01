@@ -9,6 +9,7 @@ import { WORKS } from './layout.ts';
 
 /** Les pierres du pays : un calcaire clair, un peu roux. */
 export const STONE = [0xc4b8a1, 0xb9ac94, 0xcdc2ac, 0xb2a48c, 0xbfb29b].map((c) => paint(c, 0.95));
+const MORTAR = paint(0x8c8270, 1);
 const CONCRETE = paint(0xbdb7aa, 0.9), CONCRETE_DARK = paint(0xa39d90, 0.92);
 
 interface Strip {
@@ -36,6 +37,8 @@ export function masonry(d: Decor, w: Wall, seed: number, o: { dry?: boolean; dee
   d.stand = true;
   d.sweep(w.points, [[-t, -deep], [-t, h], [t, h], [t, -deep]], (i) => STONE[(i * 7 + seed) % 3], { ao: [0.62, 1, 1, 0.62] });
   d.tier = 'near';
+  // Le mortier, derrière les pierres : pas de jour entre elles.
+  d.sweep(w.points, [[-t + 0.015, -deep], [-t + 0.015, h - 0.03], [t - 0.015, h - 0.03], [t - 0.015, -deep]], MORTAR, { ao: [0.6, 1, 1, 0.6] });
   const s = strip(w.points);
   let k = seed;
   d.world();
@@ -336,11 +339,11 @@ export function gallery(d: Decor, map: CornicheMap): void {
   const ceil: [number, number][] = [5.15, 3.4, 1.7, 0, -1.7, -3.4, -4.9].map((y) => [y, vaultAt(v, y)]);
   const LIME = [paint(0xd9d0bd, 0.92), paint(0xd2c8b4, 0.92), paint(0xddd5c3, 0.92)];
   // Le mur du fond et la voûte surbaissée.
-  d.sweep(path, [[v.half, -0.2], [v.half, 1.1]], STONE[1], { ao: [0.35, 0.5] });
-  d.sweep(path, [[v.half, 1.1], [v.half, v.wall], ...ceil], (i) => LIME[(i >> 1) % 3], { ao: [0.5, 0.5, 0.45, 0.4, 0.4, 0.42, 0.46, 0.52, 0.6] });
+  d.sweep(path, [[v.half, -0.2], [v.half, 1.1]], { ...STONE[1], glow: 0.03 }, { ao: [0.7, 0.95] });
+  d.sweep(path, [[v.half, 1.1], [v.half, v.wall], ...ceil], (i, k) => ({ ...LIME[(i >> 1) % 3], glow: [0.035, 0.03, 0.03, 0.035, 0.045, 0.055, 0.065, 0.07][k] ?? 0.05 }), { ao: [0.95, 0.9, 0.8, 0.75, 0.75, 0.78, 0.84, 0.9, 1] });
   // La dalle et son acrotère, la terre par-dessus.
-  d.sweep(path, [[-6.3, 5.6], [-6.3, 6.9], [-5.6, 6.9], [-5.6, 6.35], [6.6, 6.6]], (_, k) => (k === 3 ? paint(0x8d8664, 1) : STONE[2]), { ao: [0.9, 1, 1, 0.8, 0.8] });
-  d.sweep(path, [[-6.0, v.wall + 0.1], [-6.0, 5.4], [-6.3, 5.6]], STONE[0]);
+  d.sweep(path, [[-6.3, 6.1], [-6.3, 7.4], [-5.6, 7.4], [-5.6, 6.9], [6.6, 7.2]], (_, k) => (k === 3 ? paint(0x8d8664, 1) : STONE[2]), { ao: [0.9, 1, 1, 0.8, 0.8] });
+  d.sweep(path, [[-6.0, v.wall + 0.1], [-6.0, 5.9], [-6.3, 6.1]], STONE[0]);
   // Les arcades : un pilier tous les six mètres, un arc entre deux.
   const bay = 6, count = Math.floor((v.s1 - v.s0 - 1) / bay);
   const y0 = -(v.half - 0.25), y1 = -6.0;
@@ -348,21 +351,21 @@ export function gallery(d: Decor, map: CornicheMap): void {
     const s = v.s0 + 1 + k * bay;
     const [x, y, z] = map.main.point(s);
     d.frame([x, y, z], map.main.heading(s));
-    d.box(-0.62, y1, -1.5, 0.62, y0, 3.3, LIME[k % 3], 'zZ');
+    d.box(-0.62, y1, -1.5, 0.62, y0, 3.7, LIME[k % 3], 'zZ');
     d.box(-0.78, y1 - 0.1, -1.5, 0.78, y0 + 0.1, 0.5, STONE[1], 'z');
-    d.box(-0.74, y1 - 0.08, 3.1, 0.74, y0 + 0.08, 3.36, STONE[2], '');
-    d.box(-0.64, y1, 3.3, 0.64, y0, v.wall + 0.62, LIME[k % 3], 'zZ');
+    d.box(-0.74, y1 - 0.08, 3.5, 0.74, y0 + 0.08, 3.76, STONE[2], '');
+    d.box(-0.64, y1, 3.7, 0.64, y0, v.wall + 0.62, LIME[k % 3], 'zZ');
     if (k === count) break;
     // L'arc, en claveaux ; le tympan monte jusqu'à la dalle.
     const r = (bay - 1.24) / 2, m = 8;
-    const A = (i: number): [number, number] => { const t = (Math.PI * i) / m; return [0.62 + r - r * Math.cos(t), 3.3 + 1.35 * Math.sin(t)]; };
+    const A = (i: number): [number, number] => { const t = (Math.PI * i) / m; return [0.62 + r - r * Math.cos(t), 3.7 + 1.55 * Math.sin(t)]; };
     const bend = (px: number, py: number, pz: number): V3 => { const q = map.main.point(s + px, py); return [q[0], q[1], q[2] + pz]; };
     d.world();
     for (let i = 0; i < m; i++) {
       const [xa, za] = A(i), [xb, zb] = A(i + 1), top = v.wall + 0.6;
       d.face([bend(xa, y1, za), bend(xb, y1, zb), bend(xb, y1, top), bend(xa, y1, top)], LIME[(k + i) % 3]);
-      d.face([bend(xb, y0, zb), bend(xa, y0, za), bend(xa, y0, top), bend(xb, y0, top)], LIME[k % 3], { ao: [0.6, 0.6, 0.45, 0.45] });
-      d.face([bend(xa, y1, za), bend(xa, y0, za), bend(xb, y0, zb), bend(xb, y1, zb)], STONE[2], { ao: [0.7, 0.5, 0.5, 0.7] });
+      d.face([bend(xb, y0, zb), bend(xa, y0, za), bend(xa, y0, top), bend(xb, y0, top)], LIME[k % 3], { ao: [0.9, 0.9, 0.8, 0.8] });
+      d.face([bend(xa, y1, za), bend(xa, y0, za), bend(xb, y0, zb), bend(xb, y1, zb)], { ...STONE[2], glow: 0.03 }, { ao: [0.95, 0.85, 0.85, 0.95] });
     }
   }
   d.world();
@@ -374,14 +377,14 @@ export function gallery(d: Decor, map: CornicheMap): void {
     const q = dir > 0 ? 1 : -1;
     const ring = [...ceil].map(([yy, zz]) => [dir > 0 ? -yy : yy, zz]);
     for (let i = 0; i + 1 < ring.length; i++) {
-      const f = [[-0.35, ring[i][0], ring[i][1]], [-0.35, ring[i + 1][0], ring[i + 1][1]], [-0.35, ring[i + 1][0], 7.3], [-0.35, ring[i][0], 7.3]];
+      const f = [[-0.35, ring[i][0], ring[i][1]], [-0.35, ring[i + 1][0], ring[i + 1][1]], [-0.35, ring[i + 1][0], 7.8], [-0.35, ring[i][0], 7.8]];
       d.face(dir > 0 ? f : f, STONE[(i * 2) % 4], { double: true });
     }
     const wall = -q * 5.15;
-    d.box(-0.6, Math.min(wall, wall - q * 5), -1.5, 0.4, Math.max(wall, wall - q * 5), 9.2, STONE[0], 'z', STONE[2]);
-    d.box(-0.6, Math.min(q * 4.8, q * 6.4), -1.5, 0.5, Math.max(q * 4.8, q * 6.4), 7.6, STONE[0], 'z', STONE[2]);
-    d.box(-0.7, -6.5, 7.1, 0.2, 6.5, 7.5, STONE[2], '');
-    const p = d.toWorld([-0.72, 0, 6.15]), o = d.toWorld([0, 0, 0]), e = d.toWorld([1, 0, 0]);
+    d.box(-0.6, Math.min(wall, wall - q * 5), -1.5, 0.4, Math.max(wall, wall - q * 5), 9.6, STONE[0], 'z', STONE[2]);
+    d.box(-0.6, Math.min(q * 4.8, q * 6.4), -1.5, 0.5, Math.max(q * 4.8, q * 6.4), 8.1, STONE[0], 'z', STONE[2]);
+    d.box(-0.7, -6.5, 7.6, 0.2, 6.5, 8.0, STONE[2], '');
+    const p = d.toWorld([-0.72, 0, 6.65]), o = d.toWorld([0, 0, 0]), e = d.toWorld([1, 0, 0]);
     d.frame(p, Math.atan2(e[1] - o[1], e[0] - o[0]) - Math.PI / 2);
     d.fine = true;
     d.text('GALERIE DU CAP FAUVE', 0, -0.01, 0, 0.42, paint(0x4b4438, 0.9), { align: 'center' });
@@ -394,7 +397,7 @@ export function gallery(d: Decor, map: CornicheMap): void {
 export function daylight(s: number, d: number): number {
   for (const v of VAULTS) {
     if (s < v.s0 - 1 || s > v.s1 + 1) continue;
-    if (v.name === 'gallery') return mix(0.95, 0.62, Math.min(smooth(v.s0 - 1, v.s0 + 8, s), smooth(v.s1 + 1, v.s1 - 8, s)) * smooth(-6, 3, d));
+    if (v.name === 'gallery') return mix(1, 0.86, Math.min(smooth(v.s0 - 1, v.s0 + 8, s), smooth(v.s1 + 1, v.s1 - 8, s)) * smooth(-4, 5, d));
     const end = Math.max(smooth(38, 0, s - v.s0), smooth(38, 0, v.s1 - s));
     const lamp = 1 - Math.abs(((s - v.s0 - 7 + 14000) % 14) - 7) / 7;
     return Math.max(end * end, 0.46 + 0.3 * lamp * lamp * smooth(5, 1, Math.abs(d)));
@@ -404,6 +407,6 @@ export function daylight(s: number, d: number): number {
 /** De combien on est sous terre (0 : dehors, 1 : au cœur du tunnel), pour l'air et l'exposition. */
 export function buried(s: number): number {
   let t = 0;
-  for (const v of VAULTS) t = Math.max(t, (v.name === 'tunnel' ? 1 : 0.35) * Math.min(smooth(v.s0 - 16, v.s0 + 26, s), smooth(v.s1 + 16, v.s1 - 26, s)));
+  for (const v of VAULTS) t = Math.max(t, (v.name === 'tunnel' ? 1 : 0.12) * Math.min(smooth(v.s0 - 16, v.s0 + 26, s), smooth(v.s1 + 16, v.s1 - 26, s)));
   return t;
 }

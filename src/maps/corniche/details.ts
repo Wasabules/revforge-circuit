@@ -134,6 +134,18 @@ export function roadside(d: Decor, map: CornicheMap): void {
     arrow(1.7, 'ANCIENNE ROUTE', true, SIGN.green);
     d.world();
   }
+  // Les deux bouts, barrés : des blocs rouges et blancs, une pancarte.
+  for (const [s, back] of [[5, true], [L - 5, false]] as const) {
+    const from = main.widths(s, 1).platform - 0.3, to = -(main.widths(s, -1).half + 1.2), n = Math.round((from - to) / 1.15);
+    for (let k = 0; k < n; k++) {
+      const o = from + ((to - from) * (k + 0.5)) / n, p = place(main, s, o);
+      d.frame(p, main.heading(s));
+      d.box(-0.3, -0.5, -0.2, 0.3, 0.5, 0.42, paint(k % 2 ? 0xe9e4d6 : 0xb5352a, 0.8), 'z');
+      d.box(-0.18, -0.5, 0.42, 0.18, 0.5, 0.88, paint(k % 2 ? 0xe9e4d6 : 0xb5352a, 0.8), 'z');
+    }
+    const p = place(main, s + (back ? 1.2 : -1.2), 0);
+    board(d, p, main.heading(s) + (back ? Math.PI : 0), { w: 2.6, h: 0.9, z: 1.1, face: SIGN.yellow, draw: () => d.text('ROUTE BARRÉE', 0, -0.012, 1.42, 0.27, SIGN.black, { align: 'center' }) });
+  }
   // Les fils du téléphone : des poteaux de bois côté terre, là où la route est à découvert.
   const runs: [number, number][] = [[200, 940], [1500, 2780], [4860, 5200], [5560, 5740], [6700, 7780], [8450, 9560]];
   for (const [s0, s1] of runs) {

@@ -34,9 +34,10 @@ export function shadeLand(texture: THREE.DataTexture, map: CornicheMap, box: { x
     if (depth > -0.5) data[j * w + i] = Math.round(data[j * w + i] * (1 - 0.94 * smooth(-0.5, 3.5, depth)));
   }
   for (const q of VAULTS) for (let s = q.s0; s <= q.s1; s += 1.5) for (let d = -5; d <= 5; d += 1.5) {
-    if (q.name === 'gallery' && d < -1) continue;
+    // La galerie est ouverte sur la mer : la moitié du ciel, et le soleil du côté des arches.
+    if (q.name === 'gallery' && d < 0) continue;
     const [x, y] = map.main.point(s, d);
     const i = Math.floor((x - box.x0) / cell), j = Math.floor((y - box.y0) / cell);
-    if (i >= 0 && j >= 0 && i < w && j < h) data[j * w + i] = Math.min(data[j * w + i], 14);
+    if (i >= 0 && j >= 0 && i < w && j < h) data[j * w + i] = Math.min(data[j * w + i], q.name === 'gallery' ? 150 : 14);
   }
 }

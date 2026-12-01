@@ -1,5 +1,6 @@
 // Le village de la Corniche : des façades serrées au bord de la route, une place et son clocher, le port en contrebas, et le long de la côte des mas
 // et des cabanons. Les emprises viennent de la carte (ses murs arrêtent les voitures) ; tout nom est inventé.
+import * as THREE from 'three';
 import type { V3 } from '../../cars/kit/vec.ts';
 import type { Block } from '../kit/build.ts';
 import { Rng, hash2 } from '../kit/num.ts';
@@ -94,6 +95,62 @@ export function townhouse(d: Decor, at: V3, b: Block, o: { sink?: number; shop?:
       }
       d.fine = false;
     }
+  }
+  // Les pignons : un soubassement, des chaînes d'angle, une fenêtre ou deux, le crépi qui s'écaille, une souche de cheminée.
+  for (const e of [-1, 1] as const) {
+    const X = e * (l / 2);
+    // Un rectangle sur le pignon : `y` de part et d'autre du faîtage, `out` en saillie.
+    const g = (y0: number, y1: number, z0: number, z1: number, out: number, c: Paint): void => {
+      const x = X + e * out;
+      d.face(e > 0 ? [[x, y0, z0], [x, y1, z0], [x, y1, z1], [x, y0, z1]] : [[x, y1, z0], [x, y0, z0], [x, y0, z1], [x, y1, z1]], c);
+    };
+    g(-w / 2, w / 2, -(o.sink ?? 5), 0.75, 0.03, STONE[(b.seed + 1) % 5]);
+    for (let k = 0; k * 0.5 < h - 0.9; k++) for (const q of [-1, 1]) {
+      const deep = k % 2 ? 0.34 : 0.56, y = q * (w / 2);
+      g(Math.min(y, y - q * deep), Math.max(y, y - q * deep), 0.75 + k * 0.5, 1.2 + k * 0.5, 0.025, STONE[(k * 3 + b.seed) % 5]);
+    }
+    // Le crépi : de larges plaques passées, plus claires ou plus sombres ; par endroits, la pierre dessous.
+    const age = (f: number): Paint => paint(new THREE.Color(wall.color).multiplyScalar(f).getHex(), 0.95);
+    for (let k = 0; k < 9; k++) {
+      const hw = rng.range(0.5, 1.5), hh = rng.range(0.25, 0.8), y = rng.range(-w / 2 + 1, w / 2 - 1), z = rng.range(1.2, h - 0.6);
+      const n = 9, tone = age(rng.pick([0.86, 0.91, 1.07, 1.12]));
+      const blob = Array.from({ length: n }, (_, i) => { const t = (2 * Math.PI * i) / n, r = rng.range(0.72, 1.1); return [X + e * 0.012, Math.max(-w / 2 + 0.6, Math.min(w / 2 - 0.6, y + hw * r * Math.cos(t))), z + hh * r * Math.sin(t)]; });
+      d.face(e > 0 ? blob : blob.reverse(), tone);
+    }
+    for (let k = 0; k < 2; k++) {
+      const y = rng.range(-w / 2 + 1.2, w / 2 - 1.2), z = rng.range(0.9, 2.2);
+      for (let i = 0; i < 7; i++) g(y + rng.range(-0.55, 0.3), y + rng.range(0.32, 0.6), z + i * 0.13, z + i * 0.13 + 0.11, 0.02, STONE[(i + k) % 5]);
+    }
+    // Les fenêtres : une par étage, pas toujours à la même place.
+    const side = rng.next() < 0.5 ? -1 : 1;
+    for (let f = h > 5 ? 1 : 0; f < floors; f++) {
+      const y = side * w * 0.2 * (f % 2 ? 1 : -1), z0 = f * 3 + 1, z1 = z0 + 1.3, hw = 0.42;
+      if (z1 > h - 0.3) continue;
+      g(y - hw - 0.1, y + hw + 0.1, z0 - 0.02, z1 + 0.1, 0.03, trim);
+      g(y - hw, y + hw, z0, z1, 0.04, GLASS);
+      g(y - 2 * hw - 0.04, y - hw - 0.04, z0, z1, 0.06, shut);
+      g(y + hw + 0.04, y + 2 * hw + 0.04, z0, z1, 0.06, shut);
+      // Ce que la pluie laisse sous l'appui.
+      g(y - hw, y - hw + 0.22, z0 - 1.1, z0 - 0.08, 0.016, age(0.8));
+      g(y + hw - 0.2, y + hw, z0 - 0.8, z0 - 0.08, 0.016, age(0.83));
+      d.fine = true;
+      g(y - 0.025, y + 0.025, z0, z1, 0.05, trim);
+      const x = X + e * 0.07;
+      d.box(Math.min(X, x), y - hw - 0.14, z0 - 0.1, Math.max(X, x), y + hw + 0.14, z0, trim, '');
+      d.fine = false;
+    }
+    // L'œil du grenier.
+    g(-0.28, 0.28, h + 0.2, h + 0.75, 0.03, trim);
+    g(-0.2, 0.2, h + 0.27, h + 0.68, 0.04, GLASS);
+    // Une souche de cheminée sur le rampant, une descente d'eau à l'angle.
+    const yc = -side * w * 0.22, zc = h + w * 0.22 * (1 - Math.abs(yc) / (w / 2));
+    d.box(X - e * 0.75 - 0.28, yc - 0.42, zc - 0.7, X - e * 0.75 + 0.28, yc + 0.42, zc + 0.85, wall, 'z', paint(roof, 0.9));
+    for (const t of [-0.2, 0.2]) d.cylinder(X - e * 0.75, yc + t, zc + 0.85, zc + 1.15, 0.11, 0.09, 7, paint(0xa8603f, 0.9));
+    d.fine = true;
+    const xd = X + e * 0.07, yd = -w / 2 + 0.75;
+    d.box(Math.min(xd - 0.05, xd + 0.05), yd - 0.05, -1, Math.max(xd - 0.05, xd + 0.05), yd + 0.05, h - 0.1, paint(0x9c6f4e, 0.6, 0.2), 'zZ');
+    for (let z = 0.8; z < h - 0.4; z += 1.9) d.box(Math.min(X, xd + e * 0.07), yd - 0.08, z, Math.max(X, xd + e * 0.07), yd + 0.08, z + 0.06, IRON, '');
+    d.fine = false;
   }
   // Une lanterne, une descente d'eau.
   d.fine = true;

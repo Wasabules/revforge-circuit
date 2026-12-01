@@ -24,7 +24,7 @@ export interface Vault {
   top: number;
 }
 export const VAULTS: readonly Vault[] = [
-  { name: 'gallery', s0: WORKS.gallery[0], s1: WORKS.gallery[1], half: 5.15, wall: 4.6, top: 5.5 },
+  { name: 'gallery', s0: WORKS.gallery[0], s1: WORKS.gallery[1], half: 5.15, wall: 5.2, top: 6.1 },
   { name: 'tunnel', s0: WORKS.tunnel[0], s1: WORKS.tunnel[1], half: 5.0, wall: 3.4, top: 6.3 },
 ];
 /** La hauteur de la voûte au-dessus de la chaussée, à cet écart de l'axe. */
@@ -365,7 +365,7 @@ export function buildCorniche(): CornicheMap {
   };
   const SHAPE: Record<Guard['kind'], { kind: Wall['kind']; height: number; thickness: number }> = {
     muret: { kind: 'concrete', height: 0.78, thickness: 0.44 }, rail: { kind: 'rail', height: 0.75, thickness: 0.14 }, parapet: { kind: 'concrete', height: 0.95, thickness: 0.3 },
-    tunnel: { kind: 'building', height: 3.4, thickness: 0.3 }, pillars: { kind: 'concrete', height: 0.85, thickness: 0.4 }, dry: { kind: 'rock', height: 0.85, thickness: 0.5 },
+    tunnel: { kind: 'building', height: 3.4, thickness: 0.3 }, pillars: { kind: 'concrete', height: 0.72, thickness: 0.4 }, dry: { kind: 'rock', height: 0.85, thickness: 0.5 },
   };
   const keep = (g: Omit<Guard, 'wall'>, wall: Wall): void => {
     guards.push({ ...g, wall });
@@ -404,6 +404,8 @@ export function buildCorniche(): CornicheMap {
     }
     keep({ road: 0, side: -1, s0: b0, s1: b1, kind: 'muret' }, wallThrough(ground, pts, { kind: 'concrete', height: 0.78, thickness: 0.44 }));
   }
+  // Les deux bouts : la route continue ailleurs, barrée par des blocs.
+  for (const s of [5, L - 5]) walls.push(wallThrough(ground, [P(s, main.widths(s, 1).platform - 0.3), P(s, -main.widths(s, -1).half - 1.2)], { kind: 'concrete', height: 0.9, thickness: 0.6 }));
   // L'ancienne route : un muret tout du long, côté mer ; aux deux bouts, il suit le bord dehors des deux chaussées.
   put({ road: 1, side: -1, s0: 92, s1: C - 92, kind: 'muret' });
   for (const [s0, s1, at] of [[leave + 18, leave + 96, 92], [join - 96, join + 4, C - 92]] as const) {
@@ -529,7 +531,7 @@ export function buildCorniche(): CornicheMap {
       const grove = fbm(x / 130, y / 130, 3, 281), open = smooth(0.1, -0.25, grove);
       const u = rng.next(), t = rng.next();
       const p = (0.24 + 0.3 * smooth(0, 0.35, grove)) * (1 - 0.75 * open) * (1 - 0.55 * smooth(0.7, 1.2, slope));
-      if (u < p) return { species: t < 0.5 ? 'parasol' : t < 0.72 ? 'pine' : t < 0.8 ? 'oak' : 'bush', scale: t < 0.5 ? rng.range(0.62, 1.1) : t < 0.72 ? rng.range(0.5, 0.85) : t < 0.8 ? rng.range(0.4, 0.6) : rng.range(0.6, 1.1) };
+      if (u < p) return { species: t < 0.42 ? 'parasol' : t < 0.58 ? 'maritime' : t < 0.78 ? 'holm' : 'bush', scale: t < 0.42 ? rng.range(0.62, 1.1) : t < 0.58 ? rng.range(0.55, 0.9) : t < 0.78 ? rng.range(0.5, 0.95) : rng.range(0.6, 1.1) };
       return u < p + 0.2 * (1 - far) ? { species: 'bush', scale: rng.range(0.28, 0.75) } : null;
     },
   });
@@ -585,9 +587,12 @@ export function buildCorniche(): CornicheMap {
 
   // ── Les tracés ──
   // Aucune porte entre la fourche et la jonction : on choisit le tunnel ou le cap.
-  const mainGates = [60, 960, 1480, 2850, WORKS.crest + 30, 4310, 5290, 5750, 6760, 7600, 8400, L - 70];
-  const east = chain([[main, 36, L - 46]], mainGates.map((s) => [0, s]));
-  const west: Route = { line: [...east.line].reverse(), closed: false, halfWidth: Float32Array.from(east.halfWidth).reverse(), gates: [...east.gates].reverse().map((g) => east.line.length - 1 - g) };
+  // Les deux bouts sont barrés : la dernière porte laisse de quoi s'arrêter (185 m ; de 200 km/h, il en faut 160).
+  const between = [960, 1480, 2850, WORKS.crest + 30, 4310, 5290, 5750, 6760, 7600, 8400];
+  const gatesOf = (first: number, last: number): [number, number][] => [first, ...between, last].map((s) => [0, s]);
+  const east = chain([[main, 36, L - 46]], gatesOf(60, L - 190));
+  const back = chain([[main, 36, L - 46]], gatesOf(190, L - 70));
+  const west: Route = { line: [...back.line].reverse(), closed: false, halfWidth: Float32Array.from(back.halfWidth).reverse(), gates: [...back.gates].reverse().map((g) => back.line.length - 1 - g) };
   // L'ancienne route, chronométrée à part : du musoir de la fourche au bout de la jonction.
   const old = chain([[cape, 112, C], [main, join, 6900]], [[0, 160], [0, 372], [0, 640], [0, 850], [0, 1130], [1, 6850]]);
 

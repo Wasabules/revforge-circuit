@@ -25,9 +25,12 @@ import { HUMPS, WORKS } from './layout.ts';
 import { BOX, PATCHES, PATCH_STEP, VAULTS, VIADUCT_JOINTS, type CornicheMap } from './map.ts';
 import { across, stepAt } from './ribbons.ts';
 import { archBridge, buried, daylight, gallery, masonry, parapet, tunnel, viaduct } from './works.ts';
+import { seatPlants, seatSmall } from './seats.ts';
 import { shadeLand } from './shadows.ts';
 import { village } from './village.ts';
 
+/** Jusqu'où se voient les arbres (m). */
+const PLANTS_FAR = 2500;
 /** L'abscisse de l'ancienne route dans le nuanceur : décalée, pour ne pas se confondre avec celle de la nouvelle. */
 const OLD = 20000;
 
@@ -121,10 +124,10 @@ function shrubs(map: CornicheMap): Shrub[] {
 export async function cornicheScene(map: CornicheMap, options: MapSceneOptions): Promise<BaseScene> {
   const q = options.quality;
   const sky = new Sky({
-    azimuth: -60, elevation: 47, sun: 0xfff1d8, sunPower: 4.2, glow: 0xffe9c8, glowPower: 0.32,
+    azimuth: -60, elevation: 47, sun: 0xfff1d8, sunPower: 4.0, glow: 0xffe9c8, glowPower: 0.32,
     zenith: 0x1c5fae, mid: 0x6fa9da, horizon: 0xc9dde6, bounce: 0x9a9788,
     clouds: { cover: 0.6, soft: 0.13, light: 0xffffff, dark: 0xb9c6d4, scale: 1.3, alpha: 0.85, high: 0.35 },
-    ambient: 0.9, fog: { color: 0xc7dae4, density: 0.00019 }, exposure: 1.0, cloudSpeed: 0.0025,
+    ambient: 1.18, fog: { color: 0xb6d0e2, density: 0.00019 }, exposure: 0.97, cloudSpeed: 0.0025,
   }, options.shadows ?? q);
   const scene = new CornicheScene(sky, options, map);
   const { main, cape } = map;
@@ -208,9 +211,13 @@ export async function cornicheScene(map: CornicheMap, options: MapSceneOptions):
   }
   land.merge(landSteps(near));
   for (const t of isles(material.terrain)) land.add(t, [1500]);
-  land.gather(1100);
   land.add(brow(map, WORKS.tunnel[0], 1, 12.8, material.material), []);
   land.add(brow(map, WORKS.tunnel[1], -1, 12.8, material.material), []);
+  // Tout ce qui pousse se pose sur la terre dessinée, rubans compris.
+  const guarded = new Set(map.posts.map((p) => `${p.at[0]},${p.at[1]}`));
+  const plants = seatPlants(map.plants, land, PLANTS_FAR, (p) => guarded.has(`${p.x},${p.y}`));
+  const rocks = seatSmall(map.rocks, land);
+  land.gather(1100);
   setStreets(null);
   await breathe();
 
@@ -219,11 +226,11 @@ export async function cornicheScene(map: CornicheMap, options: MapSceneOptions):
   scene.add(new SeaLayer({ sky: sky.style, sun: sky.direction, floor, deep: 0x0a3a57, clear: 0x3fb8ad, simple: q === 'low' }));
 
   // ── Le couvert ──
-  const leaf = new PlantLayer(map.plants, { near: q === 'low' ? 20 : q === 'high' ? 60 : 36, middle: q === 'low' ? 52 : q === 'high' ? 140 : 92, far: 2500, sun: sky.direction, sunColor: 0xffeccc, ambient: sky.ambient });
+  const leaf = new PlantLayer(plants, { near: q === 'low' ? 20 : q === 'high' ? 60 : 36, middle: q === 'low' ? 52 : q === 'high' ? 140 : 92, far: PLANTS_FAR, sun: sky.direction, sunColor: 0xffeccc, ambient: sky.ambient });
   scene.add(leaf);
-  scene.add(new RockLayer(map.rocks, { color: 0xb5a58c, reach: q === 'low' ? 120 : 300 }));
+  scene.add(new RockLayer(rocks, { color: 0xb5a58c, reach: q === 'low' ? 120 : 300 }));
   if (q !== 'low') {
-    const list = shrubs(map);
+    const list = seatSmall(shrubs(map), land);
     for (const p of land.perches) list.push({ x: p.x, y: p.y, z: p.z, kind: p.seed < 0.3 ? 1 : 2, size: 0.5 + 1.1 * ((p.seed * 7.3) % 1), yaw: 40 * p.seed });
     scene.add(new ShrubLayer(list, q === 'high' ? 130 : 95));
     scene.add(new GrassLayer(ground, {

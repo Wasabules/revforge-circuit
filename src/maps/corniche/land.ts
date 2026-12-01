@@ -66,10 +66,10 @@ export function cover(x: number, y: number, z: number, slope: number, out: Float
   }
 }
 /** L'occlusion et la teinte des bancs : mouillée au ras de l'eau, plus sombre aux joints. */
-export function tone(x: number, y: number, z: number, slope: number): number {
+export function tone(x: number, y: number, z: number, slope: number, strength = 1): number {
   const wet = 0.42 * smooth(0.9, -0.3, z + 0.5 * noise2(x / 9, y / 9, 81));
   const k = smooth(0.7, 1.1, slope);
-  return (1 - wet) * (k > 0 ? mix(0.96, 0.6 + 0.5 * strata(x, y, z)[1], k) : 0.96 + 0.06 * noise2(x / 24, y / 24, 82));
+  return (1 - wet) * (k > 0 ? mix(0.96, 0.86 + strength * (0.5 * strata(x, y, z)[1] - 0.26), k) : 0.96 + 0.06 * noise2(x / 24, y / 24, 82));
 }
 
 const CELL = 4, TILE = 64;
@@ -204,10 +204,17 @@ vec3 gRockTone = vec3(1.0);
     if (bare > 0.01) { wMat[3] *= k; wMat[5] *= k; } else wMat[5] += rest;
   }
   if (wMat[6] > 0.04) {
-    float zt = vGround.z + dot(gp, vec2(${DIP[0].toFixed(4)}, ${DIP[1].toFixed(4)})) + 5.0 * (n3.r - 0.5) + 2.6 * (n2.r - 0.5);
-    float lod = log2(max(texel, length(vec2(dFdx(vGround.z), dFdy(vGround.z)))) * 256.0 / 13.0);
-    float b0 = textureLod(uNoise, vec2(zt / 13.0, 0.13), lod).r, b1 = textureLod(uNoise, vec2((zt + 0.3) / 13.0, 0.13), lod).r;
-    float c0 = textureLod(uNoise, vec2(zt / 41.0, 0.57), lod - 1.6).g;
+    float zt = vGround.z + dot(gp, vec2(${DIP[0].toFixed(4)}, ${DIP[1].toFixed(4)})) + 15.0 * (n3.r - 0.5) + 5.5 * (n2.r - 0.5);
+    // Combien de mètres fait un pixel sur la paroi : un lit plus mince que deux pixels n'est plus dessiné.
+    float px = max(texel, length(vec2(dFdx(vGround.z), dFdy(vGround.z))));
+    float lod = log2(px * 256.0 / 13.0);
+    float fine = 1.0 - smoothstep(0.16, 0.5, px), broad = 1.0 - smoothstep(0.9, 2.6, px);
+    // Chaque lit change le long de la paroi (la seconde coordonnée) : ni courbe de niveau, ni motif qui revient.
+    float lean = along / 290.0 + vGround.z / 173.0;
+    float b0 = textureLod(uNoise, vec2(zt / 17.0, lean), lod).r, b1 = textureLod(uNoise, vec2((zt + 0.3) / 17.0, lean), lod).r;
+    float c0 = textureLod(uNoise, vec2(zt / 61.0, 0.57 + along / 730.0), lod - 2.2).g, c1 = textureLod(uNoise, vec2((zt + 1.6) / 61.0, 0.57 + along / 730.0), lod - 2.2).g;
+    // Les bancs s'interrompent : des pans massifs, d'autres finement lités.
+    float lit = ${simple ? '1.0' : 'smoothstep(0.36, 0.6, textureLod(uNoise, vec2(along / 88.0, zt / 37.0 + 0.2), lod - 2.6).b * 0.45 + n2.b * 0.55)'};
     float j0 = 0.6, j1 = 0.6;
 ${simple ? '' : `    // Les joints verticaux changent de banc en banc.
     float bank = floor(zt / 2.7 + 3.0 * (c0 - 0.5));
@@ -219,14 +226,14 @@ ${simple ? '' : `    // Les joints verticaux changent de banc en banc.
     if (${simple ? 'false' : 'close > 0.0'}) {
       float at2 = along / 46.0 + 0.11 * (n1.r - 0.5);
       float f0 = textureLod(uNoise, vec2(zt / 4.7, at2), lod + 1.4).b, f1 = textureLod(uNoise, vec2((zt + 0.07) / 4.7, at2), lod + 1.4).b;
-      thin = (f0 - f1) * 4.2 * close;
-      thinTone = mix(0.5, f0, close);
+      thin = (f0 - f1) * 4.2 * close * fine;
+      thinTone = mix(0.5, f0, close * fine);
     }
     gRock = wMat[6];
-    gBed = clamp((b0 - b1) * 11.0 + thin, -0.9, 0.9);
-    gJoint = clamp((j0 - j1) * 3.6, -0.4, 0.4);
-    float fissure = (1.0 - smoothstep(0.0, 0.02, abs(j0 - 0.5))) * 0.3 * close;
-    gRockTone = mix(vec3(1.0), vec3(1.05, 0.87, 0.69), smoothstep(0.5, 0.68, c0 + 0.12 * (n2.g - 0.5))) * (0.82 + 0.42 * (b0 - 0.2)) * (0.8 + 0.4 * thinTone) * (1.0 - fissure);
+    gBed = clamp((b0 - b1) * 12.0 * fine * (0.25 + 0.75 * lit) + (c0 - c1) * 7.0 * broad + thin * (0.4 + 0.6 * lit), -0.9, 0.9);
+    gJoint = clamp((j0 - j1) * 3.6 * fine, -0.4, 0.4);
+    float fissure = (1.0 - smoothstep(0.0, 0.02, abs(j0 - 0.5))) * 0.3 * close * fine;
+    gRockTone = mix(vec3(1.0), vec3(1.05, 0.87, 0.69), smoothstep(0.5, 0.68, c0 + 0.16 * (n2.g - 0.5)) * mix(0.55, 1.0, broad)) * (1.0 + 0.42 * (b0 - 0.5) * fine * (0.3 + 0.7 * lit) + 0.3 * (c0 - 0.5) * broad) * (0.8 + 0.4 * thinTone) * (1.0 - fissure);
     if (wall) {
       rock = vec2(along * 0.4, zt * 0.7);
       gWall = 1.0;
@@ -319,6 +326,57 @@ export class LandLayer implements Layer, ShadowSource {
       for (const { tile } of c.tiles) tile.mesh.visible = !shown;
     }
   }
+  /**
+   * Où est la terre dessinée à la verticale de ces points, finesse par finesse : `from[w]` dit à partir de quelle distance se montre `tops[w]`, jusqu'à
+   * `reach` m (la première est la finesse entière). -1e9 : rien. Là où un flanc passe au-dessus du terrain enfoncé, c'est lui qui compte.
+   * À appeler avant `gather`.
+   */
+  seats(points: readonly { x: number; y: number }[], reach: number): { from: number[]; tops: Float32Array[] } {
+    const n = points.length, bin = 16;
+    const nx = Math.ceil((BOX.x1 - BOX.x0) / bin), ny = Math.ceil((BOX.y1 - BOX.y0) / bin);
+    const cellOf = (x: number, y: number): number => clamp(Math.floor((y - BOX.y0) / bin), 0, ny - 1) * nx + clamp(Math.floor((x - BOX.x0) / bin), 0, nx - 1);
+    const start = new Int32Array(nx * ny + 1), order = new Int32Array(n);
+    for (const p of points) start[cellOf(p.x, p.y) + 1]++;
+    for (let c = 0; c < nx * ny; c++) start[c + 1] += start[c];
+    const fill = start.slice();
+    points.forEach((p, i) => (order[fill[cellOf(p.x, p.y)]++] = i));
+    // Les passages de toutes les tuiles coupent la distance en intervalles ; dans chacun, chaque tuile a une finesse.
+    const cuts = [...new Set(this.tiles.flatMap((t) => [...t.steps]))].filter((v) => v < reach).sort((a, b) => a - b);
+    const bands = [0, ...cuts.map((v) => v + 1)];
+    const tops = bands.map(() => new Float32Array(n).fill(-1e9));
+    const hit: number[] = [], hitZ: number[] = [];
+    for (const { tile, steps } of this.tiles) {
+      const levels = levelsOf(tile);
+      const c = tile.center, r = tile.radius;
+      if (c.x + r < BOX.x0 || c.x - r > BOX.x1 || c.y + r < BOX.y0 || c.y - r > BOX.y1) continue;
+      levels.forEach((g, l) => {
+        const used = bands.map((d) => Math.min(levels.length - 1, steps.filter((v) => d > v).length) === l);
+        if (!used.some((u) => u)) return;
+        const P = g.getAttribute('position').array, idx = g.index!.array;
+        hit.length = hitZ.length = 0;
+        for (let k = 0; k < idx.length; k += 3) {
+          const a = 3 * idx[k], b = 3 * idx[k + 1], e = 3 * idx[k + 2];
+          const x0 = Math.min(P[a], P[b], P[e]), x1 = Math.max(P[a], P[b], P[e]), y0 = Math.min(P[a + 1], P[b + 1], P[e + 1]), y1 = Math.max(P[a + 1], P[b + 1], P[e + 1]);
+          const i0 = Math.max(0, Math.floor((x0 - BOX.x0) / bin)), i1 = Math.min(nx - 1, Math.floor((x1 - BOX.x0) / bin)), j0 = Math.max(0, Math.floor((y0 - BOX.y0) / bin)), j1 = Math.min(ny - 1, Math.floor((y1 - BOX.y0) / bin));
+          for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) for (let q = start[j * nx + i]; q < start[j * nx + i + 1]; q++) {
+            const o = order[q], x = points[o].x, y = points[o].y;
+            if (x < x0 || x > x1 || y < y0 || y > y1) continue;
+            const d = (P[b + 1] - P[e + 1]) * (P[a] - P[e]) + (P[e] - P[b]) * (P[a + 1] - P[e + 1]);
+            if (d < 1e-9 && d > -1e-9) continue;
+            const u = ((P[b + 1] - P[e + 1]) * (x - P[e]) + (P[e] - P[b]) * (y - P[e + 1])) / d, v = ((P[e + 1] - P[a + 1]) * (x - P[e]) + (P[a] - P[e]) * (y - P[e + 1])) / d;
+            if (u < -1e-5 || v < -1e-5 || u + v > 1.00001) continue;
+            hit.push(o);
+            hitZ.push(u * P[a + 2] + v * P[b + 2] + (1 - u - v) * P[e + 2]);
+          }
+        }
+        used.forEach((u, w) => {
+          if (u) for (let k = 0; k < hit.length; k++) if (hitZ[k] > tops[w][hit[k]]) tops[w][hit[k]] = hitZ[k];
+        });
+      });
+    }
+    return { from: bands, tops };
+  }
+
   /** Range les tuiles par quartiers de `size` m. */
   gather(size: number): void {
     const groups = new Map<string, { tile: LodTile; steps: readonly number[] }[]>();
@@ -812,7 +870,7 @@ async function terrain(map: CornicheMap, layer: LandLayer, style: LandStyle): Pr
       low = Math.min(low, z);
       high = Math.max(high, z);
       cover(x, y, z, slope, weights);
-      soup.vertex(x, y, z - sink, [nx, ny, nz], weights, 0, 0, 60, 0, 0, tone(x, y, z, slope), cell === CELL ? smooth(-0.6 * cell, 0.3 * cell, inside) : 0);
+      soup.vertex(x, y, z - sink, [nx, ny, nz], weights, 0, 0, 60, 0, 0, tone(x, y, z, slope, cell === CELL ? 0.55 : 0.25), cell === CELL ? smooth(-0.6 * cell, 0.3 * cell, inside) : 0);
     }
     if (high < -1.5) return;
     const edge: number[] = [];
@@ -912,23 +970,28 @@ export function backCountry(map: CornicheMap, material: THREE.Material): THREE.M
   const coast = map.shore;
   const line: (readonly [number, number])[] = [coast[0], coast[1], coast[2], ...coast.filter((_, i) => i % 6 === 3), ...coast.slice(-5)];
   const inlandAt = (x: number, y: number): number => {
-    let best = 1e18, side = 1;
+    let best = 1e18, inland = 0;
     for (let k = 0; k + 1 < line.length; k++) {
       const [ax, ay] = line[k], ex = line[k + 1][0] - ax, ey = line[k + 1][1] - ay;
       const t = clamp(((x - ax) * ex + (y - ay) * ey) / (ex * ex + ey * ey), 0, 1);
       const dx = x - ax - t * ex, dy = y - ay - t * ey, d = dx * dx + dy * dy;
       if (d < best) {
         best = d;
-        side = ex * (y - ay) - ey * (x - ax) >= 0 ? 1 : -1;
+        const cross = ex * (y - ay) - ey * (x - ax);
+        // Passé le bout du trait, la côte continue tout droit : sans quoi la terre s'arrêterait net sur la ligne qui le prolonge.
+        const past = (k === 0 && t === 0) || (k === line.length - 2 && t === 1);
+        inland = past ? cross / Math.hypot(ex, ey) : Math.sign(cross || 1) * Math.sqrt(d);
       }
     }
-    return side * Math.sqrt(best);
+    return inland;
   };
   const height = (x: number, y: number): number => {
     const d = inlandAt(x, y);
     if (d < 0) return -24;
     const up = 300 * (1 - Math.exp(-d / 520)) + smooth(900, 5200, d) * 420;
-    return up * (0.55 + 0.75 * ridged(x / 1500 + 2.3, y / 1500, 4, 601)) + 40 * fbm(x / 500, y / 500, 2, 602) * smooth(80, 500, d) - 14 * smooth(140, 0, d);
+    // À l'horizon, il descend sous la mer au lieu de s'arrêter net.
+    const last = smooth(11800, 7200, Math.hypot(x - 880, y + 400));
+    return (up * (0.55 + 0.75 * ridged(x / 1500 + 2.3, y / 1500, 4, 601)) + 40 * fbm(x / 500, y / 500, 2, 602) * smooth(80, 500, d) - 14 * smooth(140, 0, d) + 30) * last - 30;
   };
   const rings = 44, around = 240, cx = 0.5 * (BOX.x0 + BOX.x1), cy = 0.5 * (BOX.y0 + BOX.y1), hx = 0.5 * (BOX.x1 - BOX.x0), hy = 0.5 * (BOX.y1 - BOX.y0);
   const P = new Float64Array(3 * (rings + 1) * around);

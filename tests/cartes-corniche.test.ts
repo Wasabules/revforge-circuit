@@ -4,6 +4,8 @@ import { VAULTS, buildCorniche, vaultAt, type CornicheMap } from '../src/maps/co
 import { HUMPS, WORKS } from '../src/maps/corniche/layout.ts';
 import { ribbonTiles, type LodTile, type RibbonExtent } from '../src/maps/scene/groundMesh.ts';
 import { MORPH_SCALE, STEPS, buildLand, type LandLayer } from '../src/maps/corniche/land.ts';
+import { COVER, floatAt, seatPlants, seatSmall } from '../src/maps/corniche/seats.ts';
+import { SPECIES, impostors, type Species } from '../src/maps/scene/foliage.ts';
 import { across, stepAt } from '../src/maps/corniche/ribbons.ts';
 import type { Road } from '../src/maps/kit/road.ts';
 import { alongRoad, callTime, continuity, drawnError, everywhere, holes, newSample, profile, rescueError, wallClearance, type GroundFn } from './cartes-outils.ts';
@@ -87,8 +89,12 @@ describe('la Corniche, son sol', () => {
     }
   });
   test('les murs, les troncs et les rochers sont hors de la chaussée', () => {
-    const w = wallClearance(map.groundModel, map.walls);
+    const tip = [map.main.point(5, 0), map.main.point(map.main.length - 5, 0)];
+    const ends = map.walls.filter((m) => m.kind === 'concrete' && tip.some((t) => m.points.length > 1 && Math.hypot((m.points[0][0] + m.points.at(-1)![0]) / 2 - t[0], (m.points[0][1] + m.points.at(-1)![1]) / 2 - t[1]) < 12));
+    const w = wallClearance(map.groundModel, map.walls.filter((m) => !ends.includes(m)));
     expect(w.least, `en ${w.at}`).toBeGreaterThan(0.6);
+    // Les deux bouts sont barrés en travers : c'est voulu.
+    expect(ends.length).toBe(2);
     expect(map.walls.filter((m) => m.kind === 'rail').length).toBeGreaterThan(8);
     expect(map.walls.filter((m) => m.kind === 'rock').length).toBeGreaterThan(8);
     for (const p of map.posts) for (const b of map.groundModel.branches(p.at[0], p.at[1])) expect(Math.abs(b.d) - b.half - p.radius, `en ${p.at}`).toBeGreaterThan(0.6);
@@ -333,6 +339,102 @@ describe('la Corniche, ses finesses', () => {
     }
     expect(over, [...new Set(where)].slice(0, 30).join(' ')).toBe(0);
   }, 60000);
+});
+
+describe('la Corniche, ses plantes', () => {
+  const NEW: Species[] = ['parasol', 'maritime', 'holm', 'cypress'];
+  test('de loin, l’image d’un arbre garde son fût : plein, du pied à la couronne, à chaque réduction', () => {
+    const atlas = impostors(NEW);
+    const levels = atlas.texture.mipmaps as unknown as { data: Uint8Array; width: number; height: number }[];
+    const IW = levels[0].width / atlas.columns, IH = levels[0].height / atlas.rows, PAD = 8;
+    for (const sp of NEW) {
+      const slot = atlas.slots.get(sp)!;
+      const top = PAD + (1 - SPECIES[sp].crown[1] / slot.height) * (IH - 2 * PAD), foot = IH - PAD;
+      for (let view = 0; view < atlas.rows; view++) levels.forEach(({ data, width }, l) => {
+        if (l === 0) return;
+        const s = 1 << l, x0 = slot.index * IW, rows = [...Array(Math.max(0, Math.floor((view * IH + foot) / s) - Math.ceil((view * IH + top) / s))).keys()].map((k) => Math.ceil((view * IH + top) / s) + k);
+        const alpha = (x: number, y: number): number => data[4 * (y * width + x) + 3];
+        // Le fût part de la base de la couronne, là où la plus basse de ses lignes est pleine, et descend sans trou : le plus fort des points
+        // voisins de celui de la ligne d'avant, jamais un feuillage d'à côté.
+        let at = -1;
+        for (let k = rows.length - 1; k >= 0; k--) {
+          const y = rows[k];
+          let best = 0, x = at;
+          for (let t = at < 0 ? x0 / s : at - 2; t <= (at < 0 ? (x0 + IW - 1) / s : at + 2); t++) if (alpha(Math.floor(t), y) > best) {
+            best = alpha(Math.floor(t), y);
+            x = Math.floor(t);
+          }
+          // Nu, le fût est plein ; sous un feuillage, il passe au moins le seuil du dessin (0,4).
+          expect(best, `${sp}, vue ${view}, réduction ${l}, ligne ${y}`).toBeGreaterThan(SPECIES[sp].bare ? 200 : 102);
+          at = x;
+        }
+        if (at < 0) at = Math.floor((x0 + IW / 2) / s);
+        // Et du fût à la couronne, aucune ligne vide : c'est là que se voyait une couronne coupée de son tronc.
+        for (let y = Math.ceil((view * IH + top) / s) - 1; y > Math.ceil((view * IH + top - 40) / s); y--) {
+          if ((y + 1) * s > view * IH + foot) continue;
+          if (y < (view * IH + PAD) / s) break;
+          let best = 0;
+          for (let t = Math.max(0, at - 2); t <= at + 2; t++) best = Math.max(best, alpha(t, y));
+          expect(best, `${sp}, vue ${view}, réduction ${l}, au-dessus du fût, ligne ${y}`).toBeGreaterThan(102);
+        }
+      });
+    }
+  });
+  test('chaque plante touche la terre dessinée, à toutes les distances où elle se voit', async () => {
+    const m = new THREE.MeshBasicMaterial();
+    const land = await buildLand(map, { material: m, flank: m, breathe: async () => undefined });
+    land.merge(STEPS);
+    const guarded = new Set(map.posts.map((p) => `${p.at[0]},${p.at[1]}`));
+    const kept = (p: { x: number; y: number }): boolean => guarded.has(`${p.x},${p.y}`);
+    const plants = seatPlants(map.plants, land, 2500, kept);
+    // La terre dessinée, relue autrement : un rayon vertical contre chaque maille de chaque finesse, pour une plante sur douze.
+    const probe = plants.filter((_, i) => i % 12 === 0);
+    const cuts = [...new Set(land.tiles.flatMap((t) => [...t.steps]))].sort((a, b) => a - b), bands = [0, ...cuts.map((v) => v + 1)].filter((v) => v < 2500);
+    const top = bands.map(() => new Float64Array(probe.length).fill(-1e9));
+    for (const { tile, steps } of land.tiles) {
+      const L = (tile as unknown as { levels: THREE.BufferGeometry[] }).levels;
+      const box = new THREE.Box3().setFromBufferAttribute(L[0].getAttribute('position') as THREE.BufferAttribute);
+      probe.forEach((p, i) => {
+        if (p.x < box.min.x || p.x > box.max.x || p.y < box.min.y || p.y > box.max.y) return;
+        bands.forEach((d, w) => {
+          const g = L[Math.min(L.length - 1, steps.filter((v) => d > v).length)], P = g.getAttribute('position').array, I = g.index!.array;
+          for (let k = 0; k < I.length; k += 3) {
+            const a = 3 * I[k], b = 3 * I[k + 1], c = 3 * I[k + 2];
+            const D = (P[b + 1] - P[c + 1]) * (P[a] - P[c]) + (P[c] - P[b]) * (P[a + 1] - P[c + 1]);
+            if (Math.abs(D) < 1e-9) continue;
+            const u = ((P[b + 1] - P[c + 1]) * (p.x - P[c]) + (P[c] - P[b]) * (p.y - P[c + 1])) / D, v = ((P[c + 1] - P[a + 1]) * (p.x - P[c]) + (P[a] - P[c]) * (p.y - P[c + 1])) / D;
+            if (u < 0 || v < 0 || u + v > 1) continue;
+            top[w][i] = Math.max(top[w][i], u * P[a + 2] + v * P[b + 2] + (1 - u - v) * P[c + 2]);
+          }
+        });
+      });
+    }
+    let floating = 0, deep = 0;
+    const worst = bands.map(() => -Infinity);
+    probe.forEach((p, i) => {
+      if (top[0][i] < -1e8) return;
+      for (let w = 0; w < bands.length; w++) {
+        // Une finesse dont aucune maille ne passe là (le bord d'une tuile lointaine) ne dit rien.
+        if (top[w][i] < -1e8) continue;
+        const up = p.z - top[w][i];
+        worst[w] = Math.max(worst[w], up);
+        if (up > floatAt(bands[w]) + 0.02 && !kept(p)) floating++;
+        if (w === 0) expect(up, 'de près').toBeLessThan(0.02);
+        if (-up > COVER * SPECIES[p.species].height * p.scale + 0.02 && !kept(p)) deep++;
+      }
+    });
+    const guards = plants.filter(kept).length;
+    console.log(`corniche : ${plants.length} plantes dessinées sur ${map.plants.length}, ${guards} gardées au bord de la route, ${probe.length} relues à ${bands.length} distances, au pire ${worst.map((v, w) => `${v.toFixed(2)} m à ${bands[w]} m`).join(', ')} au-dessus de la terre`);
+    expect(probe.length).toBeGreaterThan(500);
+    expect(floating).toBe(0);
+    expect(deep).toBe(0);
+    expect(plants.length / map.plants.length).toBeGreaterThan(0.6);
+    // Aucun tronc qui arrête une voiture n'est invisible.
+    const drawn = new Set(plants.map((p) => `${p.x},${p.y}`));
+    for (const p of map.plants) if (kept(p)) expect(drawn.has(`${p.x},${p.y}`)).toBe(true);
+    const rocks = seatSmall(map.rocks, land);
+    expect(rocks.length).toBe(map.rocks.length);
+  }, 120000);
 });
 
 describe('la Corniche, au volant', () => {
