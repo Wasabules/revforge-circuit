@@ -399,9 +399,11 @@ void main() {
   // Sur la terre ou la litière, une herbe un peu plus terne.
   vec3 ground = tint.rgb * tint.rgb * mix(vec3(0.9, 0.74, 0.76), vec3(1.0), smoothstep(0.1, 0.7, tint.a));
   vec4 own = uOwn[ int(slot + 0.5) ];
-  vec3 adult = mix(own.rgb * uTone, ground, own.a) * (0.88 + 0.24 * c.x / 255.0) * (1.0 + (c.y / 255.0 - 0.5) * vec3(0.16, 0.0, -0.16));
+  // Au loin, quelques pixels par touffe : des écarts plus doux, qui ne scintillent pas.
+  float soft = mix(1.0, 0.45, smoothstep(20.0, 80.0, away));
+  vec3 adult = mix(own.rgb * uTone, ground, own.a) * (1.0 + soft * (c.x / 255.0 - 0.5) * 0.24) * (1.0 + soft * (c.y / 255.0 - 0.5) * vec3(0.16, 0.0, -0.16));
   vAlbedo = mix(ground, adult, smoothstep(0.0, 0.85, grow) * (0.3 + 0.7 * top));
-  vVary = smoothstep(0.0, 0.7, grow);
+  vVary = smoothstep(0.0, 0.7, grow) * soft;
   vec4 mvPosition = modelViewMatrix * vec4(p, 1.0);
   vLight = lightAt(place.xy, n, p, mvPosition);
   gl_Position = projectionMatrix * mvPosition;
@@ -466,7 +468,7 @@ void main() {
   p.xy += top * height * uWind * gustAt(place, r.w * 25.0);
   vUvAt = cellAt(LAWN_SLOT, r.y > 0.5 ? -side : side, top * 0.97);
   vAlbedo = tint.rgb * tint.rgb * mix(1.0, (0.86 + 0.28 * r.w), grow * top) * (1.0 + grow * top * (r.x - 0.5) * vec3(0.16, 0.0, -0.16));
-  vVary = smoothstep(0.0, 0.7, grow);
+  vVary = smoothstep(0.0, 0.7, grow) * mix(1.0, 0.45, smoothstep(20.0, 80.0, distance(eye, place)));
   vec4 mvPosition = modelViewMatrix * vec4(p, 1.0);
   vLight = lightAt(root, n, p, mvPosition);
   gl_Position = projectionMatrix * mvPosition;
