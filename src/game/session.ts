@@ -263,9 +263,10 @@ export class Session {
     if (on && this.spots.length === 0) {
       const p = this.physics[0];
       for (const side of [-1, 1]) {
-        const l = new THREE.SpotLight(0xfff1d8, 240, 95, 0.42, 0.75, 1.6);
+        // De quoi lire la route à vingt mètres, même mouillée (au ras du sol, il n’en revient presque rien), sans brûler le sol sous la calandre.
+        const l = new THREE.SpotLight(0xfff1d8, 280, 120, 0.5, 0.9, 1.25);
         l.position.set(p.front - 0.12, side * 0.34 * p.width, 0.46 * p.height);
-        l.target.position.set(p.front + 22, side * 0.9, -0.25);
+        l.target.position.set(p.front + 24, side * 0.9, -0.15);
         this.cars[0].model.frame.add(l, l.target);
         this.spots.push(l);
       }
