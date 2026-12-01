@@ -8,7 +8,7 @@ import type { CarSetup } from '../physics/carHost.ts';
 export const HEAD = {
   time: 0, wall: 1, cars: 2, sparks: 3, props: 4, stepMs: 5, stepWorstMs: 6, awake: 7,
   lapState: 8, lapTime: 9, lastLap: 10, bestLap: 11, gate: 12, delta: 13, laps: 14, routeIndex: 15, sector: 16, sectorDelta: 17, sectorAt: 18, gates: 19,
-  scale: 20, behind: 21, steps: 22, wrongWay: 23,
+  scale: 20, behind: 21, steps: 22, wrongWay: 23, gapMs: 24,
 } as const;
 export const HEAD_SIZE = 32;
 

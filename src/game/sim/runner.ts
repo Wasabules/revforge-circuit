@@ -32,6 +32,8 @@ export class Runner {
   private due = 0;
   private last = 0;
   private lost = 0;
+  /** Le plus long silence de la physique depuis le dernier instantané (ms). */
+  private gap = 0;
   private count = 0;
   private readonly voices: Voice[] = [];
   private readonly pool: ArrayBuffer[] = [];
@@ -109,6 +111,7 @@ export class Runner {
       this.last = now;
       return;
     }
+    this.gap = Math.max(this.gap, now - this.last);
     this.due += ((now - this.last) / 1000) * this.scale;
     this.last = now;
     if (this.due > MAX_LAG) {
@@ -167,6 +170,8 @@ export class Runner {
     a[HEAD.wall] = this.last - (this.due * 1000) / this.scale;
     a[HEAD.scale] = this.paused ? 0 : this.scale;
     a[HEAD.behind] = this.lost;
+    a[HEAD.gapMs] = this.gap;
+    this.gap = 0;
     this.send({ type: 'snapshot', buffer }, [buffer]);
   }
 }

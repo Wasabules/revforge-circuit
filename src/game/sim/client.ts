@@ -23,6 +23,9 @@ export class SimClient {
   /** Combien d'images ont manqué d'instantanés (l'état le plus récent était déjà montré). */
   starved = 0;
   frames = 0;
+  /** Le plus long silence de la physique (ms), depuis `resetGaps`, et combien de silences de plus de 20 ms. */
+  worstGap = 0;
+  gaps = 0;
   /** L'âge de l'état le plus récent à l'image (ms), pour les mesures. */
   age = 0;
 
@@ -92,6 +95,8 @@ export class SimClient {
       case 'snapshot': {
         const a = new Float64Array(m.buffer);
         this.onsnapshot?.(a);
+        this.worstGap = Math.max(this.worstGap, a[HEAD.gapMs]);
+        if (a[HEAD.gapMs] > 20) this.gaps++;
         // Le temps revient en arrière : une autre partie, les vieux états ne valent plus rien.
         if (this.ring.length && a[HEAD.time] < this.ring[this.ring.length - 1][HEAD.time]) this.forget();
         this.ring.push(a);
