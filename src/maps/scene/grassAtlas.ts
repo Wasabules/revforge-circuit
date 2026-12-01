@@ -6,7 +6,7 @@ import { CELL, atlasData, foliageAtlas } from './foliage.ts';
 import { cutoutTexture } from './textures.ts';
 
 /** Une case : large et haute de tant de pixels ; une touffe y tient d'un bord à l'autre, le pied en bas. */
-const W = 256, H = 128, COLUMNS = 4, ROWS = 4, SUPER = 2;
+const W = 256, H = 128, COLUMNS = 4, ROWS = 3, SUPER = 2;
 /** Les niveaux réduits s'arrêtent avant que les cases ne se mêlent. */
 const LEVELS = 5;
 
@@ -15,7 +15,7 @@ interface Look {
   own: readonly [number, number, number];
   keep: number;
 }
-/** Les sortes dessinées ici ; une autre case de l'atlas des feuillages est recopiée. */
+/** Les sortes dessinées ici ; le buisson est recopié de l'atlas des feuillages, une autre case se dessine comme l'herbe. */
 const LOOKS: ReadonlyMap<number, Look> = new Map([
   [CELL.grass, { own: [96, 118, 54], keep: 0.92 }],
   [CELL.tall, { own: [138, 140, 78], keep: 0.72 }],
@@ -165,7 +165,7 @@ export interface GrassAtlas {
 }
 
 let cached: GrassAtlas | null = null;
-/** L'atlas ; partagé entre les cartes, jamais libéré (1 Mo). */
+/** L'atlas ; partagé entre les cartes, jamais libéré (2 Mo). */
 export function grassAtlas(): GrassAtlas {
   if (cached) return cached;
   const size = [W * COLUMNS, H * ROWS];
@@ -175,7 +175,7 @@ export function grassAtlas(): GrassAtlas {
   const slots = new Map<number, number>();
   const color = new THREE.Color();
   // Les sortes dessinées, puis les autres cases, dans l'ordre où elles tiennent.
-  const cells: number[] = [...GRASS_SLOT, LAWN, CELL.bush, CELL.small, CELL.broad];
+  const cells: number[] = [...GRASS_SLOT, LAWN, CELL.bush];
   cells.forEach((cell, k) => {
     slots.set(cell, k);
     const s = draw(cell, rng);
