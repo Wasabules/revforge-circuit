@@ -1,6 +1,6 @@
 // Le décor de la carte de secours : un sol texturé depuis le tracé, les murs, les plots, un ciel simple. Dessiné par le code, sans fichier.
 import * as THREE from 'three';
-import type { GameMap, MapScene, MapSceneOptions } from '../maps/types.ts';
+import type { GameMap, MapScene, MapSceneOptions, ShadowLevel } from '../maps/types.ts';
 import { testGround } from './testMap.ts';
 import { groundSample } from './physics/wheelGround.ts';
 
@@ -73,7 +73,21 @@ function groundTexture(map: GameMap): THREE.CanvasTexture {
   return t;
 }
 
-export function createTestScene(map: GameMap, _o: MapSceneOptions): MapScene {
+/** Le côté de la carte d'ombre et la demi-largeur couverte (m) : une seule lumière, une seule carte. */
+const SHADOWS: Record<Exclude<ShadowLevel, 'off'>, readonly [number, number]> = { low: [1024, 18], medium: [2048, 26], high: [4096, 30] };
+
+export function createTestScene(map: GameMap, o: MapSceneOptions): MapScene {
+  let level: ShadowLevel = o.shadows ?? o.quality;
+  let sun: THREE.DirectionalLight | null = null;
+  const applyShadows = (): void => {
+    if (!sun) return;
+    sun.castShadow = level !== 'off';
+    if (level === 'off') return;
+    const [n, half] = SHADOWS[level];
+    sun.shadow.mapSize.set(n, n);
+    Object.assign(sun.shadow.camera, { left: -half, right: half, top: half, bottom: -half, near: 1, far: 160 });
+    sun.shadow.camera.updateProjectionMatrix();
+  };
   const root = new THREE.Group();
   const { x0, x1, y0, y1 } = map.bounds;
   // Le sol : une grille d'un mètre ; les marches y sont un peu inclinées, l'image seulement.
@@ -157,11 +171,9 @@ export function createTestScene(map: GameMap, _o: MapSceneOptions): MapScene {
       pmrem.dispose();
       target.background = target.environment;
       target.fog = new THREE.Fog(0xbac6d4, 200, 1200);
-      const sun = new THREE.DirectionalLight(0xfff0dc, 2.6);
+      sun = new THREE.DirectionalLight(0xfff0dc, 2.6);
       sun.name = 'sun';
-      sun.castShadow = true;
-      sun.shadow.mapSize.set(2048, 2048);
-      Object.assign(sun.shadow.camera, { left: -26, right: 26, top: 26, bottom: -26, near: 1, far: 160 });
+      applyShadows();
       sun.shadow.normalBias = 0.03;
       sun.shadow.bias = -0.0003;
       target.add(sun, sun.target);
@@ -177,9 +189,13 @@ export function createTestScene(map: GameMap, _o: MapSceneOptions): MapScene {
   };
   return {
     ...scene,
+    setShadows(l) {
+      level = l;
+      applyShadows();
+    },
     light(target, renderer, focus) {
       scene.light(target, renderer, focus);
-      const sun = target.getObjectByName('sun') as THREE.DirectionalLight;
+      sun = target.getObjectByName('sun') as THREE.DirectionalLight;
       sun.target.position.set(focus[0], focus[2], -focus[1]);
       sun.position.set(focus[0] + 45, focus[2] + 60, -focus[1] + 30);
     },

@@ -63,13 +63,15 @@ export interface LevelSpec {
   far: readonly [number, number];
   /** Le filtre : une lecture, 3 × 3 pixels de carte, ou 5 × 5 de près et 3 × 3 au-delà. */
   kernel: 1 | 3 | 5;
+  /** La part de la pénombre voulue que garde ce niveau : plus fin, plus net. */
+  soft: number;
   /** Triangles d'ombre redessinés par image, au plus (une carte se refait en plusieurs images). */
   budget: number;
 }
 export const LEVELS: Readonly<Record<Exclude<ShadowLevel, 'off'>, LevelSpec>> = {
-  low: { near: [19, 1024], mid: null, far: [210, 1024], kernel: 1, budget: 14000 },
-  medium: { near: [24, 1024], mid: [84, 1280], far: [400, 2048], kernel: 5, budget: 26000 },
-  high: { near: [27, 2048], mid: [120, 2048], far: [600, 3072], kernel: 5, budget: 60000 },
+  low: { near: [19, 1024], mid: null, far: [210, 1024], kernel: 1, soft: 1, budget: 14000 },
+  medium: { near: [24, 1024], mid: [84, 1280], far: [400, 2048], kernel: 5, soft: 1, budget: 26000 },
+  high: { near: [27, 2048], mid: [120, 2048], far: [600, 3072], kernel: 5, soft: 0.65, budget: 60000 },
 };
 
 /** Ce que la boîte de près a de plus que ce qu'on en lit (m). */
@@ -89,7 +91,7 @@ export function cascadeSizes(level: Exclude<ShadowLevel, 'off'>, rise: number, f
   });
   const [nr, nn] = spec.near;
   // La carte de près n'a pas plus de pixels que sa pénombre n'en demande (lue d'un coup, elle n'en a pas : la carte reste fine).
-  const fine = spec.kernel === 1 ? nn : Math.min(nn, Math.max(384, 128 * Math.ceil((nr + NEAR_MARGIN) * spec.kernel / soft / 128)));
+  const fine = spec.kernel === 1 ? nn : Math.min(nn, Math.max(384, 128 * Math.ceil(((nr + NEAR_MARGIN) * spec.kernel) / (soft * spec.soft) / 128)));
   const far = Math.min(spec.far[0], Math.max(150, seen));
   // Plus une cascade est grande, moins elle s'avance : tourner le regard la déplacerait sans cesse.
   return [

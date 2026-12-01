@@ -252,8 +252,11 @@ export function plantBands(o: { near: number; middle: number; far: number }): Pl
   return { near: [0.86 * o.near, 1.06 * o.near], middle, far: [0.88 * o.far, o.far], receive: [0.6 * o.near, Math.min(1.8 * o.near, middle[0])], flatten: [1.1 * o.near, middle[0]] };
 }
 
-/** Les listes se refont quand l'œil a avancé de tant (m) ou tourné de tant (cosinus) ; celle des images, plus rarement. Elles débordent d'autant. */
-const MAX_STEP = 1.2, MAX_TURN = 0.9995, FAR_STEP = 9, FAR_TURN = 0.9965;
+/**
+ * Les listes se refont quand l'œil a avancé de tant (m), tourné de tant (cosinus) ou changé de champ (degrés) ; celle des images, plus rarement. Elles
+ * débordent d'autant : de tant de mètres, et de la tangente de ces angles.
+ */
+const MAX_STEP = 1.2, MAX_TURN = 0.9995, MAX_FOV = 0.4, SLACK = 0.04, FAR_STEP = 9, FAR_TURN = 0.9965, FAR_FOV = 2, FAR_SLACK = 0.115;
 
 export class PlantLayer implements Layer, ShadowSource {
   readonly object = new THREE.Group();
@@ -268,6 +271,7 @@ export class PlantLayer implements Layer, ShadowSource {
   private readonly slots: { index: number; half: number; height: number; match: [number, number, number] }[] = [];
   private readonly sphere = new THREE.Sphere();
   private lastFov = 0;
+  private farFov = 0;
   private readonly order: number[] = [];
   private readonly depth: Float64Array;
   private readonly farEye = new THREE.Vector3(1e9, 0, 0);
@@ -405,15 +409,16 @@ vSunView = normalize((viewMatrix * vec4(uSunDir.x, uSunDir.z, -uSunDir.y, 0.0)).
   update(eye: THREE.Vector3, camera: THREE.PerspectiveCamera, seconds: number): void {
     this.uniforms.uTime.value = seconds;
     camera.getWorldDirection(this.dir);
-    if (eye.distanceTo(this.lastEye) < MAX_STEP && this.dir.dot(this.lastDir) > MAX_TURN && camera.fov === this.lastFov) return;
+    if (eye.distanceTo(this.lastEye) < MAX_STEP && this.dir.dot(this.lastDir) > MAX_TURN && Math.abs(camera.fov - this.lastFov) < MAX_FOV) return;
     this.lastEye.copy(eye);
     this.lastDir.copy(this.dir);
     this.lastFov = camera.fov;
     // Les images de loin se rangent moins souvent : leur liste déborde du champ et de leur distance, pour rester juste entre-temps.
-    const farToo = eye.distanceTo(this.farEye) > FAR_STEP || this.dir.dot(this.farDir) < FAR_TURN;
+    const farToo = eye.distanceTo(this.farEye) > FAR_STEP || this.dir.dot(this.farDir) < FAR_TURN || Math.abs(camera.fov - this.farFov) > FAR_FOV;
     if (farToo) {
       this.farEye.copy(eye);
       this.farDir.copy(this.dir);
+      this.farFov = camera.fov;
     }
     this.matrix.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse.copy(camera.matrixWorld).invert());
     this.frustum.setFromProjectionMatrix(this.matrix);
@@ -443,7 +448,7 @@ vSunView = normalize((viewMatrix * vec4(uSunDir.x, uSunDir.z, -uSunDir.y, 0.0)).
         if (d2 > 144) {
           // La sphère déborde de ce que le regard peut tourner avant la prochaine liste.
           sphere.center.set(x, z + 0.5 * g.height * scale, -y);
-          sphere.radius = 0.62 * g.height * scale + g.radius + MAX_STEP + (d2 > far0 ? FAR_STEP + 0.09 * Math.sqrt(d2) : 0.034 * Math.sqrt(d2));
+          sphere.radius = 0.62 * g.height * scale + g.radius + MAX_STEP + (d2 > far0 ? FAR_STEP + FAR_SLACK * Math.sqrt(d2) : SLACK * Math.sqrt(d2));
           if (!this.frustum.intersectsSphere(sphere)) continue;
         }
         if (d2 < mid1) {

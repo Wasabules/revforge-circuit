@@ -321,7 +321,7 @@ export function buildPlant(species: Species, lod: 0 | 1, seed: number): PlantSou
         // Un panneau le long de la branche, un peu tombant, et un autre en travers.
         const c = [ca * l * 0.5, sa * l * 0.5, z - drop * l * 0.5];
         const ax = [ca * l * 0.52, sa * l * 0.52, -drop * l * 0.52];
-        const width = (lod === 0 ? 0.42 : species === 'larch' ? 1.0 : 0.82) * l + 0.16;
+        const width = (lod === 0 ? 0.42 : species === 'larch' ? 0.9 : 0.74) * l + 0.16;
         const nrm = (p: readonly number[]): number[] => {
           const r = Math.hypot(p[0], p[1]) || 1;
           const n = [p[0] / r, p[1] / r, 0.75];

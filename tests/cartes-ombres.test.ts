@@ -3,7 +3,9 @@ import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
 import { FADE, Follower, LEVELS, between, cascadeSizes, covers, fadeOf, fromLight, lightAxes, slice, snap, toLight, touches, wanted, type CascadeSize, type Spot } from '../src/maps/scene/cascades.ts';
 import { band, grown, kept, relay } from '../src/maps/scene/fade.ts';
-import { inBox, plantBands } from '../src/maps/scene/plants.ts';
+import { Rng } from '../src/maps/kit/num.ts';
+import { SPECIES } from '../src/maps/scene/foliage.ts';
+import { PlantLayer, inBox, plantBands, type Plant } from '../src/maps/scene/plants.ts';
 import { partState } from '../src/maps/scene/decor.ts';
 import { SUN, installSunChunks } from '../src/maps/scene/sunChunks.ts';
 import { sunDirection } from '../src/maps/scene/sky.ts';
@@ -366,5 +368,95 @@ describe('l’herbe', () => {
     expect(chunkDistance(1, 0, 8, 4, 4)).toBe(4);
     expect(chunkDistance(-2, 0, 8, 4, 4)).toBe(12);
     expect(chunkDistance(1, 1, 8, 4, 4)).toBeCloseTo(Math.hypot(4, 4), 12);
+  });
+});
+
+describe('les listes d’arbres', () => {
+  const rng = new Rng(7), tint: Plant['species'][] = ['oak', 'bush'];
+  const plants: Plant[] = Array.from({ length: 9000 }, (_, i) => ({ x: rng.range(-420, 420), y: rng.range(-420, 420), z: rng.range(-2, 6), species: tint[i % 2], scale: rng.range(0.8, 1.2), yaw: rng.next() * 6, tint: rng.next() }));
+  const options = { near: 42, middle: 110, far: 400, sun: SUNS[0], sunColor: 0xffffff, ambient: { uSkyUp: { value: new THREE.Color() }, uSkyDown: { value: new THREE.Color() }, uSkyRim: { value: new THREE.Color() } } };
+  const layer = new PlantLayer(plants, options), bands = plantBands(options);
+  const camera = new THREE.PerspectiveCamera(58, 16 / 9, 0.1, 4000);
+  const eye = new THREE.Vector3();
+  const look = (x: number, y: number, yaw: number, fov = 58): void => {
+    camera.position.set(x, 2, -y);
+    camera.up.set(0, 1, 0);
+    camera.lookAt(x + Math.cos(yaw), 1.95, -(y + Math.sin(yaw)));
+    camera.fov = fov;
+    camera.updateProjectionMatrix();
+    camera.updateMatrixWorld();
+    eye.set(x, y, 2);
+    layer.update(eye, camera, 0);
+  };
+  const listed = (name: RegExp): Set<string> => {
+    const out = new Set<string>();
+    layer.object.traverse((o) => {
+      if (!(o instanceof THREE.InstancedMesh) || !name.test(o.name)) return;
+      const a = o.instanceMatrix.array;
+      for (let k = 0; k < o.count; k++) out.add(`${a[16 * k + 12].toFixed(2)},${a[16 * k + 13].toFixed(2)}`);
+    });
+    return out;
+  };
+  /** Les arbres dont un bout est dans le champ et qu'une bande dessine, mais que sa liste n'a pas. */
+  const missing = (): number => {
+    const view = new THREE.Frustum().setFromProjectionMatrix(new THREE.Matrix4().multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
+    const lists = [listed(/_0$/), listed(/_1$/), listed(/loin/)];
+    const { near, middle, far } = bands;
+    let count = 0;
+    for (const p of plants) {
+      const d = Math.hypot(p.x - eye.x, p.y - eye.y, p.z - eye.z), key = `${Math.fround(p.x).toFixed(2)},${Math.fround(p.y).toFixed(2)}`;
+      const h = SPECIES[p.species].height * p.scale;
+      if (!view.intersectsSphere(new THREE.Sphere(new THREE.Vector3(p.x, p.z + 0.5 * h, -p.y), Math.hypot(0.5 * h, 1.1 * SPECIES[p.species].crown[0] * p.scale)))) continue;
+      const wants = [d < near[1], d > near[0] && d < middle[1], d > middle[0] && d < far[1]];
+      wants.forEach((w, k) => {
+        if (w && !lists[k].has(key)) count++;
+      });
+    }
+    return count;
+  };
+  it('tiennent entre deux rangements : aucun arbre à dessiner n’y manque, en avançant, en tournant, en changeant de champ', () => {
+    let x = -60, y = 12, yaw = 0.2, seen = 0;
+    const turn = new Rng(3);
+    for (let i = 0; i < 420; i++) {
+      // Trois allures : en avançant, en reculant, sur place ; des pas juste sous ce qui refait les listes, puis de vrais demi-tours.
+      const go = i % 3 === 0 ? 1.1 : i % 3 === 1 ? -0.9 : 0;
+      x += go * Math.cos(yaw);
+      y += go * Math.sin(yaw);
+      yaw += turn.range(-1, 1) * 0.031 + (i % 60 > 50 ? 0.4 : 0);
+      look(x, y, yaw, 58 + (i % 80 > 40 ? 0.19 * (i % 3) : 0) + 6 * Math.floor(i / 100));
+      expect(missing(), `image ${i}`).toBe(0);
+      seen += listed(/_1$/).size;
+    }
+    // L'essai regarde bien quelque chose.
+    expect(seen / 420).toBeGreaterThan(20);
+  });
+  it('suivent un champ qui s’ouvre sur place', () => {
+    look(0, 0, 1, 34);
+    expect(missing()).toBe(0);
+    look(0, 0, 1, 76);
+    expect(missing()).toBe(0);
+  });
+  it('ne rangent pas tout : ce qui est derrière l’œil n’y est pas', () => {
+    look(0, 0, 0);
+    expect(listed(/_1$/).size).toBeLessThan(0.5 * plants.filter((p) => Math.hypot(p.x, p.y) < 112 && Math.hypot(p.x, p.y) > 36).length);
+  });
+  it('l’ombre, elle, ne dépend pas du regard', () => {
+    const size = cascadeSizes('medium', SUNS[0][2], 0.0004, 0.14), axes = lightAxes(SUNS[0]), box = toLight(axes, 0, 0, 0, spot(0, 0));
+    const count = (k: number): number => {
+      const out: THREE.Mesh[] = [];
+      layer.collect(k, size[k]!, box, axes, out);
+      return out.reduce((n, m) => n + (m instanceof THREE.InstancedMesh ? m.count : (m.geometry as THREE.InstancedBufferGeometry).instanceCount), 0);
+    };
+    const all = [0, 1, 2].map((k) => {
+      look(0, 0, 0);
+      const a = count(k);
+      look(0, 0, 3.1);
+      expect(count(k)).toBe(a);
+      return a;
+    });
+    // De près, les arbres du coin ; au loin, toutes les pages que la boîte touche.
+    expect(all[0]).toBeGreaterThan(2);
+    expect(all[1]).toBeGreaterThan(all[0] * 3);
+    expect(all[2]).toBeGreaterThan(all[1] * 3);
   });
 });
