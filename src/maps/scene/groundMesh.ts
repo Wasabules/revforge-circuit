@@ -466,3 +466,35 @@ export function farLand(ground: Ground, box: { x0: number; x1: number; y0: numbe
   mesh.matrixAutoUpdate = false;
   return mesh;
 }
+
+/** Une bande finement maillée posée sur le sol (une piste d'épreuve) : du relief que les tuiles du terrain sont trop larges pour montrer. */
+export function fineStrip(ground: Ground, box: { x0: number; x1: number; y0: number; y1: number }, du: number, dv: number, look: Look, material: THREE.Material, edge = 0): LodTile {
+  const nx = Math.ceil((box.x1 - box.x0) / du);
+  // En travers : des pas serrés sur `edge` à chaque bord (où le relief s'efface), puis le pas voulu.
+  const vs: number[] = [];
+  if (edge > 0) for (let k = 0; k < 8; k++) vs.push(box.y0 + (edge * k) / 8);
+  const inner = Math.max(1, Math.round((box.y1 - box.y0 - 2 * edge) / dv));
+  for (let k = 0; k <= inner; k++) vs.push(box.y0 + edge + ((box.y1 - box.y0 - 2 * edge) * k) / inner);
+  if (edge > 0) for (let k = 1; k <= 8; k++) vs.push(box.y1 - edge + (edge * k) / 8);
+  const ny = vs.length - 1;
+  const soup = new GroundSoup();
+  const weights = new Float32Array(8);
+  weights[lookIndex(look)] = 1;
+  for (let j = 0; j <= ny; j++) for (let i = 0; i <= nx; i++) {
+    const x = box.x0 + ((box.x1 - box.x0) * i) / nx, y = vs[j];
+    ground.sample(x, y, sample);
+    soup.vertex(x, y, sample.height, sample.normal, weights, 0, 0, 60, 0);
+  }
+  const indices: number[][] = [];
+  const row = nx + 1;
+  for (const jump of [1, 4]) {
+    const idx: number[] = [];
+    for (let j = 0; j < ny; j++) for (let i = 0; i + jump <= nx; i += jump) {
+      const a = j * row + i, b = a + jump, c = a + row, d = c + jump;
+      idx.push(a, b, d, a, d, c);
+    }
+    indices.push(idx);
+  }
+  const t = new LodTile(soup.attributes(), indices, material);
+  return t;
+}

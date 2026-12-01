@@ -28,6 +28,10 @@ export interface GroundStyle {
   palette: Palette;
   /** Du GLSL : `float paint(float s, float d, float e)`, la part de peinture blanche ; et `vec3 paintColor(...)` s'il faut une autre couleur. */
   paint?: string;
+  /** Du GLSL hors de la boucle : des fonctions de plus (avant `paint`). */
+  glsl?: string;
+  /** Du GLSL exécuté sur les poids : il lit `gp` (le point au sol) et change `wMat[8]`, `s`, `d`, `e`, `line`, `wet` (0 à 1), `rubber` (0 à 1). */
+  areas?: string;
   /** Les deux couleurs d'un vibreur (sRVB). */
   kerb?: readonly [number, number];
   /** La longueur d'un pavé de couleur du vibreur (m). */
@@ -50,6 +54,8 @@ export interface GroundMaterial {
   material: THREE.MeshLambertMaterial;
   /** Le terrain : la même, reculée en profondeur au loin, pour que ses grandes mailles ne passent jamais devant une route. */
   terrain: THREE.MeshLambertMaterial;
+  /** Les bandes fines posées sur le terrain : elles passent devant lui. */
+  fine: THREE.MeshLambertMaterial;
   /** Où l'ombre portée est vraie : au-delà, l'ombre cuite. */
   focus: { value: THREE.Vector3 };
 }
@@ -165,6 +171,7 @@ float inside(float x, float a, float b) {
   float w = max(fwidth(x), 1e-5);
   return clamp((x - a) / w + 0.5, 0.0, 1.0) * clamp((b - x) / w + 0.5, 0.0, 1.0);
 }
+${style.glsl ?? ''}
 ${style.paint ?? DEFAULT_PAINT}
 vec4 layerAt(int l, vec2 uv, vec2 uv2, float blend) {
   vec4 a = texture(uDetail, vec3(uv, float(l)));
@@ -189,7 +196,8 @@ vec4 layerAt(int l, vec2 uv, vec2 uv2, float blend) {
   float wMat[8];
   wMat[0] = vMatA.x; wMat[1] = vMatA.y; wMat[2] = vMatA.z; wMat[3] = vMatA.w;
   wMat[4] = vMatB.x; wMat[5] = vMatB.y; wMat[6] = vMatB.z; wMat[7] = vMatB.w;
-  float s = vRoad.x, d = vRoad.y, e = vRoad.z, line = vRoad.w;
+  float s = vRoad.x, d = vRoad.y, e = vRoad.z, line = vRoad.w, wet = 0.0, rubber = 0.0;
+  ${style.areas ?? ''}
   vec3 sum = vec3(0.0);
   float total = 0.0, rSum = 0.0;
   vec2 slope = vec2(0.0);
@@ -204,7 +212,7 @@ vec4 layerAt(int l, vec2 uv, vec2 uv2, float blend) {
     float bump = 1.0;
     if (i == 0) {
       // L'enrobé : les granulats, les bandes de pose, l'usure en long, la gomme.
-      float near = vRoad.z < 30.0 ? 1.0 : 0.0;
+      float near = e < 30.0 ? 1.0 : 0.0;
       float streak = texture2D(uNoise, vec2(s / 171.0 + 0.1, d / 23.0)).a * 0.6 + n1.r * 0.4;
       float fine = texture2D(uNoise, vec2(s / 13.0, d / 1.9)).a;
       mixTone = clamp(0.5 + 0.9 * (n2.r - 0.5) + 0.5 * (n1.r - 0.5) + near * 0.5 * (streak - 0.5), 0.0, 1.0);
@@ -212,7 +220,7 @@ vec4 layerAt(int l, vec2 uv, vec2 uv2, float blend) {
       c = mix(uTone[0], uTone[1], mixTone) * gain;
       float gum = near * vExtra.x * exp(-pow((d - line) / 1.75, 2.0)) * (0.55 + 0.75 * fine);
       float marks = near * vExtra.x * smoothstep(0.5, 0.72, fine) * exp(-pow((abs(d - line) - 0.8) / 0.34, 2.0));
-      gum = clamp(gum * 0.75 + marks * 0.6, 0.0, 0.92);
+      gum = clamp(gum * 0.75 + marks * 0.6 + rubber * (0.4 + 0.8 * fine), 0.0, 0.92);
       c *= 1.0 - 0.66 * gum;
       r -= 0.16 * gum;
       // Le joint de pose au milieu, et des reprises.
@@ -251,7 +259,8 @@ vec4 layerAt(int l, vec2 uv, vec2 uv2, float blend) {
       float damp = uDamp * smoothstep(0.5, 0.75, n2.g + 0.25 * (n1.r - 0.5));
       c *= 1.0 - 0.3 * damp;
       r = mix(r, 0.25, damp);
-      float p = vRoad.z < 30.0 ? paint(s, d, e) : 0.0;
+      c *= 1.0 - 0.6 * clamp(rubber, 0.0, 1.0);
+      float p = e < 30.0 ? paint(s, d, e) : 0.0;
       c = mix(c, paintTone(s, d, e) * (0.8 + 0.4 * t.r), clamp(p * 0.92, 0.0, 1.0));
       bump = 0.5;
     } else if (i == 4 || i == 5) {
@@ -282,6 +291,9 @@ vec4 layerAt(int l, vec2 uv, vec2 uv2, float blend) {
     total += k;
   }
   total = max(total, 1e-5);
+  sum *= 1.0 - 0.42 * wet;
+  rSum = mix(rSum, 0.16 * total, wet);
+  slope *= 1.0 - 0.75 * wet;
   diffuseColor.rgb *= sum / total * vExtra.y;
   gRough = rSum / total;
   gSlope = slope / total;
@@ -308,14 +320,14 @@ normal = normalize(normal + normalize(vEx) * gSlope.x + normalize(vEy) * gSlope.
   float spec = a2 / (PI * dd * dd) * (0.04 + 0.96 * pow(1.0 - vdh, 5.0)) * 0.25 / max(ndl + ndv * 0.5, 0.15);
   reflectedLight.directDiffuse *= mix(1.0, baked, far);
   reflectedLight.directDiffuse += spec * ndl * lit * directionalLights[0].color;
-  float fres = pow(1.0 - ndv, 5.0) * (1.0 - gRough) * 1.6;
+  float fres = (0.02 + 0.98 * pow(1.0 - ndv, 5.0)) * (1.0 - gRough) * (1.0 - gRough) * 1.1;
   reflectedLight.indirectDiffuse += uSkyRim * fres;
 #endif
   reflectedLight.indirectDiffuse *= occ;
 }`);
   };
-  m.customProgramCacheKey = () => `revforge-ground-${style.paint ?? ''}`;
+  m.customProgramCacheKey = () => `revforge-ground-${style.paint ?? ''}${style.glsl ?? ''}${style.areas ?? ''}`;
   return m;
   };
-  return { material: make(0), terrain: make(0.006), focus };
+  return { material: make(0), terrain: make(0.006), fine: Object.assign(make(0), { polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -6 }), focus };
 }
