@@ -2,7 +2,7 @@
 export const TEXTS = {
   en: {
     title: 'Revforge', tagline: 'Every sound and every tyre force on this page is computed, live.',
-    'map.circuit': 'Circuit', 'map.col': 'Mountain pass', 'map.aerodrome': 'Airfield', 'map.essais': 'Proving ground', 'map.foret': 'Forest stage', 'map.ville': 'City', 'map.port': 'Harbour', 'map.lac': 'Frozen lake', 'map.secours': 'Spare ring',
+    'map.circuit': 'Circuit', 'map.col': 'Mountain pass', 'map.aerodrome': 'Airfield', 'map.essais': 'Proving ground', 'map.foret': 'Forest stage', 'map.ville': 'City', 'map.port': 'Harbour', 'map.lac': 'Frozen lake', 'map.corniche': 'Coast road', 'map.carriere': 'Quarry', 'map.secours': 'Spare ring',
     'car.city': 'City car', 'car.compact': 'Hot hatch', 'car.coupe': 'Coupe', 'car.supercar': 'Supercar', 'car.van': 'Van', 'car.retro': 'Retro coupe',
     'engine.city': '1.4 four', 'engine.compact': '2.0 four, 7300 rpm', 'engine.coupe': '5.0 cross-plane V8', 'engine.supercar': '6.5 V12, 8900 rpm', 'engine.van': '2.0 turbo-diesel', 'engine.retro': '2.5 straight six',
     'drive.front': 'front-wheel drive', 'drive.rear': 'rear-wheel drive', 'drive.all': 'all-wheel drive',
@@ -31,7 +31,7 @@ export const TEXTS = {
   },
   fr: {
     title: 'Revforge', tagline: 'Chaque son et chaque force de pneu de cette page est calculé, en direct.',
-    'map.circuit': 'Circuit', 'map.col': 'Col de montagne', 'map.aerodrome': 'Aérodrome', 'map.essais': 'Terrain d’essais', 'map.foret': 'Spéciale en forêt', 'map.ville': 'Ville', 'map.port': 'Port', 'map.lac': 'Lac gelé', 'map.secours': 'Anneau de secours',
+    'map.circuit': 'Circuit', 'map.col': 'Col de montagne', 'map.aerodrome': 'Aérodrome', 'map.essais': 'Terrain d’essais', 'map.foret': 'Spéciale en forêt', 'map.ville': 'Ville', 'map.port': 'Port', 'map.lac': 'Lac gelé', 'map.corniche': 'Route de corniche', 'map.carriere': 'Carrière', 'map.secours': 'Anneau de secours',
     'car.city': 'Citadine', 'car.compact': 'Compacte sportive', 'car.coupe': 'Coupé', 'car.supercar': 'Supercar', 'car.van': 'Fourgon', 'car.retro': 'Coupé rétro',
     'engine.city': 'quatre cylindres 1,4', 'engine.compact': 'quatre cylindres 2,0, 7300 tr/min', 'engine.coupe': 'V8 5,0 à vilebrequin en croix', 'engine.supercar': 'V12 6,5, 8900 tr/min', 'engine.van': 'turbodiesel 2,0', 'engine.retro': 'six en ligne 2,5',
     'drive.front': 'traction', 'drive.rear': 'propulsion', 'drive.all': 'quatre roues motrices',

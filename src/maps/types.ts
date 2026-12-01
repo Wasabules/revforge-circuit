@@ -7,7 +7,7 @@ import type { Group, PerspectiveCamera, Scene, WebGLRenderer } from 'three';
 import type { GroundName } from '#revforge';
 import type { V3 } from '../cars/kit/vec.ts';
 
-export type MapId = 'circuit' | 'col' | 'aerodrome' | 'essais' | 'foret' | 'ville' | 'port' | 'lac';
+export type MapId = 'circuit' | 'col' | 'aerodrome' | 'essais' | 'foret' | 'ville' | 'port' | 'lac' | 'corniche' | 'carriere';
 
 /** Le sol à la verticale d'un point. Réutilisé d'un appel à l'autre : `ground` n'alloue pas. */
 export interface GroundSample {

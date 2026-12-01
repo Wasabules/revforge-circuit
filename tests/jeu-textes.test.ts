@@ -9,7 +9,7 @@ test('les deux langues du jeu ont les mêmes clés, et aucun texte vide', () => 
 });
 
 test('chaque carte, voiture et revêtement a son nom', () => {
-  for (const m of ['circuit', 'col', 'aerodrome', 'essais', 'foret', 'ville', 'port', 'lac', 'secours']) expect(TEXTS.en).toHaveProperty([`map.${m}`]);
+  for (const m of ['circuit', 'col', 'aerodrome', 'essais', 'foret', 'ville', 'port', 'lac', 'corniche', 'carriere', 'secours']) expect(TEXTS.en).toHaveProperty([`map.${m}`]);
   for (const b of BODY_IDS) for (const p of ['car', 'engine']) expect(TEXTS.en).toHaveProperty([`${p}.${b}`]);
   for (const g of GROUNDS) expect(TEXTS.en).toHaveProperty([`ground.${g}`]);
 });
