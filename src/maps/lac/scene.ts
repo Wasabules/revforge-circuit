@@ -166,8 +166,8 @@ vec3 iceTone(vec2 p) {
   // Le givre en voiles, et la poudre qui file au ras de la glace.
   float frost = smoothstep(0.5, 0.86, other.a) * 0.55;
   vec2 w = downWind(p);
-  float snake = texture2D(uNoise, vec2(w.x / 47.0 - uBlow * 0.1, w.y / 15.0 + 0.1 * sin(w.x / 13.0 - uBlow * 0.9))).a;
-  frost = max(frost, 0.42 * smoothstep(0.52, 0.9, snake) * smoothstep(0.35, 0.65, top.a));
+  float snake = texture2D(uNoise, vec2(w.x / 96.0 - uBlow * 0.05, w.y / 8.5 + 0.12 * sin(w.x / 11.0 - uBlow * 0.9))).r;
+  frost = max(frost, 0.45 * smoothstep(0.52, 0.8, snake) * smoothstep(0.3, 0.6, top.a));
   return mix(c, vec3(0.74, 0.80, 0.85), frost);
 }
 `,
