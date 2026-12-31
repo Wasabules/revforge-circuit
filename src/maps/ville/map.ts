@@ -448,7 +448,8 @@ export function buildVille(): VilleMap {
   const sample = newSample();
   const pose = (x: number, y: number, heading: number): Pose => ({ position: [x, y, ground.sample(x, y, sample).height], heading });
   void sample;
-  const start = at(0);
+  // Quelques mètres avant la ligne : posée dessus, le premier tour comptait ou non, à un arrondi près.
+  const start = at(-6);
   return {
     ...finishMap('ville', ground, {
       bounds: { x0: CITY.x0 + 10, x1: CITY.x1 - 10, y0: CITY.y0 + 10, y1: CITY.y1 - 10 },

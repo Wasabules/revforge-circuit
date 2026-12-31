@@ -65,20 +65,21 @@ function buildWheel(soup: Soup, lod: Lod, at: V3, bone: number, o: { radius: num
   soup.add(revolve([[r + 0.006, -w - 0.003], [r + 0.007, -w + 0.006], [r - 0.012, -w + 0.012], [r - 0.02, -0.4 * w], [r - 0.02, 0.4 * w], [r - 0.012, w - 0.012], [r + 0.007, w - 0.006], [r + 0.006, w + 0.003]], n, { crease: 0.6, flip: true }), RIM, s);
   soup.add(revolve([[r + 0.005, -w - 0.003], [r + 0.013, -w + 0.002]], n, { crease: 1 }), RIM, s);
   soup.add(revolve([[r + 0.013, w - 0.002], [r + 0.005, w + 0.003]], n, { crease: 1 }), RIM, s);
-  soup.add(spokes(o.front ? 5 : 5, 0.03, r - 0.012, [0.022, 0.014], [0.021, 0.0125], { fork: 0.16, steps: lod === 0 ? 5 : 2 }), RIM, s);
+  soup.add(spokes(o.front ? 5 : 5, 0.03, r - 0.012, [0.022, 0.014], [0.021, 0.0125], { fork: 0.16, steps: lod === 0 ? 5 : lod === 3 ? 1 : 2 }), RIM, s);
   soup.add(revolve([[0.018, -0.062], [0.034, -0.058], [0.036, -0.02], [0.046, 0], [0.036, 0.02], [0.034, 0.058], [0.018, 0.062]], cut(lod, 24, 8), { crease: 0.5 }), RIM, s);
   const d = cut(lod, 48, 12), iron: Look = { ...LOOK.iron, glow: GLOW.heat };
   if (o.front) for (const y of [1, -1]) {
     soup.add(disc(y * 0.08, 0.112, 0.162, 0.005, d), iron, s);
-    soup.add(disc(y * 0.078, 0.034, 0.116, 0.004, cut(lod, 24, 8)), COVER, s);
+    // De loin, ni le bol d'un disque, ni l'amortisseur de la couronne ne se voient.
+    if (lod <= 2) soup.add(disc(y * 0.078, 0.034, 0.116, 0.004, cut(lod, 24, 8)), COVER, s);
     if (lod === 0) for (let k = 0; k < 10; k++) soup.add(cylinder([0.114 * Math.sin(0.628 * k), y * 0.075, 0.114 * Math.cos(0.628 * k)], [0.114 * Math.sin(0.628 * k), y * 0.0855, 0.114 * Math.cos(0.628 * k)], 0.0075, 8), GOLD, s);
   } else {
     soup.add(disc(-0.105, 0.07, 0.11, 0.005, d), iron, s);
-    soup.add(disc(-0.102, 0.03, 0.074, 0.005, cut(lod, 24, 8)), COVER, s);
+    if (lod <= 2) soup.add(disc(-0.102, 0.03, 0.074, 0.005, cut(lod, 24, 8)), COVER, s);
     // La couronne et ses dents.
     const teeth = lod === 0 ? 43 : 0;
-    soup.add(disc(0.112, 0.062, 0.096, 0.006, cut(lod, 43, 14)), LOOK.darkAlloy, s);
-    soup.add(disc(0.106, 0.03, 0.066, 0.02, cut(lod, 24, 8)), COVER, s);
+    soup.add(disc(0.112, 0.062, 0.096, 0.006, cut(lod, 43, 9)), LOOK.darkAlloy, s);
+    if (lod <= 2) soup.add(disc(0.106, 0.03, 0.066, 0.02, cut(lod, 24, 8)), COVER, s);
     for (let k = 0; k < teeth; k++) {
       const a = (2 * Math.PI * k) / teeth;
       soup.add(roundBox(0.007, 0.005, 0.013, 0.0015, 1), LOOK.darkAlloy, { bone, m: chain(m, rotY(a), translation([0, 0.112, 0.099])) });
@@ -143,7 +144,7 @@ export function buildBike(p: CarPhysics, lod: Lod): { soups: Record<'paint' | 'a
     const d = norm(sub(gl, root)), at = (t: number): V3 => add(gl, scale(d, t));
     rs.add(cylinder(root, at(0.075), 0.011, cut(lod, 12, 5)), LOOK.darkAlloy, { bone: steer });
     rs.add(cylinder(at(-0.062), at(0.068), 0.0165, cut(lod, 14, 6), 0.002), LOOK.rubber, { bone: steer });
-    rs.add(cylinder(at(0.068), at(0.094), 0.017, cut(lod, 12, 6), 0.004), LOOK.satin, { bone: steer });
+    if (lod <= 2) rs.add(cylinder(at(0.068), at(0.094), 0.017, cut(lod, 12, 6), 0.004), LOOK.satin, { bone: steer });
     if (full) {
       rs.add(roundBox(0.05, 0.045, 0.05, 0.01, 1), LOOK.blackPlastic, { m: translation(at(-0.095)), bone: steer });
       rs.add(tube(smoothPath([add(at(-0.1), [0.03, 0, 0]), add(at(-0.05), [0.075, 0, -0.008]), add(at(0.02), [0.082, 0, -0.012]), add(at(0.07), [0.074, 0, -0.014])], lod === 0 ? 4 : 2), (t) => 0.0068 - 0.002 * t, cut(lod, 8, 4)), LOOK.darkAlloy, { bone: steer });

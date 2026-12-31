@@ -256,12 +256,14 @@ export function buildAerodrome(): AerodromeMap {
   }));
 
   const pose = (x: number, y: number, heading: number): Pose => ({ position: [x, y, ground.height(x, y)], heading });
+  // Quelques mètres avant la ligne : posée dessus, le premier tour comptait ou non, à un arrondi près.
+  const grid = al.n - Math.round(6 / al.ds);
   return {
     ...finishMap('aerodrome', ground, {
       bounds: { x0: -1230, x1: 1230, y0: -160, y1: 480 },
       walls, posts: [], props,
       spawns: [
-        pose(al.x[0], al.y[0], al.heading[0]),
+        pose(al.x[grid], al.y[grid], al.heading[grid]),
         pose(DRAG.x - 4, DRAG.lanes[0], 0),
         pose(DRAG.x - 4, DRAG.lanes[1], 0),
         pose(-640, 236, Math.PI / 2),
