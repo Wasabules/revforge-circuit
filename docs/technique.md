@@ -186,6 +186,12 @@ fronts de la carrière (`faces.ts`) sont des blocs calés sur des bancs communs,
 fin selon la distance de la piste. `tests/cartes-pieds.ts` mesure le pied des plantes contre le sol dessiné, finesse par finesse ;
 `tests/cartes-departs.test.ts`, qu'aucun départ ne finit contre un mur.
 
+Le Bac à sable (`src/maps/bac`) est un terrain plat où tout se règle dans `plan.ts` : la ligne droite, les couloirs de sauts, les bandes de sols, le rond, le
+circuit. Ses rampes et sa cuvette (`relief.ts`) sont des profils par morceaux ajoutés au sol, une marche s'écrivant par deux nœuds presque à la même
+distance ; `build.ts` les dessine aux mêmes nœuds. `objects.ts` pose les objets, dont les quatre genres de la carte (quille, ballon, carton, domino). Une boule
+de contact par arête ne suffit pas à un domino : il lui faut une assise de quatre coins, et peu des frottements qui endorment les objets lents
+(`PropShape.settle`), sans quoi la chaîne cale.
+
 Les cartes de nuit (`ville`, `port` ; `src/maps/scene/night.ts`) n'ajoutent aucune lumière three : `lamps.ts` cuit une fois, en plan, ce que les réverbères
 (et la lune) versent au sol, murs compris, et toutes les matières la lisent à leur place, voitures comprises (`MapScene.adopt`). `mirror.ts` rend dans une
 petite cible les seules lueurs et façades, vues de sous la route : `urban.ts` les y lit, nettes dans une flaque, étirées sur un enrobé mouillé. Les façades

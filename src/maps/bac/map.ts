@@ -104,6 +104,9 @@ export function buildBac(): BacMap {
     },
   });
 
+  // Un buisson n'a pas de tronc : son feuillage part du sable.
+  for (const p of plants) if (p.species === 'bush') p.z -= 0.3 * p.scale;
+
   // ── Les objets, les pieds des panneaux ──
   const props: Prop[] = [];
   objects((kind, x, y, z = 0, heading = 0) => {

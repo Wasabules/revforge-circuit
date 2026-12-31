@@ -17,6 +17,9 @@ const LOOK = 1;
 async function lap(map: GameMap, body: (typeof BODY_IDS)[number], pace: number): Promise<{ seconds: number; wide: number; rescues: number; slide: number; jerk: number }> {
   const s = new Simulation(await library(), map, { cars: [{ body }], settings: { ...DEFAULT_SETTINGS } });
   const route = map.routes[0];
+  // Le premier départ d'une carte n'est pas toujours sur son tracé (le bac à sable commence au milieu de sa place).
+  const start = map.spawns.findIndex((p) => route.line.some((q) => Math.hypot(q[0] - p.position[0], q[1] - p.position[1]) < 6));
+  if (start > 0) s.command({ name: 'start', spawn: start });
   const l = racingLine(map, route);
   const at = (k: number): number => ((k % l.n) + l.n) % l.n;
   let index = 0, wide = 0, slide = 0, jerk = 0, last = 0;

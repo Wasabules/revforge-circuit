@@ -1,10 +1,11 @@
 // Le décor du Bac à sable : une plaine de sable en plein soleil, des pistes d'enrobé peintes de couleurs vives, des ballons captifs au-dessus de chaque coin
 // pour savoir de loin où l'on va, des mésas à l'horizon.
+import type { GroundName } from '#revforge';
 import type { V3 } from '../../cars/kit/vec.ts';
 import { newSample } from '../kit/build.ts';
 import { areaDistance, areasGlsl } from '../kit/areas.ts';
 import { fbm, hash2, smooth } from '../kit/num.ts';
-import type { MapSceneOptions } from '../types.ts';
+import type { GroundSample, MapSceneOptions, Trail } from '../types.ts';
 import { BaseScene, breathe } from '../scene/base.ts';
 import { flag, grandstand } from '../scene/buildings.ts';
 import { Decor, paint } from '../scene/decor.ts';
@@ -12,6 +13,7 @@ import { CELL } from '../scene/foliage.ts';
 import { GRASS_KINDS, GrassLayer } from '../scene/grass.ts';
 import { groundMaterial, lookIndex } from '../scene/groundMaterial.ts';
 import { farLand, ribbonExtent, ribbonTilesLater, terrainTilesLater } from '../scene/groundMesh.ts';
+import { fitLod } from '../scene/lod.ts';
 import { PlantLayer } from '../scene/plants.ts';
 import { propLayer } from '../scene/props.ts';
 import { FenceLayer, tyreWall } from '../scene/roadside.ts';
@@ -19,12 +21,29 @@ import { Sky } from '../scene/sky.ts';
 import { arch, balloon, bowlTiles, groundText, marker, rampSides, rampTile, sign } from './build.ts';
 import { dunes, paved, type BacMap } from './map.ts';
 import { GATES, SLALOM_LINE } from './objects.ts';
-import { AREA, AREAS, AVENUE, BANDS, BAND_LIST, BOX, CORE, DUNES, GOAL, LANES, LINE, LOOP, PAD, PITCH, RAMPS, TRACK, bandY } from './plan.ts';
+import { AREA, AREAS, AVENUE, BANDS, BAND_LIST, BOX, CORE, DUNES, DUNE_TILES, GOAL, LANES, LINE, LOOP, PAD, PITCH, RAMPS, TRACK, bandY } from './plan.ts';
 import { ARCHES, MARKERS, SIGNS, TONES } from './signs.ts';
 
 const f = (v: number): string => (Number.isInteger(v) ? `${v}.0` : String(+v.toFixed(5)));
 /** Une couleur sRVB, en linéaire, pour le nuanceur. */
 const vec = (hex: number): string => `vec3(${[16, 8, 0].map((k) => (((hex >> k) & 255) / 255) ** 2.2).map((v) => v.toFixed(4)).join(', ')})`;
+
+/** Ce que lèvent les roues : le sable vole clair, la neige blanche, la glace à peine ; les bandes de gravier et d'herbe gardent ce que le jeu en fait. */
+class BacScene extends BaseScene {
+  constructor(sky: Sky, options: MapSceneOptions, private readonly map: BacMap) {
+    super(sky, options);
+  }
+  private readonly under: GroundSample = newSample();
+  private readonly sand: Trail = { dust: [0.84, 0.68, 0.45], chip: [0.62, 0.47, 0.28], track: [0.4, 0.29, 0.16], puff: 1.6, mark: 0.85 };
+  private readonly snow: Trail = { dust: [0.86, 0.89, 0.93], chip: [0.82, 0.86, 0.9], track: [0.52, 0.59, 0.68], puff: 1.1, mark: 0.9 };
+  private readonly ice: Trail = { dust: [0.86, 0.9, 0.94], chip: [0.72, 0.8, 0.86], track: [0.6, 0.68, 0.74], puff: 0.16, mark: 0.4 };
+  trail(x: number, y: number, surface: GroundName): Trail | null {
+    const s = this.map.ground(x, y, this.under);
+    if (s.ice) return this.ice;
+    if (s.snow) return this.snow;
+    return surface === 'gravel' && paved(x, y) > 0 ? this.sand : null;
+  }
+}
 
 export async function bacScene(map: BacMap, options: MapSceneOptions): Promise<BaseScene> {
   const q = options.quality;
@@ -34,7 +53,7 @@ export async function bacScene(map: BacMap, options: MapSceneOptions): Promise<B
     clouds: { cover: 0.56, soft: 0.1, light: 0xffffff, dark: 0xb9bcc6, scale: 1.2, alpha: 1, high: 0.3 },
     ambient: 0.9, fog: { color: 0xe2ddcd, density: 0.00026 }, exposure: 0.98,
   }, options.shadows ?? q);
-  const scene = new BaseScene(sky, options);
+  const scene = new BacScene(sky, options, map);
   const ground = map.groundModel;
   const at = (x: number, y: number): V3 => [x, y, ground.height(x, y)];
 
@@ -129,8 +148,14 @@ export async function bacScene(map: BacMap, options: MapSceneOptions): Promise<B
     return h > 0 ? 1 - 0.34 * smooth(0, 0.5, h / DUNES.height) * (1 - smooth(0.35, 0.95, h / DUNES.height)) - 0.1 * (1 - smooth(0, 0.6, h / DUNES.height)) : 1;
   };
   const style = (cell: number, tile: number) => ({ ground: cover, cell, tile, ao });
+  const waves = await terrainTilesLater(map.plain, extents, DUNE_TILES, style(2, 64), material.terrain);
+  fitLod(waves, (x, y) => map.plain.terrain.height(x, y), 2, 0.7);
   const tiles = [
-    ...(await terrainTilesLater(map.plain, extents, { x0: CORE.x0, x1: CORE.x1, y0: BOX.y0, y1: BOX.y1 }, style(4, 64), material.terrain)),
+    ...waves,
+    ...(await terrainTilesLater(map.plain, extents, { x0: DUNE_TILES.x0, x1: DUNE_TILES.x1, y0: BOX.y0, y1: DUNE_TILES.y0 }, style(4, 64), material.terrain)),
+    ...(await terrainTilesLater(map.plain, extents, { x0: DUNE_TILES.x0, x1: DUNE_TILES.x1, y0: DUNE_TILES.y1, y1: BOX.y1 }, style(4, 64), material.terrain)),
+    ...(await terrainTilesLater(map.plain, extents, { x0: CORE.x0, x1: DUNE_TILES.x0, y0: BOX.y0, y1: BOX.y1 }, style(4, 64), material.terrain)),
+    ...(await terrainTilesLater(map.plain, extents, { x0: DUNE_TILES.x1, x1: CORE.x1, y0: BOX.y0, y1: BOX.y1 }, style(4, 64), material.terrain)),
     ...(await terrainTilesLater(map.plain, extents, { x0: BOX.x0, x1: CORE.x0, y0: BOX.y0, y1: BOX.y1 }, style(8, 32), material.terrain)),
     ...(await terrainTilesLater(map.plain, extents, { x0: CORE.x1, x1: BOX.x1, y0: BOX.y0, y1: BOX.y1 }, style(8, 32), material.terrain)),
   ];

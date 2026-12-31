@@ -181,6 +181,11 @@ spreads the snow by slope and exposure. The quarry's faces (`faces.ts`) are bloc
 more or less finely depending on how far the track is. `tests/cartes-pieds.ts` measures the foot of every plant against the drawn ground, level by
 level; `tests/cartes-departs.test.ts`, that no start ends against a wall.
 
+The Sandbox (`src/maps/bac`) is flat ground where everything is set in `plan.ts`: the straight, the jump lanes, the surface strips, the skidpad, the circuit.
+Its ramps and bowl (`relief.ts`) are piecewise profiles added to the ground, a step being two knots almost at the same distance; `build.ts` draws them at
+the same knots. `objects.ts` places the objects, including the map's four kinds (pin, ball, crate, domino). A domino needs a base with four corners, and
+little of the friction that puts slow objects to sleep (`PropShape.settle`), or the chain stalls.
+
 Night maps (`ville`, `port`; `src/maps/scene/night.ts`) add no three light: `lamps.ts` bakes once, in plan, what the street lamps (and the moon) pour on
 the ground, walls included, and every material reads it at its own place, cars too (`MapScene.adopt`). `mirror.ts` renders only glows and façades into a
 small target, seen from under the road: `urban.ts` reads them there, sharp in a puddle, stretched on wet asphalt. Façades (`facades.ts`) are prisms

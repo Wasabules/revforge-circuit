@@ -18,18 +18,21 @@ export const AVENUE = { half: 8, y0: -262, y1: 150 };
 // ── Les rampes ──
 /** Un tremplin : une parabole jusqu'à la pente `g`, à la hauteur `h`, puis plus rien. Sa longueur s'en déduit. */
 const kick = (h: number, g: number): Knot[] => [[0, 0, 0], [(2 * h) / g, h, g]];
-/** Une réception : son sommet arrondi, sa pente, son pied. */
-const landing = (u0: number, up: number, h: number, flat: number, down: number): Knot[] => [
-  [u0, 0, 0], [u0 + up, h, 0], [u0 + up + flat, h, 0], [u0 + up + flat + down, 0, 0],
+/**
+ * Une réception : le fond du fossé, à la hauteur `low` de `u0` à `u1`, un sommet arrondi, sa pente, son pied. Le fossé reste peu profond : qui saute trop
+ * court y roule et ressort, au lieu de piquer dans la montée.
+ */
+const landing = (u0: number, u1: number, low: number, up: number, h: number, flat: number, down: number): Knot[] => [
+  [u0, low, 0], [u1, low, 0], [u1 + up, h, 0], [u1 + up + flat, h, 0], [u1 + up + flat + down, 0, 0],
 ];
 const EAST = 0, WEST = Math.PI;
 export const LANES = { small: -50, middle: -80, big: -114 } as const;
 
 export const RAMPS: readonly RampSpec[] = [
   { id: 'puce', x: 60, y: LANES.small, heading: EAST, half: 5, tone: 0x2f9e5b, knots: [...kick(0.5, 0.13), [7.7, 0, 0]] },
-  { id: 'saut', x: 130, y: LANES.small, heading: EAST, half: 5.5, tone: 0x2f7fc4, knots: [...kick(1.2, 0.19), [12.65, 0, 0], ...landing(20, 7, 1, 2, 16)] },
+  { id: 'saut', x: 130, y: LANES.small, heading: EAST, half: 5.5, tone: 0x2f7fc4, knots: [...kick(1.2, 0.19), ...landing(12.65, 19, 0.75, 8, 1, 2, 16)] },
   { id: 'table', x: 120, y: LANES.middle, heading: EAST, half: 6, tone: 0xe8a820, knots: [[0, 0, 0], [19, 1.9, 0.2], [22, 2.2, 0], [38, 2.2, 0], [62, 0, 0]] },
-  { id: 'grand', x: -150, y: LANES.middle, heading: WEST, half: 6.5, tone: 0xe0622a, knots: [...kick(2.6, 0.2), [26.05, 0, 0], ...landing(34, 14, 2.6, 4, 40)] },
+  { id: 'grand', x: -150, y: LANES.middle, heading: WEST, half: 6.5, tone: 0xe0622a, knots: [...kick(2.6, 0.2), ...landing(26.05, 34, 1.7, 14, 2.6, 4, 40)] },
   { id: 'geant', x: 40, y: LANES.big, heading: EAST, half: 8, tone: 0xd23a3a, knots: [[0, 0, 0], [70, 7, 0.17], [70.05, 5.6, -0.08], [150, 0, 0]] },
   { id: 'vagues', x: -60, y: LANES.small, heading: WEST, half: 6, tone: 0x7a4fc0, knots: waves() },
   { id: 'mur', x: 0, y: 152, heading: Math.PI / 2, half: 95, tone: 0x1f8fa8, knots: [[0, 0, 0], [10, 2.4, 0.48], [13, 3.84, 0.48], [17, 4.8, 0], [22, 4.8, 0], [44, 0, 0]] },
@@ -121,6 +124,8 @@ export const AREA = { line: 0, west: 1, east: 2, plaza: 3, jumps: 4, south: 5, d
 // ── Les dunes ──
 /** Au sud : des bosses de sable, sans tracé. Leur milieu, leur étendue, le pas et la hauteur d'une vague. */
 export const DUNES = { x0: -430, x1: 430, y0: -510, y1: -285, edge: 40, height: 3.2, pitch: 62 } as const;
+/** Les tuiles qui les portent, plus fines : à 4 m la maille, une roue flotterait de 6 cm sur une crête. */
+export const DUNE_TILES = { x0: -448, x1: 448, y0: -512, y1: -256 } as const;
 
 // ── Le circuit ──
 /** Le côté de la ligne droite où il passe. */

@@ -116,7 +116,8 @@ export const PROP_SHAPES: Readonly<Record<Prop['kind'], PropShape>> = (() => {
     }, 0.55, 0.1),
     // Un domino en mousse : 50 cm d'épaisseur, 1,4 m de large, 2,5 m de haut. Ses boules se touchent : rien ne passe entre elles.
     domino: make(12, [0.25, 0.7, 1.25], 1.25, (o) => {
-      for (let k = -2; k <= 2; k++) for (const y of [-0.45, 0.45]) o.push(0, y, 0.5 * k, 0.25);
+      for (const x of [-0.15, 0.15]) for (const y of [-0.55, 0.55]) o.push(x, y, -1.15, 0.1);
+      for (let k = -1; k <= 2; k++) for (const y of [-0.45, 0.45]) o.push(0, y, 0.5 * k, 0.25);
     }, 0.8, 0.1, 0.3),
   };
 })();
