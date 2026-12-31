@@ -12,9 +12,11 @@ This is the playable demo of the Revforge library. There are no audio samples, n
 
 ## What you can do
 
-- **Drive six cars**, from a 1.4-litre city car to an 8,900 rpm V12 supercar. Dimensions, suspension travel, steering, exhaust outlets and driver position come from the library, not from the artwork: what you see move is what is simulated.
-- **Change the engine.** Each body takes every Revforge preset built for it, 25 cars in all: the coupe goes from a carburetted twin-cam to a W12, by way of a twin-turbo straight six and its 2,000 hp drag version. The mass, wheels, tyres, gearbox and exhaust outlets come with the engine.
-- **Drive on ten maps**, all invented places: a 3.5 km circuit; a 6 km mountain pass with twelve hairpins; a 9.6 km coast road with a viaduct, an arcaded gallery and a tunnel; a night city after the rain, with cobbles, kerbs and a tunnel; a harbour gymkhana at dusk; a ploughed circuit on a frozen lake; a quarry; a 4 km gravel stage with three jumps; an airfield with a 2.2 km runway; and a proving ground (banked ring, cobbles, washboard, ramps, split-grip road).
+- **Drive six cars, a motorcycle and a Formula 1**, from a 1.4-litre city car to an 8,900 rpm V12 supercar. Dimensions, suspension travel, steering, exhaust outlets and driver position come from the library, not from the artwork: what you see move is what is simulated.
+- **Change the engine.** Each body takes every Revforge preset built for it, 30 vehicles in all: the coupe goes from a carburetted twin-cam to a W12, by way of a twin-turbo straight six and its 2,000 hp drag version. The mass, wheels, tyres, gearbox and exhaust outlets come with the engine.
+- **Tune the car**, as finely as on the Revforge site: layout, combustion, valvetrain, fuelling, forced induction, ECU, exhaust, gearbox, chassis, weather. Power, torque and 0-100 km/h are measured after every change, and the tuned car is the one you see, hear and drive. Save several under a name.
+- **Ride a motorcycle held up by its rider.** Nothing keeps it upright: the rider countersteers to lean it, hangs into the bend and puts a foot down at a stop. Wide open with the weight back, it wheelies; weight forward and hard on the brake, the rear lifts; get it wrong and it falls, and the game picks it up.
+- **Drive on eleven maps**, all invented places: a 3.5 km circuit; a 6 km mountain pass with twelve hairpins; a 9.6 km coast road with a viaduct, an arcaded gallery and a tunnel; a night city after the rain, with cobbles, kerbs and a tunnel; a harbour gymkhana at dusk; a ploughed circuit on a frozen lake; a quarry; a 4 km gravel stage with three jumps; an airfield with a 2.2 km runway; a proving ground (banked ring, cobbles, washboard, ramps, split-grip road); and a sandbox, with a 3.4 km straight, jumps, seven surfaces side by side and six hundred things to knock over.
 - **Feel the physics.** Each wheel has its own tyre, spring, damper and brake. Pavement edges, rumble strips, ruts, ice and wet patches are in the ground the tyres read, and the mesh you see samples that same ground.
 - **Look underneath.** Follow a wheel with a see-through body to watch the suspension work, or show the force, load and slip of each tyre.
 - **Hear it.** One audio worklet per car you can hear, positioned at the camera, with Doppler, cabin and the exhaust pops that light the flames.
@@ -44,6 +46,7 @@ On a laptop with two graphics chips, browsers usually pick the slower one; the *
 | Arrows, or W A S D | Throttle, brake (then reverse), steer |
 | Space | Handbrake |
 | E, Q | Shift up, down |
+| Shift, Z | On the motorcycle: weight back, forward |
 | G, M | Automatic or manual, shift mode |
 | C, V | Next, previous camera |
 | F, B | Tyre forces, see-through body |
@@ -53,7 +56,7 @@ On a laptop with two graphics chips, browsers usually pick the slower one; the *
 | Brake and throttle together, at a standstill | Launch control, on the cars that have it: let go of the brake to leave |
 | Esc or P | Pause and settings |
 
-A standard gamepad works (analogue triggers, left stick), and there is a basic touch mode.
+A standard gamepad works (analogue triggers, left stick, pulled or pushed for the rider's weight), and there is a basic touch mode.
 
 ## How it works
 
@@ -66,6 +69,7 @@ A standard gamepad works (analogue triggers, left stick), and there is a basic t
 ## Known limits
 
 - Walls and cars do not deform. The other drivers are cautious.
+- On the motorcycle, a pavement edge or a kerb taken while leaning can bring it down. The motorcycle and the single-seater use typical figures, not those of a measured machine.
 - Tunnels do not echo: the library simulates sound in the open and in the cabin.
 - The first opening of a map takes 3 to 10 seconds, and touch controls are basic.
 - Grip on snow and ice follows published measurements where there are any, and is assumed elsewhere; opponents are slow there.

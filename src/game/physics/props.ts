@@ -114,7 +114,7 @@ export class Props {
       const b = this.awake[k].body;
       b.velocity[2] -= GRAVITY * dt;
       // L'air et les petits frottements de roulement : un objet finit par s'arrêter.
-      const slow = Math.hypot(b.velocity[0], b.velocity[1], b.velocity[2]) < 0.8 ? 1 : 0;
+      const slow = Math.hypot(b.velocity[0], b.velocity[1], b.velocity[2]) < 0.8 ? this.awake[k].shape.settle : 0;
       const drag = Math.exp(-dt * (0.15 + 1.5 * slow)), spin = Math.exp(-dt * (0.8 + 3 * slow));
       for (let i = 0; i < 3; i++) {
         b.velocity[i] *= drag;

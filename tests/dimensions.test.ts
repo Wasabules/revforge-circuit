@@ -25,7 +25,8 @@ describe.each(BODY_IDS)('%s', (id) => {
       expect(p.halfTrack[a] + p.tyreWidth[a] / 2).toBeLessThan(p.width / 2);
       expect(p.tyreRadius[a]).toBeGreaterThan(p.rimRadius[a] + 0.04);
       expect(p.axleX[a] + p.tyreRadius[a]).toBeLessThan(p.front);
-      expect(p.axleX[a] - p.tyreRadius[a]).toBeGreaterThan(p.rear);
+      // Le pneu arrière d'une moto dépasse un peu de sa selle.
+      expect(p.axleX[a] - p.tyreRadius[a]).toBeGreaterThan(p.rear - (id === 'motorcycle' ? 0.02 : 0));
     }
     expect(p.axleX[0] - p.axleX[1]).toBeCloseTo(p.wheelbase, 6);
   });

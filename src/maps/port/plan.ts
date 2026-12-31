@@ -1,7 +1,7 @@
 // Le plan du Port Mauve : le quai, ses piles de conteneurs, ses grues, son hangar, ses rampes, et les deux tracés. x vers l'est le long du quai, y vers
 // la terre ; le bassin est au sud de y = 0.
 
-import type { BodyId } from '../../cars/physics.ts';
+import type { ClosedBodyId } from '../../cars/physics.ts';
 
 export const DOCK = { x0: -256, x1: 256, y0: -128, y1: 256 };
 /** Le bord du quai, ses murs, l'eau. */
@@ -49,7 +49,7 @@ export function footprint(s: Stack): { x: number; y: number; hx: number; hy: num
 export const HANGAR = { x0: -12, x1: 52, y: 186, half: 12, height: 8.2 };
 
 /** Les voitures des dockers : où, vers où, laquelle, sa teinte ; et les camions (leur milieu). */
-export const PARKED: readonly (readonly [number, number, number, BodyId, number])[] = [
+export const PARKED: readonly (readonly [number, number, number, ClosedBodyId, number])[] = [
   [-224.8, 206.4, Math.PI / 2 + 0.03, 'compact', 2], [-217.6, 206.6, Math.PI / 2 - 0.04, 'van', 0], [-203.2, 206.3, -Math.PI / 2 + 0.02, 'retro', 1], [-196, 206.5, Math.PI / 2, 'city', 3],
   [186, 206.4, Math.PI / 2, 'coupe', 3], [193, 206.5, Math.PI / 2 + 0.05, 'city', 1], [207, 206.4, Math.PI / 2 - 0.03, 'compact', 4],
 ];

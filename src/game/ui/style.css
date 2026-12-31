@@ -92,6 +92,7 @@ input[type="range"]::-moz-range-thumb { width: 14px; height: 14px; border: 0; bo
 .lap::before { inset: -46px -70px -40px -80px; background: radial-gradient(closest-side, rgb(12 13 15 / 24%), rgb(12 13 15 / 13%) 60%, transparent); }
 .dial { position: absolute; inset: 0; }
 .middle { position: absolute; left: 0; right: 0; top: 62px; text-align: center; font-variant-numeric: tabular-nums; }
+.bike .middle { top: 49px; }
 .gear { font-size: 62px; line-height: .9; font-weight: 650; letter-spacing: -.03em; }
 .speed { font-size: 32px; line-height: 1.12; font-weight: 600; }
 .unit { font-size: 11px; color: rgb(233 234 235 / 72%); }
@@ -169,3 +170,9 @@ input[type="range"]::-moz-range-thumb { width: 14px; height: 14px; border: 0; bo
 @media (prefers-reduced-motion: reduce) {
   #loading i, .camname { transition: none; }
 }
+.choice.level { grid-template-columns: 1fr auto; }
+.choice.level .what { grid-column: 1 / -1; }
+.choice.level .value { color: var(--soft); font-size: 12px; min-width: 44px; text-align: right; font-variant-numeric: tabular-nums; }
+.rows .choice.level { grid-template-columns: 170px 1fr 44px; }
+.rows .choice.level .what { grid-column: auto; }
+.audio > .act, .image .act { background: var(--field); color: var(--ink); font-size: 13px; padding: 6px 12px; border-radius: 6px; margin-top: 6px; }

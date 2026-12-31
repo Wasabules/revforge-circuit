@@ -2,7 +2,7 @@
 // se relaient pixel par pixel (fade.ts). Leur ombre de contact est lue par le sol dans une petite carte (`parkedShade`).
 import * as THREE from 'three';
 import { DESIGNS } from '../../cars/designs/index.ts';
-import { BODY_IDS, type BodyId } from '../../cars/physics.ts';
+import { CLOSED_BODIES, type ClosedBodyId } from '../../cars/physics.ts';
 import { FOOTPRINTS, type ParkedCar } from '../kit/parked.ts';
 import type { Layer } from './base.ts';
 import { toLight, touches, type CascadeSize, type LightAxes, type Spot } from './cascades.ts';
@@ -12,7 +12,7 @@ import { LEVELS, type PackedCar } from './parkedBuild.ts';
 import type { ParkedAnswer } from './parked.worker.ts';
 
 /** Les finesses d'une carrosserie ; la première arrive après les autres. */
-type Models = Record<BodyId, (PackedCar | null)[]>;
+type Models = Record<ClosedBodyId, (PackedCar | null)[]>;
 interface Stock {
   models: Models;
   /** Toutes les voitures ont de quoi se montrer. */
@@ -23,8 +23,8 @@ let stock: Stock | null = null;
 /** Les modèles, construits hors de la page une fois pour toutes. */
 export function parkedModels(): Stock {
   if (stock) return stock;
-  const models = Object.fromEntries(BODY_IDS.map((b) => [b, Array<PackedCar | null>(LEVELS).fill(null)])) as Models;
-  const halves = [BODY_IDS.filter((_, i) => i % 2 === 0), BODY_IDS.filter((_, i) => i % 2 === 1)];
+  const models = Object.fromEntries(CLOSED_BODIES.map((b) => [b, Array<PackedCar | null>(LEVELS).fill(null)])) as Models;
+  const halves = [CLOSED_BODIES.filter((_, i) => i % 2 === 0), CLOSED_BODIES.filter((_, i) => i % 2 === 1)];
   const plain = Promise.all(halves.map((bodies) => new Promise<void>((done, fail) => {
     const worker = new Worker(new URL('./parked.worker.ts', import.meta.url), { type: 'module' });
     let left = bodies.length, fine = bodies.length;
@@ -172,8 +172,8 @@ export class ParkedLayer implements Layer {
   private readonly geometries = new Map<PackedCar, THREE.BufferGeometry>();
   private readonly uniforms: Uniforms[] = Array.from({ length: LEVELS }, () => ({ uBand: { value: new THREE.Vector4() } }));
   private readonly materials: THREE.MeshStandardMaterial[];
-  private readonly drawn = new Map<BodyId, (Drawn | null)[]>();
-  private readonly casters: Partial<Record<BodyId, THREE.InstancedMesh>>[] = [{}, {}, {}, {}];
+  private readonly drawn = new Map<ClosedBodyId, (Drawn | null)[]>();
+  private readonly casters: Partial<Record<ClosedBodyId, THREE.InstancedMesh>>[] = [{}, {}, {}, {}];
   /** La coque n'a pas de dessous : ses faces au soleil portent l'ombre, un peu en retrait pour ne pas se la porter. */
   private readonly casterMaterial = new THREE.MeshDepthMaterial({ colorWrite: false, polygonOffset: true, polygonOffsetFactor: 2, polygonOffsetUnits: 8 });
   private readonly matrices: THREE.Matrix4[];
@@ -197,7 +197,7 @@ export class ParkedLayer implements Layer {
       const all = DESIGNS[c.body].paints, p = all[c.paint % all.length];
       return { paint: pack(p.color, 0.7 * p.metal), accent: pack(p.accent ?? p.color, p.accent === undefined ? 0.7 * p.metal : 0.07) };
     });
-    for (const body of BODY_IDS) {
+    for (const body of CLOSED_BODIES) {
       const count = cars.filter((c) => c.body === body).length;
       if (!count) continue;
       const levels = this.models[body];
@@ -234,7 +234,7 @@ export class ParkedLayer implements Layer {
     for (const [name, a] of Object.entries(of.attributes)) g.setAttribute(name, a);
     return g.setIndex(of.index);
   }
-  private make(body: BodyId, level: number, p: PackedCar, count: number): Drawn {
+  private make(body: ClosedBodyId, level: number, p: PackedCar, count: number): Drawn {
     const g = this.shape(p);
     const paint = new THREE.InstancedBufferAttribute(new Uint8Array(4 * count), 4, true), accent = new THREE.InstancedBufferAttribute(new Uint8Array(4 * count), 4, true);
     g.setAttribute('aPaint', paint);
@@ -311,7 +311,7 @@ export class ParkedLayer implements Layer {
 
   collect(k: number, size: CascadeSize, box: Readonly<Spot>, axes: LightAxes, out: THREE.Mesh[]): void {
     const set = this.casters[Math.min(k, this.casters.length - 1)];
-    for (const body of BODY_IDS) {
+    for (const body of CLOSED_BODIES) {
       const m = set[body];
       if (!m) continue;
       let n = 0;

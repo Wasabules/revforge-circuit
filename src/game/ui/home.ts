@@ -5,18 +5,25 @@ import type { Revforge } from '#revforge';
 import { BODY_IDS, type BodyId, type CarPhysics } from '../../cars/physics.ts';
 import { CarModel } from '../../cars/car.ts';
 import { DESIGNS } from '../../cars/designs/index.ts';
-import { CAR_ENGINES, engineFor } from '../../cars/library.ts';
+import { CAR_ENGINES, engineFor, presetOf } from '../../cars/library.ts';
+import { SECTION_IDS, baseOf, carKey, changedIn, configOf, isTuned, type Changes } from '../../cars/tuning.ts';
 import { StudioFloor, studioBackdrop, studioEnvironment, studioLights, ContactShadow } from '../../showroom/studio.ts';
 import { groundName, mapName, type MapKey } from '../maps.ts';
-import type { GameGarage } from '../render/garage.ts';
-import { drawPhysics, type RaceOptions } from '../session.ts';
+import { Bench } from '../garage/bench.ts';
+import type { SavedCar, Tunings } from '../garage/store.ts';
+import { drawnKey, type GameGarage } from '../render/garage.ts';
+import { drawPhysics, keepPhysics, knownPhysics, type RaceOptions } from '../session.ts';
 import type { SimClient } from '../sim/client.ts';
 import type { MapInfo } from '../sim/protocol.ts';
+import { GAME_TYRES, HANDLINGS, tyreFor } from '../sim/handling.ts';
+import { audioSettings, type AudioDeps } from './audio.ts';
 import { imageSettings, type ImageDeps } from './image.ts';
 import { currentLang, fixed, onLang, setLang, t, type TextKey } from './i18n.ts';
+import { Tuner, fill, horses } from './tuning.ts';
 
 interface HomeDeps {
   image: ImageDeps;
+  audio: AudioDeps;
   renderer: THREE.WebGLRenderer;
   library: Revforge;
   scout: () => SimClient;
@@ -24,10 +31,11 @@ interface HomeDeps {
   root: HTMLElement;
   maps: readonly MapKey[];
   options: RaceOptions;
+  /** Les voitures réglées qu'on garde, et de quoi les écrire. */
+  tunings: Tunings;
+  keepTunings: () => void;
   go: () => void;
   changed: () => void;
-  volume: () => number;
-  setVolume: (v: number) => void;
 }
 
 /** Une vignette de carte, sa marge (points d'écran). */
@@ -42,8 +50,8 @@ export class Home {
   private readonly turn = new THREE.Group();
   private readonly thumbs: { scene: THREE.Scene; model: CarModel | null; camera: THREE.PerspectiveCamera; slot: HTMLElement; body: BodyId }[] = [];
   private model: CarModel | null = null;
-  /** Le préréglage montré : une carrosserie change avec son moteur (jantes, sorties d'échappement). */
-  private shown: string | null = null;
+  /** La voiture montrée : une carrosserie change avec son moteur et ses réglages (jantes, sorties d'échappement). */
+  private shown: CarPhysics | null = null;
   private angle = 0.65;
   private readonly infos = new Map<MapKey, MapInfo>();
   private readonly cards = new Map<MapKey, { card: HTMLButtonElement; canvas: HTMLCanvasElement; meta: HTMLElement }>();
@@ -51,11 +59,16 @@ export class Home {
   visible = true;
   private built = false;
   private imageOpen = false;
+  private audioOpen = false;
   /** La voiture choisie est montrée : on peut préparer la carte. */
   settled = false;
   private readonly physics: Record<BodyId, CarPhysics>;
   /** Une demande de vignette plus récente rend l'ancienne inutile. */
   private readonly asked: Partial<Record<BodyId, string>> = {};
+  /** Ce que donne chaque voiture, mesuré ; et celles qui n'ont pas pu l'être. */
+  private readonly bench: Bench;
+  private readonly failed = new Set<string>();
+  private readonly tuner: Tuner;
 
   constructor(private readonly d: HomeDeps) {
     const env = studioEnvironment(d.renderer);
@@ -63,7 +76,7 @@ export class Home {
     this.scene.add(this.floor.mesh, this.backdrop, this.shadow.mesh, this.turn);
     studioLights(this.scene);
     this.floor.mirror = true;
-    this.physics = Object.fromEntries(BODY_IDS.map((b) => [b, drawPhysics(d.library, b, this.o.engines[b])])) as Record<BodyId, CarPhysics>;
+    this.physics = Object.fromEntries(BODY_IDS.map((b) => [b, this.read(b)])) as Record<BodyId, CarPhysics>;
     for (const body of BODY_IDS) {
       const scene = new THREE.Scene();
       scene.environment = env;
@@ -71,6 +84,30 @@ export class Home {
       const camera = new THREE.PerspectiveCamera(22, 1.6, 0.1, 40);
       this.thumbs.push({ scene, model: null, camera, slot: document.createElement('span'), body });
     }
+    this.bench = new Bench(d.library, ({ key, body }, a) => {
+      if (a.physics) keepPhysics(key, a.physics);
+      if (a.error) {
+        console.warn(key, a.error);
+        this.failed.add(key);
+      }
+      if (this.keyOf(body) !== key) return;
+      if (a.physics) this.wear(body, a.physics);
+      if (body === this.o.body) this.spec();
+    });
+    this.tuner = new Tuner({
+      body: () => this.o.body,
+      engine: () => this.engine(),
+      changes: () => this.changes(),
+      put: (changes) => this.tune(changes),
+      wear: (car) => this.load(car),
+      saved: () => d.tunings.saved,
+      keep: d.keepTunings,
+      physics: () => this.physics[this.o.body],
+      figures: () => (this.failed.has(this.keyOf(this.o.body)) ? 'failed' : this.bench.figures(this.engine(), this.changes())),
+      pops: () => this.o.pops,
+      close: () => this.closeTuner(),
+      go: d.go,
+    });
     this.build();
     onLang(() => this.build());
     void this.describe();
@@ -79,6 +116,59 @@ export class Home {
 
   private get o(): RaceOptions {
     return this.d.options;
+  }
+
+  // ── La voiture choisie, ses réglages ──
+
+  private engine(body = this.o.body): string {
+    return engineFor(body, this.o.engines[body]);
+  }
+  private changes(body = this.o.body): Changes {
+    return this.d.tunings.changes[this.engine(body)] ?? {};
+  }
+  private keyOf(body: BodyId): string {
+    return carKey(this.engine(body), this.changes(body));
+  }
+  /** La physique d'une voiture ; des réglages gardés que la bibliothèque refuserait s'oublient, et la voiture reste d'origine. */
+  private read(body: BodyId): CarPhysics {
+    const engine = this.engine(body);
+    try {
+      return drawPhysics(this.d.library, body, engine, this.changes(body));
+    } catch (error) {
+      if (!isTuned(this.changes(body))) throw error;
+      console.warn(engine, error);
+      delete this.d.tunings.changes[engine];
+      return drawPhysics(this.d.library, body, engine);
+    }
+  }
+
+  /** Les réglages de la voiture choisie changent : ils se gardent, et le banc la construit et la mesure sans figer la page. */
+  private tune(changes: Changes): void {
+    const { body } = this.o, engine = this.engine();
+    if (isTuned(changes)) this.d.tunings.changes[engine] = changes;
+    else delete this.d.tunings.changes[engine];
+    this.d.keepTunings();
+    const known = isTuned(changes) ? knownPhysics(this.keyOf(body)) : this.read(body);
+    if (known) this.wear(body, known);
+    this.spec();
+  }
+
+  /** Une voiture enregistrée prend la place de celle qu'on regarde. */
+  private load(car: SavedCar): void {
+    this.o.engines[car.body] = car.engine;
+    if (car.body !== this.o.body) this.pick(car.body);
+    this.tune({ ...car.changes });
+    this.sheet();
+    this.d.changed();
+  }
+
+  private openTuner(): void {
+    this.tuner.open(this.d.root);
+  }
+  private closeTuner(): void {
+    this.tuner.close(this.d.root);
+    this.sheet();
+    this.d.root.querySelector<HTMLElement>('.tune-open')?.focus({ preventScroll: true });
   }
 
   /** Les maillages, la voiture choisie d'abord. */
@@ -100,9 +190,9 @@ export class Home {
   /** La petite voiture d'une case, sur la physique du moteur choisi. */
   private async thumb(body: BodyId, priority: number): Promise<void> {
     const { garage } = this.d, p = this.physics[body];
-    this.asked[body] = p.preset.id;
+    const key = this.asked[body] = drawnKey(p);
     await garage.load(p, 2, priority);
-    if (this.asked[body] !== p.preset.id) return;
+    if (this.asked[body] !== key) return;
     const thumb = this.thumbs.find((s) => s.body === body)!;
     const paints = DESIGNS[body].paints;
     thumb.model?.dispose();
@@ -112,28 +202,35 @@ export class Home {
 
   /** Un autre moteur sous le même capot : sa physique, son dessin, sa fiche. */
   private fit(engine: string): void {
-    const { body } = this.o;
-    this.o.engines[body] = engine;
-    const p = this.physics[body] = drawPhysics(this.d.library, body, engine);
-    void this.thumb(body, 18);
-    void this.show();
-    this.spec();
-    void this.d.garage.load(p, 0, 8).then(() => this.refresh(p));
+    this.o.engines[this.o.body] = engine;
+    this.wear(this.o.body, this.read(this.o.body));
+    this.sheet();
     this.d.changed();
+  }
+
+  /** Cette carrosserie prend cette physique ; elle ne se redessine que si quelque chose s'y voit. */
+  private wear(body: BodyId, p: CarPhysics): void {
+    const same = drawnKey(this.physics[body]) === drawnKey(p);
+    this.physics[body] = p;
+    if (same) return;
+    void this.thumb(body, 18);
+    if (body === this.o.body) void this.show();
   }
 
   /** La grande voiture, au meilleur niveau déjà là. */
   private async show(): Promise<void> {
     const { garage } = this.d, p = this.physics[this.o.body];
-    if (!garage.has(p, 2)) await garage.load(p, 2, 20);
+    // Sous la même carrosserie, l'ancienne reste à l'écran le temps que la nouvelle ait ses détails.
+    const least = this.shown?.body === p.body ? 1 : 2;
+    if (!garage.has(p, 0) && !garage.has(p, least)) await garage.load(p, least, 20);
     // On a choisi autre chose pendant la construction.
-    if (this.physics[this.o.body] !== p) return;
-    if (this.shown !== p.preset.id) {
+    if (!this.same(p)) return;
+    if (!this.shown || drawnKey(this.shown) !== drawnKey(p)) {
       this.model?.dispose();
       const paints = DESIGNS[this.o.body].paints;
       this.model = new CarModel(p, garage, { paint: paints[this.o.paint % paints.length], lod: 2 });
       this.turn.add(this.model.root);
-      this.shown = p.preset.id;
+      this.shown = p;
     }
     const m = this.model!;
     m.setPaint(DESIGNS[this.o.body].paints[this.o.paint % DESIGNS[this.o.body].paints.length]);
@@ -143,12 +240,18 @@ export class Home {
     m.state.lights = true;
     m.update(m.state);
     this.shadow.fit(p.length, p.width, [0, 1, 2, 3].map((i) => [p.axleX[i < 2 ? 0 : 1], (i % 2 ? -1 : 1) * p.halfTrack[i < 2 ? 0 : 1]] as [number, number]));
-    if (lod === 2) void garage.load(p, 1, 15).then(() => this.refresh(p));
+    // Un niveau après l'autre : ce qui n'est plus la voiture choisie ne se construit pas.
+    if (lod > 0) void garage.load(p, lod === 2 ? 1 : 0, lod === 2 ? 15 : 8).then(() => this.refresh(p));
+    if (this.visible) garage.retain(Object.values(this.physics));
+  }
+
+  private same(p: CarPhysics): boolean {
+    return drawnKey(this.physics[this.o.body]) === drawnKey(p);
   }
 
   /** Un niveau plus fin vient d'arriver : la voiture montrée le prend. */
   private refresh(p: CarPhysics): void {
-    if (this.shown === p.preset.id && this.visible) void this.show();
+    if (this.same(p) && this.visible) void this.show();
   }
 
   private async describe(): Promise<void> {
@@ -274,6 +377,7 @@ export class Home {
       this.cards.set(key, { card, canvas, meta });
       card.addEventListener('click', () => {
         this.o.map = key;
+        this.mounted();
         for (const [k, c] of this.cards) c.card.setAttribute('aria-pressed', String(k === key));
         this.d.changed();
       });
@@ -296,13 +400,8 @@ export class Home {
       s.slot = add('span', 'slot', b);
       add('span', 'label', b, t(`car.${s.body}` as TextKey));
       b.addEventListener('click', () => {
-        this.o.body = s.body;
-        this.o.paint = 0;
-        list.querySelectorAll('button').forEach((x) => x.setAttribute('aria-pressed', String(x === b)));
-        void this.show();
+        this.pick(s.body);
         this.sheet();
-        // La voiture qu'on regarde est celle dont on aura besoin.
-        void this.d.garage.load(this.physics[s.body], 0, 8).then(() => this.refresh(this.physics[s.body]));
         this.d.changed();
       });
     }
@@ -324,10 +423,13 @@ export class Home {
       });
     };
     const s = this.o.settings;
+    choice(t('handling'), HANDLINGS.map((h) => [h, t(`handling.${h}`)] as const), () => s.handling, (v) => { s.handling = v; });
     choice(t('opponents'), [[0, '0'], [1, '1'], [2, '2'], [3, '3'], [7, '7']] as const, () => this.o.opponents, (v) => { this.o.opponents = v; });
     choice(t('gearbox'), [[false, t('gearbox.auto')], [true, t('gearbox.manual')]] as const, () => s.manual, (v) => { s.manual = v; });
     choice(t('mode'), (['normal', 'eco', 'sport', 'track', 'paddles'] as const).map((m) => [m, t(`mode.${m}`)] as [typeof m, string]), () => s.shiftMode as 'normal', (v) => { s.shiftMode = v; });
-    choice(t('tyres'), (['body', 'touring', 'summer', 'sport', 'semislick', 'drag'] as const).map((m) => [m, t(`tyre.${m}`)] as [typeof m, string]), () => s.tyre as 'body', (v) => { s.tyre = v; });
+    choice(t('tyres'), GAME_TYRES.map((m) => [m, t(`tyre.${m}`)] as const), () => s.tyre, (v) => { s.tyre = v; });
+    this.el.auto = panel.querySelector<HTMLElement>('.choice:last-child button')!;
+    this.mounted();
     choice(t('pops'), (['preset', 'off', 'light', 'strong'] as const).map((m) => [m, t(`pops.${m}`)] as [typeof m, string]), () => this.o.pops, (v) => { this.o.pops = v; });
     const aids = add('div', 'choice', panel);
     add('span', 'what', aids, t('aids'));
@@ -345,18 +447,15 @@ export class Home {
     toggle(t('aid.traction'), () => s.aids.traction, (v) => { s.aids.traction = v; });
     toggle(t('aid.stability'), () => s.aids.stability, (v) => { s.aids.stability = v; });
     toggle(t('aid.steer'), () => s.steeringAssist, (v) => { s.steeringAssist = v; });
-    const vol = add('div', 'choice', panel);
-    add('label', 'what', vol, t('volume')).setAttribute('for', 'volume');
-    const range = add('input', '', vol);
-    range.id = 'volume';
-    range.type = 'range';
-    range.min = '0';
-    range.max = '1';
-    range.step = '0.01';
-    range.value = String(this.d.volume());
-    range.addEventListener('input', () => this.d.setVolume(Number(range.value)));
-
-    // L'image : repliée, elle a beaucoup de réglages.
+    toggle(t('aid.slide'), () => s.slides, (v) => { s.slides = v; });
+    // Le son et l'image : repliés, ils ont beaucoup de réglages.
+    const audio = add('details', 'image', panel);
+    audio.open = this.audioOpen;
+    audio.addEventListener('toggle', () => {
+      this.audioOpen = audio.open;
+    });
+    add('summary', '', audio, t('audio'));
+    audioSettings(add('div', '', audio), this.d.audio);
     const image = add('details', 'image', panel);
     image.open = this.imageOpen;
     image.addEventListener('toggle', () => {
@@ -369,15 +468,33 @@ export class Home {
     go.addEventListener('click', () => this.d.go());
     this.built = true;
     this.sheet();
+    // Une autre langue, ou le retour d'un tour : les réglages ouverts le restent.
+    if (this.tuner.isOpen) this.openTuner();
   }
 
-  /** Ce que le moteur change à la fiche : la transmission et la masse, de la physique. */
+  /** Les pneus que « selon la carte » monte sur celle-ci. */
+  private mounted(): void {
+    if (this.el.auto) this.el.auto.textContent = `${t('tyre.auto')} (${t(`tyre.${tyreFor('auto', this.o.map)}`).toLowerCase()})`;
+  }
+
+  /** Une autre carrosserie : la voiture qu'on regarde est celle dont on aura besoin. */
+  private pick(body: BodyId): void {
+    this.o.body = body;
+    this.o.paint = 0;
+    this.d.root.querySelectorAll<HTMLElement>('.garage .car').forEach((x) => x.setAttribute('aria-pressed', String(x.dataset.car === body)));
+    void this.show();
+  }
+
+  /** La fiche : la transmission et la masse de ses réglages, puis ce que mesure le banc. */
   private spec(): void {
-    const p = this.physics[this.o.body];
-    const v = this.d.library.createVehicle({ preset: p.preset.id });
-    const mass = v.mount.massKg;
-    v.destroy();
-    this.el.spec.textContent = [t(`drive.${p.drive}` as TextKey), `${fixed(mass, 0)} kg`].join(' · ');
+    const engine = this.engine(), changes = this.changes();
+    // Une voiture qui n'a pas pu être construite ne se redemande pas.
+    if (!this.failed.has(carKey(engine, changes))) this.bench.ask(this.o.body, engine, changes);
+    const c = configOf(presetOf(engine), changes), f = this.bench.figures(engine, changes);
+    const facts = [t(`drive.${c.drive}`), `${fixed(c.massKg, 0)} kg`];
+    if (f && !f.dead) facts.push(horses(f.powerKw, currentLang()), ...(f.hundredS === null ? [] : [fill('tune.zeroIn', { s: fixed(f.hundredS, 1) })]));
+    this.el.spec.textContent = facts.join(' · ');
+    if (this.tuner.isOpen) this.tuner.refresh();
   }
 
   /** La fiche de la voiture choisie : son nom, son moteur, ses teintes. */
@@ -392,6 +509,20 @@ export class Home {
       select.addEventListener('change', () => this.fit(select.value));
       this.el.engine.replaceChildren(select);
     } else this.el.engine.textContent = name(engines[0]);
+    const tune = document.createElement('button');
+    tune.className = 'tune-open';
+    tune.append(t('tune.open'));
+    const base = baseOf(presetOf(this.engine())), config = configOf(presetOf(this.engine()), this.changes());
+    const changed = SECTION_IDS.reduce((n, id) => n + changedIn(id, config, base).length, 0);
+    if (changed > 0) {
+      const count = document.createElement('span');
+      count.className = 'count';
+      count.textContent = String(changed);
+      count.title = changed === 1 ? t('tune.changed.one') : fill('tune.changed', { n: changed });
+      tune.append(count);
+    }
+    tune.addEventListener('click', () => this.openTuner());
+    this.el.engine.append(' ', tune);
     this.spec();
     this.el.paints.replaceChildren(...DESIGNS[this.o.body].paints.map((paint, k) => {
       const b = document.createElement('button');
@@ -429,6 +560,13 @@ export class Home {
     this.camera.position.set(0, 1.5, dist);
     this.camera.lookAt(0, 0.62, 0);
     this.camera.setViewOffset(w, h, w / 2 - cx, narrow ? h * 0.18 : h * 0.06, w, h);
+    if (this.tuner.isOpen) {
+      // Ou dans la place que lui laissent les réglages, entière en long comme en haut.
+      const box = this.tuner.view.getBoundingClientRect(), tan = Math.tan((26 * Math.PI) / 360);
+      this.camera.position.z = Math.max((p.length * 0.6) / tan / Math.max(box.width / h, 0.1), (p.height * 0.85) / tan / Math.max(box.height / h, 0.1)) + p.length * 0.15;
+      this.camera.lookAt(0, p.height * 0.45, 0);
+      this.camera.setViewOffset(w, h, w / 2 - (box.left + box.right) / 2, h / 2 - (box.top + box.bottom) / 2, w, h);
+    }
     r.setScissorTest(false);
     r.setViewport(0, 0, w, h);
     r.toneMapping = THREE.NeutralToneMapping;

@@ -46,6 +46,17 @@ st.steeringWheel = steer * physics.steeringRatio;
 st.brake = Number(q.get('brake') ?? 0);
 st.reverse = q.has('reverse');
 st.lights = !q.has('off');
+// Le pilote d'une moto : son buste, ses pieds, et la moto qu'il penche ou qu'il cabre.
+const lean = Number(q.get('lean') ?? 0), nose = Number(q.get('pitch') ?? 0);
+if (st.rider) Object.assign(st.rider, { lean, pitch: nose, lateral: Number(q.get('lateral') ?? 0), forward: Number(q.get('forward') ?? 0), tuck: Number(q.get('tuck') ?? 0), shift: Number(q.get('shift') ?? 0), feet: [Number(q.get('footL') ?? 0), Number(q.get('footR') ?? 0)] });
+st.inside = q.has('inside');
+if (lean || nose) {
+  const g = physics.offset[2], cr = Math.cos(-lean / 2), sr = Math.sin(-lean / 2), cp = Math.cos(-nose / 2), sp = Math.sin(-nose / 2);
+  // Autour de la ligne de contact, ou de la roue arrière.
+  const back = nose > 0 ? physics.axleX[1] - physics.offset[0] : physics.axleX[0] - physics.offset[0], R = physics.tyreRadius[0];
+  const lift = nose ? R + (g - R) * Math.cos(nose) - back * Math.sin(nose) - g : 0, along = nose ? back - back * Math.cos(nose) - (g - R) * Math.sin(nose) : 0;
+  car.setPose([physics.offset[0] + along, g * Math.sin(-lean) * -1, g * Math.cos(lean) + lift], [cr * cp, sr * cp, cr * sp, -sr * sp]);
+}
 car.update(st);
 if (q.has('ghost')) car.setGhost(Number(q.get('ghost')));
 if (q.has('explode')) car.setExplode(Number(q.get('explode')));

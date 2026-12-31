@@ -56,6 +56,29 @@ function block(p: Part, x0: number, y0: number, z0: number, x1: number, y1: numb
   face([[x0, y1, z0], [x1, y1, z0], [x1, y0, z0], [x0, y0, z0]], [0, 0, -1]);
 }
 
+/** Une boule posée au sol, en fuseaux de couleurs. */
+function gores(p: Part, r: number, colors: readonly number[], rows: number): void {
+  const sides = 2 * colors.length;
+  const base = p.pos.length / 3;
+  // Un fuseau a ses propres sommets : sa couleur est franche.
+  for (let k = 0; k < sides; k++) for (const e of [0, 0.5, 1]) {
+    color.setHex(colors[k % colors.length], THREE.SRGBColorSpace);
+    const a = (2 * Math.PI * (k + e)) / sides;
+    for (let j = 0; j <= rows; j++) {
+      const b = (Math.PI * j) / rows, n = [Math.sin(b) * Math.cos(a), Math.sin(b) * Math.sin(a), -Math.cos(b)];
+      p.pos.push(r * n[0], r * n[1], r + r * n[2]);
+      p.nor.push(...n);
+      p.col.push(color.r, color.g, color.b);
+    }
+  }
+  const row = rows + 1;
+  for (let k = 0; k < sides; k++) for (const h of [0, 1]) for (let j = 0; j < rows; j++) {
+    const a = base + (3 * k + h) * row + j, b = a + row;
+    if (j > 0) p.idx.push(a, b, b + 1);
+    if (j + 1 < rows) p.idx.push(a, b + 1, a + 1);
+  }
+}
+
 /** La forme de chaque sorte, son origine au sol, au milieu. */
 const SHAPES: Record<Prop['kind'], (p: Part) => void> = {
   cone: (p) => {
@@ -71,6 +94,26 @@ const SHAPES: Record<Prop['kind'], (p: Part) => void> = {
     block(p, -0.2, -0.62, 0, 0.2, -0.54, 0.16, 0x3a3d40);
     block(p, -0.2, 0.54, 0, 0.2, 0.62, 0.16, 0x3a3d40);
   },
+  pin: (p) => lathe(p, [[0.2, 0, 0x2a2c30], [0.26, 0.05, 0xf2efe6], [0.33, 0.35, 0xf2efe6], [0.37, 0.7, 0xf2efe6], [0.34, 1, 0xf2efe6], [0.25, 1.26, 0xc4262b], [0.2, 1.38, 0xf2efe6], [0.165, 1.5, 0xc4262b], [0.15, 1.62, 0xf2efe6], [0.16, 1.76, 0xf2efe6], [0.2, 1.9, 0xf2efe6], [0.2, 2.02, 0xf2efe6], [0.15, 2.13, 0xf2efe6], [0.01, 2.18, 0xf2efe6]], 16),
+  ball: (p) => gores(p, 0.9, [0xe23b3b, 0xf4f1e8, 0xf2b61f, 0x2f7fd0], 12),
+  crate: (p) => {
+    block(p, -0.445, -0.445, 0.005, 0.445, 0.445, 0.895, 0xc49a66);
+    // Le ruban adhésif, et l'ombre des rabats.
+    block(p, -0.449, -0.05, 0.55, 0.449, 0.05, 0.899, 0xe3cb9c);
+    block(p, -0.447, -0.012, 0.002, 0.447, 0.012, 0.549, 0x8f6c42);
+    block(p, -0.25, -0.449, 0.18, 0.05, 0.449, 0.4, 0xeee7d6);
+  },
+  domino: (p) => {
+    block(p, -0.25, -0.7, 0, 0.25, 0.7, 2.5, 0xffffff);
+    block(p, -0.254, -0.54, 1.23, 0.254, 0.54, 1.27, 0x2a2c30);
+    for (const [y, z] of [[-0.34, 2.05], [0.34, 1.7], [0, 0.625], [-0.34, 0.95], [0.34, 0.3]]) block(p, -0.254, y - 0.1, z - 0.1, 0.254, y + 0.1, z + 0.1, 0x2a2c30);
+  },
+};
+
+/** Les teintes de celles qui en changent d'un objet à l'autre, dans l'ordre où la carte les pose. */
+const TINTS: Partial<Record<Prop['kind'], readonly number[]>> = {
+  crate: [0xffffff, 0xf0e6d6, 0xfff4e2, 0xe6dac6],
+  domino: [0xe5483f, 0xf08a2c, 0xf2c230, 0x59b04a, 0x2f9fb8, 0x3f6fd0, 0x8a55c4],
 };
 
 export interface PropLayer extends Layer {
@@ -109,6 +152,8 @@ export function propLayer(props: readonly Prop[]): PropLayer {
       mesh.setMatrixAt(k, m);
       slot[i] = { mesh, at: k };
     });
+    const tints = TINTS[kind];
+    if (tints) mine.forEach((_, k) => mesh.setColorAt(k, color.setHex(tints[k % tints.length], THREE.SRGBColorSpace)));
     meshes.push(mesh);
     object.add(mesh);
     const shadow = new THREE.InstancedMesh(g, stillMaterial, mine.length);

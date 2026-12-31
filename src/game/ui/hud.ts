@@ -26,6 +26,7 @@ function launching(v: Float64Array, o: number, physics: CarPhysics): boolean {
 export interface HudState {
   camera: TextKey;
   wheel: number | null;
+  bike: boolean;
   mode: TextKey;
   slow: boolean;
   forces: boolean;
@@ -34,6 +35,7 @@ export interface HudState {
 
 export class Hud {
   readonly root = el('div', 'hud');
+  private readonly cluster: HTMLElement;
   private readonly dial: HTMLCanvasElement;
   private readonly ctx: CanvasRenderingContext2D;
   private readonly speed: HTMLElement;
@@ -74,7 +76,7 @@ export class Hud {
     this.notice.setAttribute('role', 'status');
     this.camera = el('div', 'camname', this.root);
     this.minimap = el('canvas', 'minimap', this.root);
-    const cluster = el('div', 'cluster', this.root);
+    const cluster = this.cluster = el('div', 'cluster', this.root);
     this.dial = el('canvas', 'dial', cluster);
     this.ctx = this.dial.getContext('2d')!;
     const middle = el('div', 'middle', cluster);
@@ -142,7 +144,8 @@ export class Hud {
   }
 
   update(v: Float64Array, physics: CarPhysics, state: HudState, now: number): void {
-    this.drawDial(v);
+    this.cluster.classList.toggle('bike', state.bike);
+    this.drawDial(v, state.bike);
     if (now - this.last66 < 50) return;
     this.last66 = now;
     const o = carAt(0);
@@ -154,19 +157,20 @@ export class Hud {
     const aids = v[o + CAR.aids];
     this.lights.abs.classList.toggle('on', (aids & 1) !== 0);
     this.lights.traction.classList.toggle('on', (aids & 2) !== 0);
-    this.lights.stability.classList.toggle('on', (aids & 4) !== 0);
+    this.lights.stability.classList.toggle('on', state.bike ? v[o + CAR.held] !== 0 : (aids & 4) !== 0);
+    put(this.lights.stability, state.bike ? t('hud.lift') : 'ESP');
     this.drawLap(v);
     const flags = v[o + CAR.flags];
     let notice = '';
     if (launching(v, o, physics)) notice = t('hud.launchHeld');
     else if (now < this.message.until) notice = this.message.text;
-    else if (v[o + CAR.roof] > 0.6) notice = t('hud.roof');
+    else if (v[o + CAR.roof] > 0.6) notice = t(state.bike ? 'hud.fallen' : 'hud.roof');
     else if ((flags & STATE_FLAGS.stalled) !== 0) notice = t('hud.stalled');
     else if (v[HEAD.wrongWay] > 0) notice = t('hud.wrong');
     else if (state.slow) notice = t('hud.slow');
     put(this.notice, notice);
     this.notice.hidden = notice === '';
-    const camera = state.wheel === null ? t(state.camera) : `${t(state.camera)}, ${t(`wheel.${state.wheel}` as TextKey)}`;
+    const camera = state.wheel === null ? t(state.camera) : `${t(state.camera)}, ${t((state.bike ? (state.wheel < 2 ? 'wheel.front' : 'wheel.rear') : `wheel.${state.wheel}`) as TextKey)}`;
     if (camera !== this.shownCamera) {
       this.shownCamera = camera;
       this.cameraUntil = now + 1800;
@@ -201,7 +205,7 @@ export class Hud {
   }
 
   /** Le compte-tours : un arc, la zone rouge du moteur, le régime ; les pédales aux bouts. */
-  private drawDial(v: Float64Array): void {
+  private drawDial(v: Float64Array, bike: boolean): void {
     const c = this.dial, g = this.ctx;
     const size = 250, dpr = Math.min(devicePixelRatio, 2);
     if (c.width !== size * dpr) {
@@ -237,7 +241,8 @@ export class Hud {
     g.font = '11px "Inter", system-ui, sans-serif';
     g.textAlign = 'center';
     g.textBaseline = 'middle';
-    for (let n = 0; n <= top; n += 1000) {
+    // Un moteur de moto ou de Formule 1 monte à 15 000 ou 19 000 tr/min : un chiffre sur deux.
+    for (let n = 0; n <= top; n += top > 11000 ? 2000 : 1000) {
       const a = at(n);
       g.fillText(String(n / 1000), cx + Math.cos(a) * (r - 17), cy + Math.sin(a) * (r - 17));
     }
@@ -250,6 +255,31 @@ export class Hud {
     };
     pedal(Math.min(Math.max(v[o + CAR.brake], 0), 1), cx - 62, '#e8674a');
     pedal(Math.min(Math.max(v[o + CAR.throttle], 0), 1), cx + 57, '#d9dadb');
+    if (bike) this.drawLean(g, cx, v[o + CAR.lean], v[o + CAR.leanLimit]);
+  }
+
+  /** L'inclinaison d'une moto : un arc sous le compte-tours, ce que tiennent ses pneus, et où elle en est. */
+  private drawLean(g: CanvasRenderingContext2D, cx: number, lean: number, limit: number): void {
+    const cy = 68, r = 108, down = Math.PI / 2, wide = 0.62, at = (a: number): number => down + Math.min(Math.max(a, -1.1), 1.1) * (wide / 1.1);
+    g.lineCap = 'butt';
+    g.lineWidth = 5;
+    g.strokeStyle = 'rgba(16,18,20,.55)';
+    g.beginPath();
+    g.arc(cx, cy, r, down - wide, down + wide);
+    g.stroke();
+    g.strokeStyle = Math.abs(lean) > limit + 0.05 ? '#ff5a3c' : Math.abs(lean) > 0.9 * limit ? '#f2a33c' : '#eceded';
+    g.beginPath();
+    // Vue de derrière : penchée à gauche, l'aiguille va à gauche.
+    g.arc(cx, cy, r, at(Math.min(lean, 0)), at(Math.max(lean, 0)));
+    g.stroke();
+    g.fillStyle = 'rgba(242,163,60,.9)';
+    for (const s of [-1, 1]) {
+      const a = at(s * limit);
+      g.fillRect(cx + Math.cos(a) * r - 1, cy + Math.sin(a) * r - 5, 2, 10);
+    }
+    g.fillStyle = 'rgba(236,237,237,.9)';
+    g.font = '600 12px "Inter", system-ui, sans-serif';
+    g.fillText(`${fixed((Math.abs(lean) * 180) / Math.PI, 0)}°`, cx, cy + r - 11);
   }
 
   private drawMinimap(v: Float64Array): void {
@@ -289,10 +319,11 @@ export class Hud {
     const o = carAt(0);
     const font = (px: number, weight = 400): string => `${weight} ${px}px "Inter", system-ui, sans-serif`;
     let total = 0;
-    for (let i = 0; i < 4; i++) total += v[wheelAt(0, i) + WHEEL.load];
-    for (let i = 0; i < 4; i++) {
+    for (let i = 0; i < 4; i++) total += v[wheelAt(0, i) + WHEEL.load] * (physics.body === 'motorcycle' ? 0.5 : 1);
+    const bike = physics.body === 'motorcycle';
+    for (let i = 0; i < 4; i += bike ? 2 : 1) {
       const w = wheelAt(0, i);
-      const x = 16 + (i % 2) * 156, y = 14 + Math.floor(i / 2) * 136;
+      const x = 16 + (bike ? 78 : (i % 2) * 156), y = 14 + Math.floor(i / 2) * 136;
       const cx = x + 52, cy = y + 52, R = 46;
       const px = v[w + WHEEL.peakX], py = v[w + WHEEL.peakY];
       const used = v[w + WHEEL.gripUsed], load = v[w + WHEEL.load];

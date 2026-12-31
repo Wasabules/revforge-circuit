@@ -1,14 +1,14 @@
 // Les liaisons restent jointes sur tout le débattement et tout le braquage, sans navigateur.
 import { describe, expect, test } from 'vitest';
 import { buildChassis } from '../src/cars/chassis/build.ts';
-import { BODY_IDS, DESIGNS, poseState, restState } from '../src/cars/index.ts';
+import { CLOSED_BODIES, CLOSED_DESIGNS, poseState, restState } from '../src/cars/index.ts';
 import { dist } from '../src/cars/kit/vec.ts';
 import { allPhysics } from './outils.ts';
 
 const physics = await allPhysics();
 
 /** Tout ce que les roues peuvent faire : chacune de la détente à la compression, braquage d'une butée à l'autre, un peu de carrossage. */
-function* poses(id: (typeof BODY_IDS)[number]) {
+function* poses(id: (typeof CLOSED_BODIES)[number]) {
   const p = physics[id];
   const s = restState(p);
   const levels = [-1, -0.5, 0, 0.5, 1];
@@ -30,9 +30,9 @@ function* poses(id: (typeof BODY_IDS)[number]) {
   }
 }
 
-describe.each(BODY_IDS)('%s', (id) => {
+describe.each(CLOSED_BODIES)('%s', (id) => {
   const p = physics[id];
-  const { rig, knuckles, hubs } = buildChassis(p, DESIGNS[id].build(p, 2).chassis, 1);
+  const { rig, knuckles, hubs } = buildChassis(p, CLOSED_DESIGNS[id].build(p, 2).chassis, 1);
 
   test('au repos, les os ne bougent rien', () => {
     rig.update(restState(p));

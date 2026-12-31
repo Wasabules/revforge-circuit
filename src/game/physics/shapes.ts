@@ -30,7 +30,46 @@ const SCRAPE = [0.4, 0.4, 0.4, 0.5, 0.55, 0.7, 0.4];
 /** Ce que la caisse a de plus bas (m au-dessus du sol) : jamais atteint sur un sol plat, butées comprimées. */
 export const clearance = (p: CarPhysics): number => Math.max(0.1, p.bump[0] + 0.04, p.bump[1] + 0.04);
 
+/**
+ * Une moto et son pilote : deux boîtes étroites, et les points qui raclent quand elle est couchée (repose-pieds, guidon, selle, coque), ceux de
+ * Revforge (`hull`, core/src/motorcycle.cpp). Debout, seul le bas du carénage est lu.
+ */
+function bikeShape(p: CarPhysics): Shape {
+  const off = p.offset;
+  const box = (x0: number, x1: number, y: number, z0: number, z1: number, r: number): RoundBox => ({ c: [0.5 * (x0 + x1) - off[0], 0, 0.5 * (z0 + z1) - off[2]], h: [0.5 * (x1 - x0), y, 0.5 * (z1 - z0)], r });
+  const at = (x: number, y: number, z: number, r: number): number[] => [x - off[0], y, z - off[2], r];
+  const low = [...at(0.2, 0, 0.2, 0.05), ...at(-0.15, 0, 0.2, 0.05)];
+  const high: number[] = [];
+  for (const y of [-1, 1]) high.push(...at(-0.05, y * 0.24, 0.4, 0.04), ...at(0.45, y * 0.31, 0.86, 0.05), ...at(-0.75, y * 0.09, 0.84, 0.05), ...at(-0.1, y * 0.2, 1.24, 0.1));
+  // Les roues par leurs bouts, pour les murs ; la coque, le dosseret et le casque.
+  high.push(...at(p.axleX[0] + p.tyreRadius[0] - 0.06, 0, p.wheelZ[0], 0.06), ...at(p.axleX[1] - p.tyreRadius[1] + 0.09, 0, p.wheelZ[1], 0.09));
+  high.push(...at(0.68, 0, 0.92, 0.08), ...at(-0.98, 0, 0.8, 0.05), ...at(0.12, 0, 1.42, 0.13));
+  const balls = Float64Array.from([...low, ...high]);
+  return { boxes: [box(-1.02, 1.02, 0.17, 0.22, 0.98, 0.12), box(-0.45, 0.25, 0.26, 0.8, 1.52, 0.16)], balls, count: balls.length / 4, lower: low.length / 4 };
+}
+
+/** Une monoplace : une coque basse et étroite entre ses roues, un nez, et ses deux ailerons. Son fond passe à trois centimètres de la route. */
+function formulaShape(p: CarPhysics): Shape {
+  const off = p.offset;
+  const box = (x0: number, x1: number, y: number, z0: number, z1: number, r: number): RoundBox => ({ c: [0.5 * (x0 + x1) - off[0], 0, 0.5 * (z0 + z1) - off[2]], h: [0.5 * (x1 - x0), y, 0.5 * (z1 - z0)], r });
+  const at = (x: number, y: number, z: number, r: number): number[] => [x - off[0], y, z - off[2], r];
+  const low: number[] = [], high: number[] = [];
+  for (const x of [-1.5, -0.6, 0.3, 1.1]) for (const y of [-0.45, 0.45]) low.push(...at(x, x > 1 ? 0.3 * Math.sign(y) : y, 0.1, 0.07));
+  low.push(...at(p.front - 0.12, 0, 0.16, 0.07));
+  for (const y of [-1, 1]) {
+    low.push(...at(p.front - 0.2, y * 0.86, 0.17, 0.07));
+    high.push(...at(p.rear + 0.15, y * 0.44, 0.86, 0.08), ...at(-0.1, y * 0.62, 0.4, 0.12));
+    // Les roues dépassent : ce sont elles qui touchent un mur.
+    for (const a of [0, 1] as const) high.push(...at(p.axleX[a] + 0.2, y * (p.width / 2 - 0.1), p.wheelZ[a] + 0.05, 0.1), ...at(p.axleX[a] - 0.2, y * (p.width / 2 - 0.1), p.wheelZ[a] + 0.05, 0.1));
+  }
+  high.push(...at(-0.3, 0, 0.84, 0.1), ...at(0.45, 0, 0.72, 0.1));
+  const balls = Float64Array.from([...low, ...high]);
+  return { boxes: [box(p.rear, p.front, 0.5 * p.width, 0.1, 0.55, 0.1), box(-1.4, 0.6, 0.35, 0.4, p.height, 0.12)], balls, count: balls.length / 4, lower: low.length / 4 };
+}
+
 export function carShape(p: CarPhysics): Shape {
+  if (p.body === 'motorcycle') return bikeShape(p);
+  if (p.body === 'formula') return formulaShape(p);
   const bottom = clearance(p);
   const tall = p.body === 'van';
   const belt = tall ? 0.6 * p.height : 0.62 * p.height;
@@ -62,6 +101,8 @@ export interface PropShape extends Shape {
   base: number;
   friction: number;
   restitution: number;
+  /** Ce qu'il lui faut des petits frottements qui endorment un objet lent (1 : tous) ; un domino en garde peu, sinon il hésite au lieu de tomber. */
+  settle: number;
 }
 
 function ring(out: number[], n: number, radius: number, z: number, r: number): void {
@@ -70,11 +111,11 @@ function ring(out: number[], n: number, radius: number, z: number, r: number): v
 
 /** Les dimensions de chaque objet, celles que dessine `src/maps/scene/props.ts` : la base est au sol, au point de la carte. */
 export const PROP_SHAPES: Readonly<Record<Prop['kind'], PropShape>> = (() => {
-  const make = (mass: number, half: [number, number, number], base: number, fill: (out: number[]) => void, friction: number, restitution: number): PropShape => {
+  const make = (mass: number, half: [number, number, number], base: number, fill: (out: number[]) => void, friction: number, restitution: number, settle = 1): PropShape => {
     const out: number[] = [];
     fill(out);
     const [x, y, z] = half;
-    return { mass, inertia: [(mass / 3) * (y * y + z * z), (mass / 3) * (x * x + z * z), (mass / 3) * (x * x + y * y)], base, boxes: [], balls: Float64Array.from(out), count: out.length / 4, lower: out.length / 4, friction, restitution };
+    return { mass, inertia: [(mass / 3) * (y * y + z * z), (mass / 3) * (x * x + z * z), (mass / 3) * (x * x + y * y)], base, boxes: [], balls: Float64Array.from(out), count: out.length / 4, lower: out.length / 4, friction, restitution, settle };
   };
   return {
     // Un cône de chantier, 50 cm, lesté en bas.
@@ -99,6 +140,24 @@ export const PROP_SHAPES: Readonly<Record<Prop['kind'], PropShape>> = (() => {
       for (const x of [-0.17, 0.17]) for (const y of [-0.58, 0.58]) o.push(x, y, -0.47, 0.03);
       o.push(0, 0, 0.1, 0.1);
     }, 0.5, 0.15),
+    // Une quille géante en plastique soufflé, 2,2 m, lestée du bas.
+    pin: make(9, [0.26, 0.26, 0.8], 0.8, (o) => {
+      ring(o, 4, 0.2, 0.06 - 0.8, 0.06);
+      o.push(0, 0, 0.72 - 0.8, 0.36, 0, 0, 1.24 - 0.8, 0.24, 0, 0, 1.58 - 0.8, 0.15, 0, 0, 1.98 - 0.8, 0.2);
+    }, 0.45, 0.35),
+    // Un ballon de 1,8 m : une peau, de l'air (l'inertie d'une sphère creuse, 2/3·m·r², est celle de ce cube plein).
+    ball: make(6, [0.9, 0.9, 0.9], 0.9, (o) => o.push(0, 0, 0, 0.9), 0.6, 0.72),
+    // Une caisse en carton de 90 cm : huit coins, et le milieu pour que rien n'y entre. Les coins sont au quart d'un pas de 93 cm : en quinconce comme en
+    // colonne, ceux d'une caisse tombent sur ceux de dessous.
+    crate: make(5, [0.45, 0.45, 0.45], 0.45, (o) => {
+      for (const x of [-1, 1]) for (const y of [-1, 1]) for (const z of [-1, 1]) o.push(0.2325 * x, 0.2325 * y, 0.2325 * z, 0.2175);
+      o.push(0, 0, 0, 0.43);
+    }, 0.55, 0.1),
+    // Un domino en mousse : 50 cm d'épaisseur, 1,4 m de large, 2,5 m de haut. Ses boules se touchent : rien ne passe entre elles.
+    domino: make(12, [0.25, 0.7, 1.25], 1.25, (o) => {
+      for (const x of [-0.15, 0.15]) for (const y of [-0.55, 0.55]) o.push(x, y, -1.15, 0.1);
+      for (let k = -1; k <= 2; k++) for (const y of [-0.45, 0.45]) o.push(0, y, 0.5 * k, 0.25);
+    }, 0.8, 0.1, 0.3),
   };
 })();
 

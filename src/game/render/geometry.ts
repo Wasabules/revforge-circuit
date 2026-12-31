@@ -1,11 +1,12 @@
 // Les maillages d'une voiture en tableaux prêts pour la carte graphique : calculés dans un worker (un niveau fin prend deux secondes), assemblés
 // dans la page. Le même compactage que `toGeometry` (src/cars/car.ts).
 import { buildSoups } from '../../cars/car.ts';
-import { DESIGNS } from '../../cars/designs/index.ts';
+import { CLOSED_DESIGNS } from '../../cars/designs/index.ts';
+import { OPEN_DESIGNS } from '../../cars/open/index.ts';
 import type { Lod } from '../../cars/body/kit.ts';
-import type { ChassisSpec } from '../../cars/chassis/build.ts';
+import { buildChassis, type Chassis, type ChassisSpec } from '../../cars/chassis/build.ts';
 import type { Soup } from '../../cars/kit/soup.ts';
-import type { CarPhysics } from '../../cars/physics.ts';
+import { isOpen, type CarPhysics } from '../../cars/physics.ts';
 
 export interface PackedMesh {
   position: Float32Array;
@@ -19,7 +20,8 @@ export interface PackedMesh {
 }
 export interface PackedLod {
   lod: Lod;
-  spec: ChassisSpec;
+  /** Absent d'un engin à ciel ouvert : son dessin rend son squelette lui-même. */
+  spec: ChassisSpec | null;
   meshes: Record<string, PackedMesh>;
   ms: number;
 }
@@ -56,15 +58,20 @@ export function packLod(p: CarPhysics, lod: Lod): PackedLod {
   const t0 = performance.now();
   const { soups } = buildSoups(p, lod);
   const key = JSON.stringify(p);
-  let spec = specs.get(key);
-  if (!spec) {
+  let spec = specs.get(key) ?? null;
+  if (!spec && !isOpen(p.body)) {
     // Ce qu'il faut au squelette (roues, colonne, hauteurs) ne dépend pas du niveau : le plus simple suffit.
-    spec = DESIGNS[p.body].build(p, 3).chassis;
+    spec = CLOSED_DESIGNS[p.body].build(p, 3).chassis;
     specs.set(key, spec);
   }
   const meshes: PackedLod['meshes'] = {};
   for (const [name, s] of Object.entries(soups)) if (s && s.triangles > 0) meshes[name] = pack(s, name === 'rig' || name === 'blur');
   return { lod, spec, meshes, ms: performance.now() - t0 };
 }
+
+/** Le squelette seul, refait dans la page. Celui d'une voiture fermée est le même aux niveaux 0 et 1, et aux niveaux 2 et 3 ; une moto et une monoplace
+ *  en ont un par niveau, sauf aux deux premiers. */
+export const rigLevel = (p: CarPhysics, lod: Lod): Lod => (lod <= 1 ? 1 : isOpen(p.body) ? lod : 3);
+export const rigOf = (p: CarPhysics, spec: ChassisSpec | null, lod: Lod): Chassis => (isOpen(p.body) ? OPEN_DESIGNS[p.body].build(p, rigLevel(p, lod)).chassis : buildChassis(p, spec!, rigLevel(p, lod)));
 
 export const buffersOf = (p: PackedLod): ArrayBuffer[] => Object.values(p.meshes).flatMap((m) => [m.position, m.normal, m.color, m.surf, m.index, m.skinIndex, m.skinWeight].filter((a) => a !== undefined).map((a) => a.buffer as ArrayBuffer));

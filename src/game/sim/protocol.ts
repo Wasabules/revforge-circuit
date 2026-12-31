@@ -1,8 +1,9 @@
 // Ce qui passe entre la physique (dans un worker, ou dans la page) et l'affichage : les messages, et la disposition d'un instantané, un seul
 // tableau de nombres réutilisé d'un envoi à l'autre.
-import type { ShiftModeName, TyreName } from '#revforge';
+import type { ShiftModeName } from '#revforge';
 import type { MapId } from '../../maps/types.ts';
 import type { CarSetup } from '../physics/carHost.ts';
+import type { GameTyre, Handling } from './handling.ts';
 
 // ── L'instantané ──
 export const HEAD = {
@@ -17,8 +18,10 @@ export const CAR = {
   rpm: 16, idleRpm: 17, redlineRpm: 18, gear: 19, gears: 20, engineThrottle: 21, load: 22, boost: 23, clutch: 24, flags: 25, selector: 26, speed: 27,
   steeringWheel: 28, throttle: 29, brake: 30, handbrake: 31, aids: 32, impact: 33, steeringTorque: 34, yawTarget: 35, sideslip: 36, coolantC: 37,
   oilC: 38, fuelLph: 39, reversing: 40, roof: 41, torqueNm: 42, powerKw: 43, turboRpm: 44, manual: 45, rescues: 46,
+  /** Le pilote d'une moto : 0 pour une voiture. Son buste (m), son pied à terre (1 à gauche, −1 à droite), ce qu'il tient en l'air (1 l'avant, −1 l'arrière). */
+  lean: 47, pitch: 48, barAngle: 49, lateral: 50, forward: 51, tuck: 52, foot: 53, fallen: 54, held: 55, leanLimit: 56, shift: 57,
 } as const;
-export const CAR_HEAD = 48;
+export const CAR_HEAD = 60;
 export const WHEEL = {
   center: 0, spin: 3, omega: 4, steer: 5, camber: 6, slipRatio: 7, slipAngle: 8, slipX: 9, slipY: 10, load: 11, fx: 12, fy: 13, peakX: 14, peakY: 15,
   gripUsed: 16, travel: 17, travelMs: 18, relief: 19, driveNm: 20, brakeNm: 21, brake: 22, contact: 23, surface: 24, point: 25,
@@ -46,6 +49,8 @@ export interface PlayerInput {
   throttle: number;
   brake: number;
   handbrake: number;
+  /** Le poids du pilote d'une moto : 1 en arrière (elle cabre), −1 en avant (elle lève l'arrière). */
+  shift: number;
 }
 
 export interface Aids {
@@ -61,7 +66,11 @@ export interface PlayerSettings {
   steeringAssist: boolean;
   /** Boîte automatique : la pédale de frein tenue à l'arrêt passe la marche arrière. */
   autoReverse: boolean;
-  tyre: TyreName;
+  /** Les pneus, « auto » selon la carte ; et le style de conduite (handling.ts). */
+  tyre: GameTyre;
+  handling: Handling;
+  /** La glisse voulue (slide.ts) : le frein à main ou un rapport tombé écartent les aides. */
+  slides: boolean;
 }
 
 export type Command =

@@ -4,7 +4,7 @@
 
 Le jeu, les voitures et les cartes, du côté du code. Pour jouer, voir le [README](../README.fr.md).
 
-Six voitures, une par carrosserie de Revforge, entièrement générées par du code (aucun fichier de modèle, aucune texture, aucune image) : des
+Six voitures, une moto et une monoplace, une par carrosserie de Revforge, entièrement générées par du code (aucun fichier de modèle, aucune texture, aucune image) : des
 dessins originaux, sans marque ni modèle existant. Dimensions, voies, empattement, roues, garde au sol, débattements, sorties
 d'échappement et place du conducteur viennent de la bibliothèque (`RevforgeVehicle.mount`, les sources du son, le préréglage).
 
@@ -38,6 +38,8 @@ reconstruire depuis le dépôt d'à côté, dans une copie (rien n'est écrit ch
   normales viennent de F : les reflets passent d'une tôle à l'autre. `arch.ts` tire le passage de roue de la physique (le plus petit qui
   laisse passer la roue sur tout son débattement et tout son braquage). `details.ts` : optiques, calandres, rétroviseurs, poignées…
 - `src/cars/designs` : les six dessins, un fichier chacun.
+- `src/cars/open` : la moto, son pilote et la monoplace, sans tôlerie à découper : des volumes assemblés autour du montage. Le pilote est un squelette de
+  plus, posé sur ce que la physique dit de lui (buste, pied à terre, guidon) ; ses coudes et ses genoux se calculent. Après une chute, un pantin le remplace.
 - `src/cars/wheel`, `chassis`, `cabin` : roues, liaisons au sol (les trains de `core/src/chassis.cpp`), plateforme, habitacle.
 - `src/cars/chassis/rig.ts` : le squelette. Toute la mécanique est un seul maillage dont les os sont calculés à chaque image des états de la
   physique. Ressorts, barres antiroulis, traverse de torsion, soufflets et flexibles sont portés par deux os : ils se compriment et se
@@ -80,7 +82,21 @@ transmission et les sorties d'échappement, et `Garage` fait un maillage par `Ca
 transparente suit l'architecture et le nombre de cylindres du préréglage. L'électrique manque, chaque dessin ayant un moteur et une ligne
 d'échappement. Un préréglage de plus ne demande que ses deux textes `engine.<id>` (`src/game/ui/i18n.ts`) ; `tests/jeu-moteurs.test.ts` fait
 faire à chacun le tour de l'anneau d'essai. Dans une adresse : `jeu.html?car=coupe&engine=iron_six_warhorse`. Un meilleur tour se garde par
-carte, par carrosserie et par moteur.
+carte, par carrosserie et par moteur, à part pour une voiture réglée.
+
+### Les réglages d'une voiture
+
+`src/cars/tuning.ts`, sans DOM, recopie de `web/src/lib/config.ts` du dépôt de Revforge les champs, les valeurs, les bornes et les défauts d'une voiture :
+`tests/reglages.test.ts` les compare quand ce dépôt est à côté (`REVFORGE=/chemin` pour dire où). Une voiture réglée n'est que ses écarts à son
+préréglage (`Changes`) : revenir à l'origine, c'est les effacer, et un préréglage qui change emporte ce qu'on n'a pas touché. `settingsOf` dit quels
+réglages ont un objet sur ce moteur, `valuesOf` et `boundsOf` lesquelles de leurs valeurs ; `coherent` ramène une configuration qui n'existe pas à
+celle qui existe. `carJson` est le seul endroit qui fait le JSON que lit la bibliothèque : `CarSetup.tuning` y passe pour la physique, `readPhysics`
+pour le dessin (jantes, sorties, moteur), et le son se fait des octets du véhicule, donc de la même voiture. Pneus, carrosserie et électrique n'y
+sont pas.
+
+L'écran (`src/game/ui/tuning.ts`, ses textes dans `tuningTexts.ts`) s'ouvre de l'accueil. Sa fiche est mesurée, dans un worker (`src/game/garage`) :
+`measure.ts` fait rouler la voiture, pied au plancher, sur le châssis de référence de la bibliothèque. Les réglages (par préréglage) et les voitures
+gardées sous un nom sont dans `localStorage` (`revforge-circuit.tuning`) ; `store.ts` relit tout champ par champ et laisse ce qu'il ne comprend pas.
 
 ## Le budget
 
@@ -113,6 +129,14 @@ ou quatre) :
 | Rétro | 1 | 66 704 | 7 | 6928 | 17288 | 31782 | 1598 | 9108 | 60738 | 2.7 Mo |
 | Rétro | 2 | 23 850 | 4 | 2264 | 9036 | 12124 | 426 | 0 | 21467 | 1.0 Mo |
 | Rétro | 3 | 6 776 | 4 | 980 | 4460 | 1136 | 200 | 0 | 7223 | 0.3 Mo |
+| Moto | 0 | 71 454 | 5 | 7352 | 22492 | 40840 | 770 | 0 | 52712 | 2.5 Mo |
+| Moto | 1 | 26 309 | 5 | 2594 | 7764 | 15678 | 273 | 0 | 22517 | 1.0 Mo |
+| Moto | 2 | 12 631 | 5 | 916 | 4488 | 7150 | 77 | 0 | 12927 | 0.6 Mo |
+| Moto | 3 | 8 542 | 5 | 668 | 2432 | 5388 | 54 | 0 | 9686 | 0.4 Mo |
+| Monoplace | 0 | 57 980 | 4 | 16588 | 13556 | 27836 | 0 | 0 | 38874 | 1.8 Mo |
+| Monoplace | 1 | 27 528 | 4 | 6512 | 7924 | 13092 | 0 | 0 | 23003 | 1.0 Mo |
+| Monoplace | 2 | 12 608 | 4 | 2806 | 4480 | 5322 | 0 | 0 | 11265 | 0.5 Mo |
+| Monoplace | 3 | 6 322 | 4 | 1554 | 1416 | 3352 | 0 | 0 | 5939 | 0.3 Mo |
 
 Le niveau se choisit à la hauteur de la voiture à l'écran (210, 85, 30 pixels). Huit voitures en poursuite, ombres comprises, en 1920 × 1080
 avec anticrénelage, sur un Intel UHD 630 (2018), la carte graphique attendue à chaque image : médiane de 14,5 à 16,6 ms en
@@ -185,6 +209,12 @@ les arêtes et les couloirs, l'ombre des crêtes étant cuite ; le nuanceur y aj
 fronts de la carrière (`faces.ts`) sont des blocs calés sur des bancs communs, chacun avec son écart, son biais et son arête cassée, taillés plus ou moins
 fin selon la distance de la piste. `tests/cartes-pieds.ts` mesure le pied des plantes contre le sol dessiné, finesse par finesse ;
 `tests/cartes-departs.test.ts`, qu'aucun départ ne finit contre un mur.
+
+Le Bac à sable (`src/maps/bac`) est un terrain plat où tout se règle dans `plan.ts` : la ligne droite, les couloirs de sauts, les bandes de sols, le rond, le
+circuit. Ses rampes et sa cuvette (`relief.ts`) sont des profils par morceaux ajoutés au sol, une marche s'écrivant par deux nœuds presque à la même
+distance ; `build.ts` les dessine aux mêmes nœuds. `objects.ts` pose les objets, dont les quatre genres de la carte (quille, ballon, carton, domino). Une boule
+de contact par arête ne suffit pas à un domino : il lui faut une assise de quatre coins, et peu des frottements qui endorment les objets lents
+(`PropShape.settle`), sans quoi la chaîne cale.
 
 Les cartes de nuit (`ville`, `port` ; `src/maps/scene/night.ts`) n'ajoutent aucune lumière three : `lamps.ts` cuit une fois, en plan, ce que les réverbères
 (et la lune) versent au sol, murs compris, et toutes les matières la lisent à leur place, voitures comprises (`MapScene.adopt`). `mirror.ts` rend dans une

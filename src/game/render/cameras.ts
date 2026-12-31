@@ -55,6 +55,9 @@ export class CameraRig {
   private shakeTime = 0;
   private turns = 0;
   private lastHeading = 0;
+  private readonly bike: boolean;
+  /** Les yeux du pilote d'une moto (repère de la voiture) : ils suivent son buste. */
+  eye: readonly number[] | null = null;
   private readonly sample = groundSample();
   private readonly p = new THREE.Vector3();
   private readonly q = new THREE.Quaternion();
@@ -70,6 +73,7 @@ export class CameraRig {
     private readonly statics: Statics,
     private readonly physics: CarPhysics,
   ) {
+    this.bike = physics.body === 'motorcycle';
     if (map.routes[0]) this.placePosts(map.routes[0]);
   }
 
@@ -123,8 +127,8 @@ export class CameraRig {
     this.jump();
   }
   next(step = 1): CameraMode {
-    if (this.mode === 'suspension' && step > 0 && this.wheel < 3) {
-      this.wheel++;
+    if (this.mode === 'suspension' && step > 0 && this.wheel < (this.bike ? 2 : 3)) {
+      this.wheel += this.bike ? 2 : 1;
       this.cut = true;
       return this.mode;
     }
@@ -173,7 +177,14 @@ export class CameraRig {
     const wantYaw = -look.x * 2.6 + this.yaw, wantPitch = look.y * 0.7 + this.pitch;
     let near = 0.12;
     const ph = this.physics;
-    if (this.mode === 'chase') {
+    const lean = view[o + CAR.lean], nose = view[o + CAR.pitch], fallen = view[o + CAR.fallen] > 0;
+    // Tombé de sa moto, on ne voit plus par ses yeux.
+    const mode = fallen && (this.mode === 'cabin' || this.mode === 'hood') ? 'chase' : this.mode;
+    if (this.bike && fallen !== this.down) {
+      this.down = fallen;
+      if (mode !== this.mode || this.mode === 'cabin' || this.mode === 'hood') return this.again(view, k, dt, look);
+    }
+    if (mode === 'chase') {
       // Le cap suivi : celui de la voiture, ramené vers sa trajectoire quand elle glisse ; en marche arrière, on regarde l'avant.
       let heading = Math.atan2(-f.z, f.x);
       if (speed > 4 && vx * f.x - vy * f.z > 0) {
@@ -182,12 +193,15 @@ export class CameraRig {
         d = Math.atan2(Math.sin(d), Math.cos(d));
         heading += clamp(d, -0.7, 0.7) * 0.55 * clamp((speed - 4) / 8, 0, 1);
       }
-      heading = this.unwrap(heading, jumped);
-      const back = ph.length * 0.5 + 3.75 + clamp(speed * 0.014, 0, 0.9);
+      // Une moto qui glisse sur le flanc tourne sur elle-même : la caméra garde son cap.
+      heading = fallen && !jumped ? this.lastHeading : this.unwrap(heading, jumped);
+      const back = ph.length * 0.5 + (this.bike ? 2.75 : 3.75) + clamp(speed * 0.014, 0, 0.9) + (fallen ? 1.5 : 0);
+      // Penchée, une moto s'abaisse ; la caméra reste à la hauteur de la route.
+      const low = this.bike ? ph.offset[2] * (1 - Math.cos(fallen ? 1.2 : lean)) : 0;
       if (jumped) {
         this.heading.set(heading);
         this.distance.set(back);
-        this.height.set(p.y);
+        this.height.set(p.y + low);
         this.lookUp.set(0);
       }
       const h = this.heading.to(heading, 0.28, dt) + wantYaw;
@@ -197,7 +211,7 @@ export class CameraRig {
       const climb = speed > 3 ? clamp(Math.atan2(vz, speed), -0.4, 0.4) : 0;
       const slope = this.lookUp.to(climb, 0.45, dt);
       const lag = speed > 1 ? 0.2 : 0.35;
-      const y = this.height.to(p.y + Math.tan(slope) * speed * lag, lag, dt);
+      const y = this.height.to(p.y + low + Math.tan(slope) * speed * lag, lag, dt);
       const lift = ph.height * 0.55 + 0.86 + Math.max(0, ph.height - 1.5) * 0.9 + wantPitch * 2;
       cam.position.set(p.x - Math.cos(h) * dist * Math.cos(slope * 0.8), y + lift - Math.sin(slope) * dist * 0.75, p.z + Math.sin(h) * dist * Math.cos(slope * 0.8));
       this.target.set(p.x + Math.cos(h) * 3, y + ph.height * 0.42 + Math.sin(slope) * 3, p.z - Math.sin(h) * 3);
@@ -207,13 +221,33 @@ export class CameraRig {
       cam.lookAt(this.target);
       // Un peu de roulis dans les virages rapides, presque rien : l'horizon reste l'horizon.
       const side = vx * -Math.sin(h) + vy * Math.cos(h);
-      cam.rotateZ(this.roll.to(clamp(side * 0.002, -0.02, 0.02), 0.4, dt));
+      // Derrière une moto, elle penche un peu avec elle.
+      cam.rotateZ(this.roll.to(this.bike ? (fallen ? 0 : 0.14 * lean) : clamp(side * 0.002, -0.02, 0.02), 0.4, dt));
       cam.fov = this.fov.to(clamp(56 + speed * 0.16, 56, 68), 0.6, dt);
-    } else if (this.mode === 'hood') {
+    } else if (mode === 'hood' && this.bike) {
+      // Au-dessus du guidon, derrière la bulle.
+      this.attach(p, q, 0.16, 0, 1.13, wantYaw + 0.12 * lean, -0.1 + wantPitch);
+      cam.rotateZ(-0.25 * lean);
+      cam.fov = 68;
+      near = 0.05;
+    } else if (mode === 'hood' && ph.body === 'formula') {
+      // Au-dessus de la prise d'air, le casque et les roues avant dans l'image.
+      this.attach(p, q, -0.19, 0, ph.height + 0.17, wantYaw, -0.13 + wantPitch);
+      cam.fov = 58;
+      near = 0.05;
+    } else if (mode === 'hood') {
       this.attach(p, q, ph.front - ph.length * 0.27, 0, ph.height * 0.63 + 0.14, wantYaw, -0.04 + wantPitch);
       cam.fov = 62;
       near = 0.08;
-    } else if (this.mode === 'cabin') {
+    } else if (mode === 'cabin' && this.bike) {
+      // Par la visière : sa tête reste plus droite que la moto, tourne vers la sortie du virage, et baisse le menton quand la roue avant monte.
+      const e = this.eye ?? ph.seat;
+      const vertical = this.head.z.to(clamp(-view[o + CAR.acceleration + 2] * 0.0015, -0.025, 0.025), 0.12, dt);
+      this.attach(p, q, e[0] + 0.09, e[1], e[2] + 0.03 + vertical, wantYaw + 0.22 * lean, -0.1 - 0.55 * nose + wantPitch);
+      cam.rotateZ(-0.42 * lean);
+      cam.fov = 70;
+      near = 0.05;
+    } else if (mode === 'cabin') {
       // La tête du conducteur, portée par la caisse ; elle suit un peu ses secousses, comme un cou.
       const s = ph.seat;
       const ax = view[o + CAR.acceleration], ay = view[o + CAR.acceleration + 1], az = view[o + CAR.acceleration + 2];
@@ -225,7 +259,7 @@ export class CameraRig {
       this.attach(p, q, s[0] + hx + 0.09, s[1] + hy, s[2] + hz, wantYaw, -0.06 + wantPitch);
       cam.fov = 64;
       near = 0.04;
-    } else if (this.mode === 'trackside' && this.posts.length) {
+    } else if (mode === 'trackside' && this.posts.length) {
       let best = 0, distance = Infinity;
       // On vise un peu devant : le poteau vers lequel la voiture arrive.
       const px = p.x + vx * 0.8, pz = p.z - vy * 0.8;
@@ -246,10 +280,10 @@ export class CameraRig {
       cam.up.copy(UP);
       cam.lookAt(this.target);
       const d = Math.max(cam.position.distanceTo(this.target), 2);
-      const fov = clamp((2 * Math.atan((ph.length * 1.5) / d) * 180) / Math.PI, 7, 62);
+      const fov = clamp((2 * Math.atan((Math.max(ph.length, 2.8) * 1.5) / d) * 180) / Math.PI, 7, 62);
       if (switched) this.fov.set(fov);
       cam.fov = this.fov.to(fov, 0.3, dt);
-    } else if (this.mode === 'drone' || this.mode === 'trackside') {
+    } else if (mode === 'drone' || mode === 'trackside') {
       const heading = this.unwrap(Math.atan2(-f.z, f.x), jumped);
       if (jumped) this.droneYaw.set(heading);
       const h = this.droneYaw.to(heading, 1.6, dt) + wantYaw;
@@ -317,6 +351,13 @@ export class CameraRig {
     cam.updateProjectionMatrix();
     cam.updateMatrixWorld();
     return switched;
+  }
+
+  private down = false;
+  /** Le point de vue vient de changer de lui-même : un saut, comme à la main. */
+  private again(view: Float64Array, k: number, dt: number, look: { x: number; y: number }): boolean {
+    this.jump();
+    return this.update(view, k, dt, look);
   }
 
   /** Le cap sans saut de tour. */

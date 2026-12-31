@@ -4,6 +4,7 @@ import type { Revforge } from '#revforge';
 import { CAR_PRESETS, engineFor, readPhysics } from '../cars/library.ts';
 import { DESIGNS } from '../cars/designs/index.ts';
 import type { BodyId, CarPhysics } from '../cars/physics.ts';
+import { carKey, isTuned, type Changes } from '../cars/tuning.ts';
 import { detailTexture, noiseTexture } from '../maps/scene/textures.ts';
 import type { GameMap, GroundSample, MapScene } from '../maps/types.ts';
 import type { GameSound } from './audio/sound.ts';
@@ -19,11 +20,13 @@ import type { GameGarage } from './render/garage.ts';
 import type { Graphics } from './render/graphics.ts';
 import { DynamicScale, GpuTimes, RateLimit } from './render/pacer.ts';
 import type { Pipeline, RigidBox } from './render/pipeline.ts';
+import { Ragdoll } from './render/ragdoll.ts';
 import { SimClient } from './sim/client.ts';
 import type { CarSetup } from './physics/carHost.ts';
 import { CAR, HEAD, PROPS_AT, PROP_SIZE, WHEEL, carAt, wheelAt, type BestLap, type PlayerSettings } from './sim/protocol.ts';
 import { Hud } from './ui/hud.ts';
 import { t, type TextKey } from './ui/i18n.ts';
+import { keyName } from './ui/keys.ts';
 
 export type Quality = 'low' | 'medium' | 'high';
 
@@ -32,6 +35,8 @@ export interface RaceOptions {
   body: BodyId;
   /** Le moteur choisi pour chaque carrosserie ; absent, celui d'origine. */
   engines: Partial<Record<BodyId, string>>;
+  /** Ce qui est changé au préréglage de la voiture du joueur ; absent, rien. */
+  tuning?: Changes;
   paint: number;
   opponents: number;
   pops: 'preset' | 'off' | 'light' | 'strong';
@@ -40,25 +45,30 @@ export interface RaceOptions {
   skill?: number;
 }
 
+/** Ce que montre la caméra du capot, sur ce qui n'a pas de capot. */
+const VIEW_LABEL: Partial<Record<BodyId, Partial<Record<CameraMode, TextKey>>>> = { motorcycle: { hood: 'cam.bars', cabin: 'cam.rider' }, formula: { hood: 'cam.airbox' } };
 const OTHERS: readonly BodyId[] = ['supercar', 'coupe', 'compact', 'retro', 'city', 'van'];
 /** `?fixe` : la résolution ne bouge pas (captures). */
 const FIXED = new URLSearchParams(location.search).has('fixe');
 /** L'échelle automatique ne descend pas sous cette part des pixels de l'écran, en long et en large. */
 const LEAST_SCALE = 0.5;
 
-/** La physique du dessin d'une carrosserie avec ce moteur, lue une fois. */
+/** La physique du dessin d'une carrosserie avec ce moteur et ses réglages, lue une fois. */
 const physicsCache = new Map<string, CarPhysics>();
-export function drawPhysics(library: Revforge, body: BodyId, engine?: string): CarPhysics {
-  const preset = engineFor(body, engine);
-  let p = physicsCache.get(preset);
+export function drawPhysics(library: Revforge, body: BodyId, engine?: string, tuning?: Changes): CarPhysics {
+  const preset = engineFor(body, engine), key = carKey(preset, tuning);
+  let p = physicsCache.get(key);
   if (!p) {
-    const { physics, vehicle } = readPhysics(library, body, preset);
+    const { physics, vehicle } = readPhysics(library, body, preset, tuning);
     vehicle.destroy();
     p = physics;
-    physicsCache.set(preset, p);
+    physicsCache.set(key, p);
   }
   return p;
 }
+/** Celle qu'un autre a lue (le banc, dans son worker) ; et celle qu'on a déjà. */
+export const keepPhysics = (key: string, p: CarPhysics): unknown => physicsCache.set(key, p);
+export const knownPhysics = (key: string): CarPhysics | undefined => physicsCache.get(key);
 
 export class Frames {
   private readonly ms = new Float32Array(240);
@@ -80,10 +90,13 @@ export class Frames {
   }
 }
 
-/** Un meilleur tour vaut pour une carte, une voiture et son moteur ; celui d'origine garde la clé d'avant qu'on puisse en changer. */
+/**
+ * Un meilleur tour vaut pour une carte, une voiture et son moteur ; celui d'origine garde la clé d'avant qu'on puisse en changer. Une voiture réglée a le
+ * sien, commun à tous ses réglages.
+ */
 const bestKey = (o: RaceOptions, route: number): string => {
   const engine = engineFor(o.body, o.engines[o.body]);
-  return `revforge-circuit.best.${o.map}.${engine === CAR_PRESETS[o.body] ? o.body : `${o.body}.${engine}`}.${route}`;
+  return `revforge-circuit.best.${o.map}.${engine === CAR_PRESETS[o.body] ? o.body : `${o.body}.${engine}`}${isTuned(o.tuning) ? '.tuned' : ''}.${route}`;
 };
 /** Les tracés dont on garde un meilleur tour. */
 const ROUTES = 4;
@@ -141,6 +154,7 @@ export class Session {
   private tick = 0;
   private time = 0;
   private rescues = -1;
+  private readonly stood = [0, 0];
   private readonly focus: [number, number, number] = [0, 0, 0];
   private readonly pose: [number, number, number] = [0, 0, 0];
   private readonly quat: [number, number, number, number] = [1, 0, 0, 0];
@@ -176,12 +190,12 @@ export class Session {
   private async load(library: Revforge, maps: MapCache, step: (key: TextKey, share: number) => void): Promise<void> {
     const { options: o, scene, garage } = this;
     step('loadingMap', 0.1);
-    const setups: CarSetup[] = [{ body: o.body, engine: engineFor(o.body, o.engines[o.body]), pops: o.pops === 'preset' ? undefined : o.pops, paint: o.paint }];
+    const setups: CarSetup[] = [{ body: o.body, engine: engineFor(o.body, o.engines[o.body]), tuning: o.tuning, pops: o.pops === 'preset' ? undefined : o.pops, paint: o.paint }];
     for (let k = 0; k < o.opponents; k++) setups.push({ body: OTHERS[k % OTHERS.length], paint: k + 1 });
     // La physique se prépare pendant que la page fait le décor.
     const physicsReady = this.client.init({ type: 'init', wasm: null, map: o.map, cars: setups, settings: o.settings, best: loadBest(o), opponents: o.opponents, skill: o.skill ?? 0.92 });
-    for (const c of setups) this.physics.push(drawPhysics(library, c.body, c.engine));
-    const models = Promise.all(setups.map((c, k) => CarView.prepare(garage, drawPhysics(library, c.body, c.engine), k === 0 ? 0 : 1, k === 0 ? 20 : 10 - k)));
+    for (const c of setups) this.physics.push(drawPhysics(library, c.body, c.engine, c.tuning));
+    const models = Promise.all(setups.map((c, k) => CarView.prepare(garage, this.physics[k], k === 0 ? 0 : 1, k === 0 ? 20 : 10 - k)));
     const ground = await maps.ground(o.map);
     step('loadingMap', 0.35);
     await nextFrame();
@@ -198,6 +212,7 @@ export class Session {
       const view = new CarView(this.physics[k], garage, paints[(c.paint ?? 0) % paints.length], k === 0 ? 0 : 1, 2);
       scene.add(view.model.root);
       this.cars.push(view);
+      if (c.body === 'motorcycle') view.ragdoll = new Ragdoll(this.map, statics);
       this.effects.addCar(k, this.physics[k], view.model.exhaustOutlets);
       const p = this.physics[k];
       // Un peu au-dessus du sol, pour que la route sous la voiture garde son propre mouvement.
@@ -241,6 +256,7 @@ export class Session {
     await nextFrame();
     step('ready', 1);
     if (this.physics[0].preset.launchRpm !== undefined) this.hud.say(t('hud.launch'), 7);
+    else if (this.physics[0].body === 'motorcycle' && this.controls.source !== 'touch') this.hud.say(t(this.controls.source === 'pad' ? 'hud.riderPad' : 'hud.rider').replace('{key}', keyName('KeyZ')), 9);
     this.client.send({ type: 'pause', paused: false });
     this.sound.setQuiet(false);
   }
@@ -295,7 +311,11 @@ export class Session {
     const impact = a[o + CAR.impact];
     if (impact > 0.4) this.rig?.hit(impact);
     const rescues = a[o + CAR.rescues];
-    if (this.rescues >= 0 && rescues !== this.rescues) {
+    const moved = Math.hypot(a[o] - this.stood[0], a[o + 1] - this.stood[1]) > 3;
+    this.stood[0] = a[o];
+    this.stood[1] = a[o + 1];
+    // Une moto relevée là où elle est tombée : la caméra n'a pas à sauter.
+    if (this.rescues >= 0 && rescues !== this.rescues && moved) {
       this.rig?.jump();
       this.hud.say(t('hud.reset'));
     }
@@ -338,6 +358,11 @@ export class Session {
   }
   nextCamera(step: 1 | -1): void {
     this.rig.next(step);
+  }
+
+  private cameraLabel(): TextKey {
+    const mode = this.rig.mode;
+    return VIEW_LABEL[this.physics[0].body]?.[mode] ?? (`cam.${mode}` as TextKey);
   }
 
   setPaused(paused: boolean): void {
@@ -401,7 +426,9 @@ export class Session {
     if (!this.client.sample()) return;
     const v = this.client.view;
     const simDt = this.paused ? 0 : dt * (this.slow ? 0.25 : 1);
+    this.cars[0].model.state.inside = this.rig.interior && v[carAt(0) + CAR.fallen] === 0;
     this.frameCars(simDt);
+    if (this.rig.mode === 'cabin') this.rig.eye = this.cars[0].eye();
     const cut = this.rig.update(v, 0, this.paused ? 0 : dt, this.controls.look);
     // La carrosserie en fantôme : la caméra de suspension, ou à la demande.
     const wantGhost = this.rig.mode === 'suspension' ? 0.9 : this.ghost ? 0.85 : 0;
@@ -427,7 +454,7 @@ export class Session {
     this.gpu.submitted();
     if (!this.paused) this.sound.listen(v, this.camera, dt, cut);
     this.vibrate(v, now);
-    this.hud.update(v, this.physics[0], { camera: `cam.${this.rig.mode}` as TextKey, wheel: this.rig.mode === 'suspension' ? this.rig.wheel : null, mode: `mode.${this.settings.shiftMode}` as TextKey, slow: this.slow, forces: this.forces, touch: this.controls.source === 'touch' }, now);
+    this.hud.update(v, this.physics[0], { camera: this.cameraLabel(), wheel: this.rig.mode === 'suspension' ? this.rig.wheel : null, bike: this.physics[0].body === 'motorcycle', mode: `mode.${this.settings.shiftMode}` as TextKey, slow: this.slow, forces: this.forces, touch: this.controls.source === 'touch' }, now);
     this.work.add(performance.now() - t0);
   }
 
@@ -450,7 +477,7 @@ export class Session {
     const v = this.client.view, o = carAt(0);
     return {
       time: v[HEAD.time], position: [v[o], v[o + 1], v[o + 2]], speedKmh: v[o + CAR.speed] * 3.6, rpm: v[o + CAR.rpm], gear: v[o + CAR.gear],
-      camera: this.rig.mode, cars: v[HEAD.cars], lap: v[HEAD.lapTime], gate: v[HEAD.gate], laps: v[HEAD.laps], map: this.options.map, body: this.options.body, engine: this.physics[0].preset.id,
+      camera: this.rig.mode, cars: v[HEAD.cars], lap: v[HEAD.lapTime], gate: v[HEAD.gate], laps: v[HEAD.laps], map: this.options.map, body: this.options.body, engine: this.physics[0].preset.id, tuned: isTuned(this.options.tuning),
       lod: this.cars[0].model.lod, dark: this.dark, brightness: this.brightness, scale: this.graphics.scale * this.dynamic.share, rescues: v[o + CAR.rescues], starved: this.client.starved, frames: this.client.frames,
       cameraAt: this.camera.position.toArray(), graphics: { ...this.graphics, inside: this.pipeline.resolution.toArray(), screen: this.pipeline.screen.toArray(), gpuMs: this.gpu.ms },
     };

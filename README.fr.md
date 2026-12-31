@@ -12,9 +12,11 @@ C'est la démo jouable de la bibliothèque Revforge. Il n'y a ni échantillon so
 
 ## Ce qu'on peut faire
 
-- **Conduire six voitures**, de la citadine 1,4 l à la supercar V12 de 8 900 tr/min. Les dimensions, les débattements, la direction, les sorties d'échappement et la place du conducteur viennent de la bibliothèque, pas du dessin : ce qui bouge à l'écran est ce qui est simulé.
-- **Changer de moteur.** Chaque carrosserie prend tous les préréglages de Revforge qui lui vont, 25 voitures en tout : le coupé va du quatre cylindres à carburateurs au W12, en passant par un six en ligne biturbo et sa version de dragster de 2 000 ch. La masse, les jantes, les pneus, la boîte et les sorties d'échappement viennent avec le moteur.
-- **Rouler sur dix cartes**, toutes inventées : un circuit de 3,5 km ; un col de 6 km à douze lacets ; une route côtière de 9,6 km avec un viaduc, une galerie à arcades et un tunnel ; une ville de nuit après la pluie, ses pavés, ses trottoirs et son tunnel ; un port et son gymkhana au crépuscule ; un circuit déneigé sur un lac gelé ; une carrière ; une spéciale de gravier de 4 km à trois sauts ; un aérodrome et sa piste de 2,2 km ; un centre d'essais (anneau relevé, pavés, tôle ondulée, rampes, route à moitié mouillée).
+- **Conduire six voitures, une moto et une Formule 1**, de la citadine 1,4 l à la supercar V12 de 8 900 tr/min. Les dimensions, les débattements, la direction, les sorties d'échappement et la place du conducteur viennent de la bibliothèque, pas du dessin : ce qui bouge à l'écran est ce qui est simulé.
+- **Changer de moteur.** Chaque carrosserie prend tous les préréglages de Revforge qui lui vont, 30 véhicules en tout : le coupé va du quatre cylindres à carburateurs au W12, en passant par un six en ligne biturbo et sa version de dragster de 2 000 ch. La masse, les jantes, les pneus, la boîte et les sorties d'échappement viennent avec le moteur.
+- **Régler la voiture**, aussi finement que sur le site de Revforge : architecture, combustion, distribution, alimentation, suralimentation, calculateur, échappement, boîte, châssis, air du jour. La puissance, le couple et le 0 à 100 sont mesurés à chaque réglage, et la voiture réglée est celle qu'on voit, qu'on entend et qu'on conduit. On en garde plusieurs sous un nom.
+- **Piloter une moto qui tient par son pilote.** Rien ne la garde droite : le pilote contre-braque pour la pencher, se décale dans le virage et pose un pied à l'arrêt. Gaz en grand et le poids en arrière, elle cabre ; le poids en avant et le frein à fond, l'arrière se lève ; mal prise, elle tombe, et le jeu la relève.
+- **Rouler sur onze cartes**, toutes inventées : un circuit de 3,5 km ; un col de 6 km à douze lacets ; une route côtière de 9,6 km avec un viaduc, une galerie à arcades et un tunnel ; une ville de nuit après la pluie, ses pavés, ses trottoirs et son tunnel ; un port et son gymkhana au crépuscule ; un circuit déneigé sur un lac gelé ; une carrière ; une spéciale de gravier de 4 km à trois sauts ; un aérodrome et sa piste de 2,2 km ; un centre d'essais (anneau relevé, pavés, tôle ondulée, rampes, route à moitié mouillée) ; un bac à sable, avec une ligne droite de 3,4 km, des sauts, sept sols côte à côte et six cents objets à renverser.
 - **Sentir la physique.** Chaque roue a son pneu, son ressort, son amortisseur et son frein. Les bordures, les vibreurs, les ornières, la glace et les parties mouillées sont dans le sol que lisent les pneus, et le maillage dessiné échantillonne ce même sol.
 - **Regarder dessous.** Suivre une roue, carrosserie transparente, pour voir travailler la suspension, ou afficher la force, la charge et le glissement de chaque pneu.
 - **Écouter.** Un worklet audio par voiture qu'on entend, placé à la caméra, avec l'effet Doppler, l'habitacle et les détonations qui allument les flammes.
@@ -44,6 +46,7 @@ Sur un portable à deux cartes graphiques, les navigateurs prennent souvent la p
 | Flèches, ou W A S D | Accélérer, freiner (puis reculer), tourner |
 | Espace | Frein à main |
 | E, Q | Rapport supérieur, inférieur |
+| Maj, Z (W en AZERTY) | À moto : le poids en arrière, en avant |
 | G, M | Automatique ou manuelle, mode de boîte |
 | C, V | Caméra suivante, précédente |
 | F, B | Forces des pneus, carrosserie transparente |
@@ -53,7 +56,7 @@ Sur un portable à deux cartes graphiques, les navigateurs prennent souvent la p
 | Frein et accélérateur ensemble, à l'arrêt | Launch control, sur les voitures qui l'ont : lâcher le frein pour partir |
 | Échap ou P | Pause et réglages |
 
-Une manette standard marche (gâchettes progressives, stick gauche), et il y a un mode tactile sommaire.
+Une manette standard marche (gâchettes progressives, stick gauche, tiré ou poussé pour le poids à moto), et il y a un mode tactile sommaire.
 
 ## Comment ça marche
 
@@ -66,6 +69,7 @@ Une manette standard marche (gâchettes progressives, stick gauche), et il y a u
 ## Limites connues
 
 - Les murs et les voitures ne se déforment pas. Les adversaires sont prudents.
+- À moto, un trottoir ou une bordure prise penché peut faire tomber. Les valeurs de la moto et de la monoplace viennent d'ordres de grandeur, pas d'une machine mesurée.
 - Les tunnels ne résonnent pas : la bibliothèque simule le son dehors et dans l'habitacle.
 - La première ouverture d'une carte prend 3 à 10 secondes, et le tactile est sommaire.
 - L'adhérence sur neige et glace suit des mesures publiées quand il y en a, et se suppose ailleurs ; les adversaires y sont lents.

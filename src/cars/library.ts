@@ -2,6 +2,7 @@
 import { loadRevforge, type Revforge, type RevforgeVehicle, type WasmSource } from '#revforge';
 import presets from '#revforge/presets.json' with { type: 'json' };
 import { BODY_IDS, physicsOf, type BodyId, type CarPhysics, type PresetCar } from './physics.ts';
+import { carJson, isTuned, type Changes } from './tuning.ts';
 
 /** Le préréglage de la voiture de chaque carrosserie (sa transmission, son moteur, sa jante). */
 export const CAR_PRESETS: Readonly<Record<BodyId, string>> = {
@@ -11,6 +12,8 @@ export const CAR_PRESETS: Readonly<Record<BodyId, string>> = {
   supercar: 'v12',
   van: 'diesel_four',
   retro: 'retro_coupe',
+  motorcycle: 'bike_four',
+  formula: 'formula_v6',
 };
 
 const ALL = presets as unknown as PresetCar[];
@@ -36,20 +39,30 @@ export function presetOf(id: string): PresetCar {
   return p;
 }
 
-/** La physique d'une voiture : le montage de la brique véhicule, et les sorties d'échappement de son préréglage. */
-export function readPhysics(library: Revforge, body: BodyId, engine?: string): { physics: CarPhysics; vehicle: RevforgeVehicle } {
+/** Une voiture au format de la bibliothèque : son préréglage par son nom, ou en entier s'il est réglé. */
+export const carSource = (preset: string, tuning?: Changes): { preset: string } | { json: Record<string, unknown> } =>
+  (isTuned(tuning) ? { json: carJson(presetOf(preset), tuning) } : { preset });
+
+/** La physique d'une voiture : le montage de la brique véhicule, et les sorties d'échappement de son préréglage, réglé ou non. */
+export function readPhysics(library: Revforge, body: BodyId, engine?: string, tuning?: Changes): { physics: CarPhysics; vehicle: RevforgeVehicle } {
   const id = engineFor(body, engine);
-  const vehicle = library.createVehicle({ preset: id });
-  return { physics: physicsFor(library, vehicle, id), vehicle };
+  const vehicle = library.createVehicle(carSource(id, tuning));
+  return { physics: physicsFor(library, vehicle, id, tuning), vehicle };
 }
 
-/** La physique d'un véhicule déjà créé (celui du jeu), sous ce préréglage. */
-export function physicsFor(library: Revforge, vehicle: RevforgeVehicle, preset: string): CarPhysics {
+/** La physique d'un véhicule déjà créé (celui du jeu), sous ce préréglage, réglé ou non. */
+export function physicsFor(library: Revforge, vehicle: RevforgeVehicle, preset: string, tuning?: Changes): CarPhysics {
   // La voix ne sert qu'à lire où sont ses sources : rien n'est rendu.
-  const car = library.createSound({ preset, sampleRate: 48000 });
+  const car = library.createSound({ ...carSource(preset, tuning), sampleRate: 48000 });
   const exhaust = [car.sourcePosition('exhaustA'), car.sourcePosition('exhaustB')] as const;
   car.destroy();
-  return physicsOf(vehicle.mount, exhaust, presetOf(preset));
+  return physicsOf(vehicle.mount, exhaust, isTuned(tuning) ? tunedPreset(preset, tuning) : presetOf(preset));
+}
+
+/** Le préréglage qu'une voiture réglée donne au dessin et au tableau de bord : les mêmes champs, à ses valeurs. */
+function tunedPreset(preset: string, tuning: Changes): PresetCar {
+  const { body, drive, placement, cylinders, layout, displacementCc, rimInch, aspiration, routing, launchRpm } = carJson(presetOf(preset), tuning) as unknown as PresetCar;
+  return { id: preset, body, drive, placement, cylinders, layout, displacementCc, rimInch, aspiration, routing, ...(launchRpm ? { launchRpm } : {}) };
 }
 
 export function readAllPhysics(library: Revforge): Record<BodyId, CarPhysics> {

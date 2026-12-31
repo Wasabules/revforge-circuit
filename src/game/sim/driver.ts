@@ -1,6 +1,6 @@
 // Le pilote des adversaires : il vise un point de la trajectoire devant lui (pure pursuit), tient la vitesse que permettent les virages, s'écarte
 // de ce qui roule moins vite devant, et demande à être reposé s'il reste planté.
-import type { CarHost } from '../physics/carHost.ts';
+import { GRAVITY, type CarHost } from '../physics/carHost.ts';
 import { clamp } from '../physics/linear.ts';
 import type { RacingLine } from './line.ts';
 
@@ -89,7 +89,7 @@ export class RouteDriver {
     }
     this.side += clamp(want - this.side, -2.2 * dt, 2.2 * dt);
     // Le point visé.
-    let ahead = Math.max(5, 0.62 * Math.abs(v) + 1.5), k = near;
+    let ahead = Math.max(5, (car.bike ? 0.85 : 0.62) * Math.abs(v) + 1.5), k = near;
     while (ahead > 0) {
       ahead -= l.ds[k] || 1;
       k = at(k + 1);
@@ -99,13 +99,22 @@ export class RouteDriver {
     const base = this.side;
     const tx = l.x[k] + l.nx[k] * clamp(base, -lim, lim), ty = l.y[k] + l.ny[k] * clamp(base, -lim, lim);
     const dx = tx - px, dy = ty - py;
-    const fx = dx * a[0] + dy * a[1], fy = dx * a[3] + dy * a[4];
+    // À plat : une moto penche, et son côté ne montre plus la gauche de la route.
+    const flat = car.bike ? Math.hypot(a[0], a[1]) || 1 : 1;
+    const fx = (dx * a[0] + dy * a[1]) / flat, fy = car.bike ? (dy * a[0] - dx * a[1]) / flat : dx * a[3] + dy * a[4];
     const curvature = (2 * fy) / Math.max(fx * fx + fy * fy, 1);
-    const limit = m.maxSteerRad * 0.95;
-    const understeer = 1 + (v * v) / 900;
-    const road = clamp(Math.atan(m.wheelbaseM * curvature * understeer), -limit, limit);
-    const target = road * m.steeringRatio;
-    c.steeringWheelRad += clamp(target - c.steeringWheelRad, -11 * dt, 11 * dt);
+    if (car.bike) {
+      // Une moto ne se braque pas, elle se penche : la part de son virage le plus serré, celui du guidon au pas, celui de son inclinaison ensuite.
+      const lean = car.out.rider!.leanLimit;
+      const tightest = Math.min((0.85 * Math.tan(m.maxSteerRad)) / m.wheelbaseM, (GRAVITY * Math.tan(lean)) / Math.max(v * v, 0.01));
+      c.steeringWheelRad = Math.atan(clamp(curvature / tightest, -1, 1) * Math.tan(lean));
+    } else {
+      const limit = m.maxSteerRad * 0.95;
+      const understeer = 1 + (v * v) / 900;
+      const road = clamp(Math.atan(m.wheelbaseM * curvature * understeer), -limit, limit);
+      const target = road * m.steeringRatio;
+      c.steeringWheelRad += clamp(target - c.steeringWheelRad, -11 * dt, 11 * dt);
+    }
     const speed = Math.min(l.speed[near], l.speed[at(near + 1)], cap) * this.skill;
     const e = speed - v;
     c.throttle = clamp(0.35 * e + 0.12, 0, 1);

@@ -7,7 +7,7 @@ import type { Group, PerspectiveCamera, Scene, WebGLRenderer } from 'three';
 import type { GroundName } from '#revforge';
 import type { V3 } from '../cars/kit/vec.ts';
 
-export type MapId = 'circuit' | 'col' | 'aerodrome' | 'essais' | 'foret' | 'ville' | 'port' | 'lac' | 'corniche' | 'carriere';
+export type MapId = 'circuit' | 'col' | 'aerodrome' | 'essais' | 'foret' | 'ville' | 'port' | 'lac' | 'corniche' | 'carriere' | 'bac';
 
 /** Le sol à la verticale d'un point. Réutilisé d'un appel à l'autre : `ground` n'alloue pas. */
 export interface GroundSample {
@@ -17,6 +17,9 @@ export interface GroundSample {
   surface: GroundName;
   /** Ce que la carte ajoute au revêtement (mouillé, glace) : 1, rien. */
   grip: number;
+  /** La part de neige, et dans cette neige celle de glace, sous ce point (0 à 1) : les pneus du jeu n'y tiennent pas tous pareil. Absentes : rien. */
+  snow?: number;
+  ice?: number;
 }
 
 export interface Pose {
@@ -43,7 +46,7 @@ export interface Post {
 /** Un objet qu'on renverse : le jeu lui donne sa physique, le décor dessine `kind` à sa pose. */
 export interface Prop {
   pose: Pose;
-  kind: 'cone' | 'barrel' | 'tyre' | 'board' | 'bin';
+  kind: 'cone' | 'barrel' | 'tyre' | 'board' | 'bin' | 'pin' | 'ball' | 'crate' | 'domino';
 }
 
 /** Le tracé à suivre, pour le chronomètre, le retour sur la piste et la mini-carte. */

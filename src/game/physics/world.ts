@@ -46,7 +46,7 @@ export class World {
     for (let k = 0; k < cars.length; k++) {
       const c = cars[k], b = c.body;
       // Le dessous de la caisse seul tant qu'elle est d'aplomb.
-      ballsOnGround(solver, b, c.shape, map, dt, b.axes[8] > 0.75, 0, 0.05);
+      ballsOnGround(solver, b, c.shape, map, dt, c.bike ? !c.fallen && b.axes[2] < 0.6 : b.axes[8] > 0.75, 0, 0.05);
       bodyOnStatics(solver, b, c.shape, statics, dt, 0);
       for (let j = k + 1; j < cars.length; j++) {
         const o = cars[j], q = o.body;

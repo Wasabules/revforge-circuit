@@ -1,8 +1,8 @@
 // Le garage du jeu : les maillages calculés dans le worker, et le squelette refait dans la page, sont ceux de src/cars.
 import { expect, test } from 'vitest';
 import { BODY_IDS, buildSoups, readAllPhysics, restState } from '../src/cars/index.ts';
-import { buildChassis } from '../src/cars/chassis/build.ts';
-import { packLod } from '../src/game/render/geometry.ts';
+import { isOpen } from '../src/cars/physics.ts';
+import { packLod, rigOf } from '../src/game/render/geometry.ts';
 import { library } from './jeu-outils.ts';
 
 test('le squelette refait dans la page a les mêmes os que celui du maillage, à chaque niveau', async () => {
@@ -19,10 +19,10 @@ test('le squelette refait dans la page a les mêmes os que celui du maillage, à
       w.travel = 0.01 * (i - 1.5);
     });
     for (const lod of [0, 1, 2, 3] as const) {
-      if (lod === 0 && body !== 'compact' && body !== 'supercar') continue;
+      if (lod === 0 && body !== 'compact' && body !== 'supercar' && !isOpen(body)) continue;
       const packed = packLod(p, lod);
       const { chassis } = buildSoups(p, lod);
-      const mine = buildChassis(p, packed.spec, lod <= 1 ? 1 : 3);
+      const mine = rigOf(p, packed.spec, lod);
       expect(mine.rig.bones.length, `${body} ${lod}`).toBe(chassis.rig.bones.length);
       chassis.rig.update(s);
       mine.rig.update(s);
