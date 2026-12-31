@@ -271,7 +271,7 @@ function build(p: CarPhysics, lod: Lod): BuiltDesign {
       wheels: [wheel(0), wheel(1)], look: { caliper: { color: 0x1c7a2e, rough: 0.28, metal: 0.1 }, spring: { color: 0xd8a013, rough: 0.4, metal: 0.1 }, arm: LOOK.alloy, damper: { color: 0xb9924a, rough: 0.3, metal: 0.9 } },
       towerZ: [0.6, 0.74], wheelCenter, columnTilt: 0.3, caliperSpan: [1.2, 1.0],
     },
-    platform: { floorZ: 0.16, cowlX: 0.98, bonnetZ: 0.83, noseZ: 0.36, engine: { layout: 'v', transverse: false, cover: { color: 0xa3101a, rough: 0.4, metal: 0.2 }, intake: carbon }, tips: { color: 0x7d6a58, rough: 0.3, metal: 1 }, tipShape: 'round', tipLength: 0.22, flat: true },
+    platform: { floorZ: 0.16, cowlX: 0.98, bonnetZ: 0.83, noseZ: 0.36, engine: { transverse: false, cover: { color: 0xa3101a, rough: 0.4, metal: 0.2 }, intake: carbon }, tips: { color: 0x7d6a58, rough: 0.3, metal: 1 }, tipShape: 'round', tipLength: 0.22, flat: true },
   };
 }
 

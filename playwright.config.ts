@@ -1,7 +1,7 @@
 import { defineConfig } from '@playwright/test';
 
-// La fumée du showroom, muette et sans écran, sur le port 4190 : elle essaie la version construite (npm run build).
-const PORT = process.env.REVFORGE_CIRCUIT_PORT ?? '4190';
+// La fumée du showroom, muette et sans écran, sur le port 4195 : elle essaie la version construite (npm run build).
+const PORT = process.env.REVFORGE_CIRCUIT_PORT ?? '4195';
 
 export default defineConfig({
   testDir: 'tests/e2e',

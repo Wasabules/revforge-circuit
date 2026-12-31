@@ -6,7 +6,7 @@ import { execFileSync } from 'node:child_process';
 import { chromium } from 'playwright';
 
 const [out = 'banc.mp4', car = 'supercar', mode = 'bumps', view = 'frontAxle'] = process.argv.slice(2);
-const url = process.env.REVFORGE_CIRCUIT_URL ?? 'http://127.0.0.1:4190/';
+const url = process.env.REVFORGE_CIRCUIT_URL ?? 'http://127.0.0.1:4195/';
 const dir = mkdtempSync(join(tmpdir(), 'film-'));
 process.on('exit', () => rmSync(dir, { recursive: true, force: true }));
 const browser = await chromium.launch({ headless: true, args: ['--use-angle=gl', '--ignore-gpu-blocklist', '--mute-audio'] });

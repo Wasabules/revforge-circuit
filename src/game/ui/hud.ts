@@ -18,6 +18,11 @@ function put(e: HTMLElement, text: string): void {
   if (e.textContent !== text) e.textContent = text;
 }
 
+/** À l'arrêt, frein et accélérateur tenus, sur une voiture qui a un launch control : il tient le régime jusqu'à ce que le frein parte. */
+function launching(v: Float64Array, o: number, physics: CarPhysics): boolean {
+  return physics.preset.launchRpm !== undefined && Math.abs(v[o + CAR.speed]) < 1 && v[o + CAR.throttle] > 0.8 && v[o + CAR.brake] > 0.3;
+}
+
 export interface HudState {
   camera: TextKey;
   wheel: number | null;
@@ -153,7 +158,8 @@ export class Hud {
     this.drawLap(v);
     const flags = v[o + CAR.flags];
     let notice = '';
-    if (now < this.message.until) notice = this.message.text;
+    if (launching(v, o, physics)) notice = t('hud.launchHeld');
+    else if (now < this.message.until) notice = this.message.text;
     else if (v[o + CAR.roof] > 0.6) notice = t('hud.roof');
     else if ((flags & STATE_FLAGS.stalled) !== 0) notice = t('hud.stalled');
     else if (v[HEAD.wrongWay] > 0) notice = t('hud.wrong');

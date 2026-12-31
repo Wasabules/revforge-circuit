@@ -1,11 +1,11 @@
 // Les captures du showroom, sans écran ni son : node scripts/captures.mjs dossier [voiture…]
-// Le serveur (npm run dev, ou npm run preview) doit tourner sur le port 4190 ; REVFORGE_CIRCUIT_URL en choisit un autre.
+// Le serveur (npm run dev, ou npm run preview) doit tourner sur le port 4195 ; REVFORGE_CIRCUIT_URL en choisit un autre.
 import { mkdirSync } from 'node:fs';
 import { chromium } from 'playwright';
 
 const out = process.argv[2] ?? 'captures';
 const only = process.argv.slice(3);
-const url = process.env.REVFORGE_CIRCUIT_URL ?? 'http://127.0.0.1:4190/';
+const url = process.env.REVFORGE_CIRCUIT_URL ?? 'http://127.0.0.1:4195/';
 const W = Number(process.env.W ?? 1920), H = Number(process.env.H ?? 1080);
 mkdirSync(out, { recursive: true });
 const browser = await chromium.launch({ headless: true, args: ['--use-angle=gl', '--ignore-gpu-blocklist', '--mute-audio'] });

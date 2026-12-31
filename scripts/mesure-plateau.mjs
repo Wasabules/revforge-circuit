@@ -3,7 +3,7 @@
 import { chromium } from 'playwright';
 
 const n = process.argv[2] ?? '8';
-const url = process.env.REVFORGE_CIRCUIT_URL ?? 'http://127.0.0.1:4190/';
+const url = process.env.REVFORGE_CIRCUIT_URL ?? 'http://127.0.0.1:4195/';
 const browser = await chromium.launch({ headless: true, args: ['--use-angle=gl', '--ignore-gpu-blocklist', '--mute-audio', '--disable-frame-rate-limit', '--disable-gpu-vsync'] });
 for (const vue of ['poursuite', 'tribune']) {
   const page = await browser.newPage({ viewport: { width: 1920, height: 1080 } });

@@ -13,7 +13,8 @@ export interface PlatformSpec {
   cowlX: number;
   /** Le haut du capot au-dessus du moteur (z). */
   bonnetZ: number;
-  engine: { layout: 'inline' | 'v' | 'boxer' | 'w'; transverse: boolean; cover: Look; intake: Look };
+  /** `transverse` : un moteur en ligne se pose en travers. Son architecture est celle du préréglage (`DRAWN`). */
+  engine: { transverse: boolean; cover: Look; intake: Look };
   tips: Look;
   tipShape: 'round' | 'slash' | 'small';
   tipLength?: number;
@@ -84,14 +85,22 @@ export function buildPlatform(p: CarPhysics, s: PlatformSpec, lod: Lod): Soup {
   return soup;
 }
 
+/** L'architecture dessinée, de celle du préréglage : un VR tient sous une seule culasse, un rotatif est une file de carters ronds. */
+type Drawn = 'inline' | 'vr' | 'v' | 'boxer' | 'w' | 'rotary';
+const DRAWN: Readonly<Record<string, Drawn>> = { inline: 'inline', vr: 'vr', v: 'v', cross_plane: 'v', boxer: 'boxer', w: 'w', rotary: 'rotary' };
+
 function engine(p: CarPhysics, s: PlatformSpec, soup: Soup, fine: boolean): void {
   const n = p.preset.cylinders ?? 4;
   const [fa, ra] = p.axleX;
   const cc = p.preset.displacementCc ?? 1800;
   const bore = 0.085 * Math.cbrt(cc / n / 500);
-  const pitch = bore * 1.12;
-  const { layout, transverse } = s.engine;
-  const perBank = layout === 'inline' ? n : Math.ceil(n / 2);
+  const layout = DRAWN[p.preset.layout ?? 'inline'] ?? 'inline';
+  // Une seule culasse, au milieu ; les autres en ont deux, de part et d'autre.
+  const single = layout === 'inline' || layout === 'vr';
+  const transverse = s.engine.transverse && single;
+  // En quinconce, les cylindres d'un VR, et ceux de chaque banc d'un W, se logent dans la moitié de la longueur ; un rotor en prend deux.
+  const pitch = layout === 'rotary' ? 0.15 : bore * (layout === 'vr' || layout === 'w' ? 0.62 : 1.12);
+  const perBank = single || layout === 'rotary' ? n : Math.ceil(n / 2);
   const L = perBank * pitch + 0.08;
   const mid = p.placement !== 'front';
   // Le repère du moteur : x le long du vilebrequin, z vers le haut, l'origine sur l'axe du vilebrequin.
@@ -105,11 +114,23 @@ function engine(p: CarPhysics, s: PlatformSpec, soup: Soup, fine: boolean): void
   const deck = Math.min(0.24, room * 0.62), head = Math.min(0.12, room * 0.3);
   put(roundBox(L, 0.24, 0.16, 0.03, 2), LOOK.alloy, translation([0, 0, 0]));
   put(roundBox(L * 0.86, 0.2, 0.1, 0.03, 2), LOOK.darkAlloy, translation([0, 0, -0.1]));
-  const banks = layout === 'inline' ? [transverse ? -0.2 : 0.12] : layout === 'boxer' ? [Math.PI / 2 - 0.02, -Math.PI / 2 + 0.02] : layout === 'w' ? [0.62, -0.62] : [0.72, -0.72];
+  if (layout === 'rotary') {
+    // Un rotatif n'a ni culasse ni couvercle : des carters ronds enfilés sur l'arbre, la pipe d'un côté, les lumières d'échappement de l'autre.
+    put(cylinder([-L / 2, 0, 0.06], [L / 2, 0, 0.06], 0.165, fine ? 40 : 20, 0.012), LOOK.alloy);
+    for (let k = 0; k < n; k++) {
+      const x = (k - (n - 1) / 2) * pitch;
+      put(cylinder([x - 0.036, 0, 0.06], [x + 0.036, 0, 0.06], 0.178, fine ? 40 : 20, 0.008), LOOK.satin);
+      if (!fine) continue;
+      put(tube([[x, 0.15, 0.1], [x, 0.21, 0.16], [x, 0.17, 0.26]], 0.024, 10), s.engine.intake);
+      put(tube([[x, -0.16, 0.04], [x, -0.22, 0.02], [x * 0.5, -0.23, -0.06], [0, -0.2, -0.1]], 0.024, 10), { color: 0x8a7a66, rough: 0.5, metal: 0.9 });
+    }
+    put(roundBox(L * 0.9, 0.16, 0.08, 0.03, 2), s.engine.cover, translation([0, 0.12, Math.min(0.3, room - 0.06)]));
+  }
+  const banks = layout === 'rotary' ? [] : single ? [transverse ? -0.2 : 0.12] : layout === 'boxer' ? [Math.PI / 2 - 0.02, -Math.PI / 2 + 0.02] : layout === 'w' ? [0.62, -0.62] : [0.72, -0.72];
   for (const a of banks) {
     const tilt = rotX(a);
-    const h = layout === 'inline' ? deck : layout === 'boxer' ? 0.2 : deck * 0.95;
-    const w = bore * (layout === 'w' ? 2.6 : 1.75);
+    const h = single ? deck : layout === 'boxer' ? 0.2 : deck * 0.95;
+    const w = bore * (layout === 'w' || layout === 'vr' ? 2.6 : 1.75);
     put(roundBox(L, w, h, 0.016, 1), LOOK.alloy, chain(tilt, translation([0, 0, 0.04 + h / 2])));
     put(roundBox(L * 1.02, w * 1.08, head, 0.016, 1), LOOK.satin, chain(tilt, translation([0, 0, 0.04 + h + head / 2])));
     put(roundBox(L * 0.98, w * 0.95, 0.055, 0.022, 2), s.engine.cover, chain(tilt, translation([0, 0, 0.04 + h + head + 0.018])));
@@ -118,18 +139,24 @@ function engine(p: CarPhysics, s: PlatformSpec, soup: Soup, fine: boolean): void
         const x = (k - (perBank - 1) / 2) * pitch;
         put(cylinder([x, 0, 0.04 + h + head + 0.03], [x, 0, 0.04 + h + head + 0.062], 0.016, 10, 0.004), LOOK.blackPlastic, tilt);
         // Les tubulures d'échappement, du côté extérieur.
-        const out = layout === 'inline' ? (transverse ? -1 : -1) : a > 0 ? -1 : 1;
+        const out = single || a > 0 ? -1 : 1;
         const q = (u: V3): V3 => u;
         put(tube([q([x, out * w * 0.5, 0.04 + h + head * 0.45]), q([x, out * (w * 0.5 + 0.06), 0.04 + h + head * 0.2]), q([x * 0.7, out * (w * 0.5 + 0.08), h * 0.6]), q([x * 0.25, out * (w * 0.5 + 0.06), 0.02])], 0.017, 8), { color: 0x8a7a66, rough: 0.5, metal: 0.9 }, tilt);
         const inn = -out;
-        if (layout === 'inline') put(tube([[x, inn * w * 0.5, 0.04 + h + head * 0.5], [x, inn * (w * 0.5 + 0.08), 0.04 + h + head * 0.7], [x, inn * (w * 0.5 + 0.13), 0.04 + h * 0.75]], 0.02, 8), s.engine.intake, tilt);
+        if (single) put(tube([[x, inn * w * 0.5, 0.04 + h + head * 0.5], [x, inn * (w * 0.5 + 0.08), 0.04 + h + head * 0.7], [x, inn * (w * 0.5 + 0.13), 0.04 + h * 0.75]], 0.02, 8), s.engine.intake, tilt);
       }
-      if (layout === 'inline') put(cylinder([-L * 0.45, (transverse ? 1 : 1) * (w * 0.5 + 0.14), 0.04 + h * 0.75], [L * 0.45, w * 0.5 + 0.14, 0.04 + h * 0.75], 0.042, 14, 0.01), s.engine.intake, tilt);
+      if (single) put(cylinder([-L * 0.45, w * 0.5 + 0.14, 0.04 + h * 0.75], [L * 0.45, w * 0.5 + 0.14, 0.04 + h * 0.75], 0.042, 14, 0.01), s.engine.intake, tilt);
     }
   }
-  if (layout !== 'inline') put(roundBox(L * 0.85, 0.19, 0.1, 0.035, 3), s.engine.intake, translation([0, 0, Math.min(deck + head * 0.9, room - 0.04)]));
+  const flat = layout === 'boxer';
+  if (!single && layout !== 'rotary') put(roundBox(L * 0.85, 0.19, 0.1, 0.035, 3), s.engine.intake, translation([0, 0, flat ? 0.2 : Math.min(deck + head * 0.9, room - 0.04)]));
+  // À plat, les culasses sont loin de la pipe : ses conduits descendent jusqu'à elles.
+  if (flat && fine) for (const y of [1, -1]) for (let k = 0; k < perBank; k++) {
+    const x = (k - (perBank - 1) / 2) * pitch;
+    put(tube([[x, y * 0.07, 0.2], [x, y * 0.19, 0.21], [x, y * 0.29, 0.07]], 0.02, 8), s.engine.intake);
+  }
   // La distribution et l'accessoire, la cloche, la boîte.
-  put(roundBox(0.05, 0.26, deck + 0.18, 0.02, 1), LOOK.darkAlloy, translation([L / 2 + 0.015, 0, deck * 0.4]));
+  if (layout !== 'rotary') put(roundBox(0.05, flat ? 0.44 : 0.26, flat ? 0.2 : deck + 0.18, 0.02, 1), LOOK.darkAlloy, translation([L / 2 + 0.015, 0, flat ? 0.02 : deck * 0.4]));
   if (fine) {
     put(cylinder([L / 2 + 0.04, 0, 0], [L / 2 + 0.075, 0, 0], 0.07, 24, 0.006), LOOK.darkSteel);
     put(cylinder([L / 2 + 0.04, 0.15, 0.1], [L / 2 + 0.075, 0.15, 0.1], 0.042, 18, 0.006), LOOK.darkSteel);

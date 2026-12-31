@@ -12,11 +12,11 @@ d'échappement et place du conducteur viennent de la bibliothèque (`RevforgeVeh
 
 ```bash
 npm ci
-npm run dev            # http://127.0.0.1:4190/ : le showroom ; /plateau.html : huit voitures ; /atelier.html : une voiture nue, pour dessiner
+npm run dev            # http://127.0.0.1:4195/ : le showroom ; /plateau.html : huit voitures ; /atelier.html : une voiture nue, pour dessiner
 npm run build          # vérifie les types, puis construit dist/
-npm run preview        # sert dist/ sur le port 4190
+npm run preview        # sert dist/ sur le port 4195
 npm test               # maillages, passages de roue, liaisons, dimensions, textes : sans navigateur
-npm run test:e2e       # fumée Playwright du showroom construit, muette, port 4190 (REVFORGE_CIRCUIT_PORT en choisit un autre) ; après npm run build
+npm run test:e2e       # fumée Playwright du showroom construit, muette, port 4195 (REVFORGE_CIRCUIT_PORT en choisit un autre) ; après npm run build
 npm run budget         # le tableau ci-dessous
 node scripts/mesure-plateau.mjs 8        # le temps d'une image à huit voitures (serveur lancé)
 node scripts/captures.mjs dossier        # les captures ; node scripts/film.mjs banc.mp4 supercar bumps frontAxle pour un film du banc (ffmpeg)
@@ -71,6 +71,16 @@ car.setGhost(1); car.setExplode(1); car.setPaint(spec); car.dispose();
 `CarVisualState` (`src/cars/state.ts`) est tout ce que le dessin lit ; un rejeu ou un autre moteur physique peut la remplir lui-même.
 `CarOptions.shadowLod` (2) : l'ombre d'une voiture proche est portée par un niveau plus simple. La lueur des feux est émissive : un bloom
 dans le jeu la fera déborder.
+
+### Les moteurs
+
+Une carrosserie a un dessin, et autant de moteurs que Revforge a de préréglages pour elle : `CAR_ENGINES` (`src/cars/library.ts`) les lit dans
+`presets.json`, celui d'origine (`CAR_PRESETS`) d'abord. Un préréglage est une voiture entière : `physicsFor` en donne les jantes, les pneus, la
+transmission et les sorties d'échappement, et `Garage` fait un maillage par `CarPhysics` différent. Le moteur dessiné sous la carrosserie
+transparente suit l'architecture et le nombre de cylindres du préréglage. L'électrique manque, chaque dessin ayant un moteur et une ligne
+d'échappement. Un préréglage de plus ne demande que ses deux textes `engine.<id>` (`src/game/ui/i18n.ts`) ; `tests/jeu-moteurs.test.ts` fait
+faire à chacun le tour de l'anneau d'essai. Dans une adresse : `jeu.html?car=coupe&engine=iron_six_warhorse`. Un meilleur tour se garde par
+carte, par carrosserie et par moteur.
 
 ## Le budget
 
