@@ -4,7 +4,7 @@
 
 Le jeu, les voitures et les cartes, du côté du code. Pour jouer, voir le [README](../README.fr.md).
 
-Six voitures, une par carrosserie de Revforge, entièrement générées par du code (aucun fichier de modèle, aucune texture, aucune image) : des
+Six voitures, une moto et une monoplace, une par carrosserie de Revforge, entièrement générées par du code (aucun fichier de modèle, aucune texture, aucune image) : des
 dessins originaux, sans marque ni modèle existant. Dimensions, voies, empattement, roues, garde au sol, débattements, sorties
 d'échappement et place du conducteur viennent de la bibliothèque (`RevforgeVehicle.mount`, les sources du son, le préréglage).
 
@@ -38,6 +38,8 @@ reconstruire depuis le dépôt d'à côté, dans une copie (rien n'est écrit ch
   normales viennent de F : les reflets passent d'une tôle à l'autre. `arch.ts` tire le passage de roue de la physique (le plus petit qui
   laisse passer la roue sur tout son débattement et tout son braquage). `details.ts` : optiques, calandres, rétroviseurs, poignées…
 - `src/cars/designs` : les six dessins, un fichier chacun.
+- `src/cars/open` : la moto, son pilote et la monoplace, sans tôlerie à découper : des volumes assemblés autour du montage. Le pilote est un squelette de
+  plus, posé sur ce que la physique dit de lui (buste, pied à terre, guidon) ; ses coudes et ses genoux se calculent. Après une chute, un pantin le remplace.
 - `src/cars/wheel`, `chassis`, `cabin` : roues, liaisons au sol (les trains de `core/src/chassis.cpp`), plateforme, habitacle.
 - `src/cars/chassis/rig.ts` : le squelette. Toute la mécanique est un seul maillage dont les os sont calculés à chaque image des états de la
   physique. Ressorts, barres antiroulis, traverse de torsion, soufflets et flexibles sont portés par deux os : ils se compriment et se
@@ -127,6 +129,14 @@ ou quatre) :
 | Rétro | 1 | 66 704 | 7 | 6928 | 17288 | 31782 | 1598 | 9108 | 60738 | 2.7 Mo |
 | Rétro | 2 | 23 850 | 4 | 2264 | 9036 | 12124 | 426 | 0 | 21467 | 1.0 Mo |
 | Rétro | 3 | 6 776 | 4 | 980 | 4460 | 1136 | 200 | 0 | 7223 | 0.3 Mo |
+| Moto | 0 | 71 454 | 5 | 7352 | 22492 | 40840 | 770 | 0 | 52712 | 2.5 Mo |
+| Moto | 1 | 26 309 | 5 | 2594 | 7764 | 15678 | 273 | 0 | 22517 | 1.0 Mo |
+| Moto | 2 | 12 631 | 5 | 916 | 4488 | 7150 | 77 | 0 | 12927 | 0.6 Mo |
+| Moto | 3 | 8 542 | 5 | 668 | 2432 | 5388 | 54 | 0 | 9686 | 0.4 Mo |
+| Monoplace | 0 | 57 980 | 4 | 16588 | 13556 | 27836 | 0 | 0 | 38874 | 1.8 Mo |
+| Monoplace | 1 | 27 528 | 4 | 6512 | 7924 | 13092 | 0 | 0 | 23003 | 1.0 Mo |
+| Monoplace | 2 | 12 608 | 4 | 2806 | 4480 | 5322 | 0 | 0 | 11265 | 0.5 Mo |
+| Monoplace | 3 | 6 322 | 4 | 1554 | 1416 | 3352 | 0 | 0 | 5939 | 0.3 Mo |
 
 Le niveau se choisit à la hauteur de la voiture à l'écran (210, 85, 30 pixels). Huit voitures en poursuite, ombres comprises, en 1920 × 1080
 avec anticrénelage, sur un Intel UHD 630 (2018), la carte graphique attendue à chaque image : médiane de 14,5 à 16,6 ms en
