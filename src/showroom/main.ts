@@ -7,6 +7,7 @@ import type { Lod } from '../cars/body/kit.ts';
 import { Bench, BENCH_MODES, type BenchInput, type BenchMode } from './bench.ts';
 import { initialLang, setLang, t, currentLang, type TextKey } from './i18n.ts';
 import { ContactShadow, StudioFloor, studioBackdrop, studioEnvironment, studioLights } from './studio.ts';
+import { REPOSITORY } from '../links.ts';
 
 const params = new URLSearchParams(location.search);
 setLang(params.get('lang') === 'en' ? 'en' : params.get('lang') === 'fr' ? 'fr' : initialLang());
@@ -200,7 +201,8 @@ function build(): void {
   ui.append(el('header', { class: 'head' }, el('h1', { textContent: t('title') }), el('p', { textContent: t('tagline') })));
   const lang = el('button', { type: 'button', class: 'lang', textContent: t('language'), onclick: () => { setLang(currentLang() === 'fr' ? 'en' : 'fr'); build(); } });
   lang.dataset.testid = 'lang';
-  ui.append(lang);
+  const source = el('a', { href: REPOSITORY, target: '_blank', rel: 'noopener', class: 'source', title: t('source.title'), textContent: t('source') });
+  ui.append(el('div', { class: 'links' }, source, lang));
 
   const list = el('div', { class: 'list' }, ...BODY_IDS.map((id) => chip(t(`car.${id}`), () => id === current, () => id !== current && setCar(id), `car-${id}`)));
   const paints = el('div', { class: 'paints' }, ...design.paints.map((q, i) => {

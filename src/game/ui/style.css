@@ -24,8 +24,9 @@ h1, h2, h3, p, dl, dd, dt { margin: 0; }
 .head { position: absolute; top: 18px; left: 24px; pointer-events: none !important; }
 .head h1 { font-size: 16px; font-weight: 650; letter-spacing: .01em; }
 .head p { color: var(--soft); font-size: 13px; max-width: 44ch; }
-.lang { position: absolute; top: 16px; right: 24px; color: var(--soft); padding: 4px 6px; }
-.lang:hover { color: var(--ink); }
+.links { position: absolute; top: 16px; right: 24px; display: flex; gap: 14px; }
+.links > * { color: var(--soft); padding: 4px 6px; text-decoration: none; }
+.links > :hover { color: var(--ink); }
 #home h2 { font-size: 13px; font-weight: 600; color: var(--soft); margin: 0 0 10px; }
 .maps { position: absolute; left: 24px; top: 84px; bottom: 24px; width: 312px; display: flex; flex-direction: column; }
 .maps .scroll { overflow-y: auto; scrollbar-width: thin; scrollbar-color: #6a6d71 transparent; display: flex; flex-direction: column; gap: 6px; padding-right: 6px; }
