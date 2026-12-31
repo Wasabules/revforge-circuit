@@ -52,7 +52,7 @@ function gpuName(gl: WebGLRenderingContext | WebGL2RenderingContext): string {
 const maps: MapKey[] = [...MAPS.map((m) => m.key), ...(MAPS.length === 0 || params.has('secours') ? [SPARE.key] : [])];
 
 function restore(): Kept {
-  const options: RaceOptions = { map: maps[0], body: 'compact', paint: 0, opponents: 0, pops: 'preset', quality: 'medium', settings: { ...DEFAULT_SETTINGS, aids: { ...DEFAULT_SETTINGS.aids } } };
+  const options: RaceOptions = { map: maps[0], body: 'compact', engines: {}, paint: 0, opponents: 0, pops: 'preset', quality: 'medium', settings: { ...DEFAULT_SETTINGS, aids: { ...DEFAULT_SETTINGS.aids } } };
   let volume = 0.8;
   // Une puce intégrée part du préréglage bas ; les autres, du moyen.
   const first = modestGpu(gpu) ? 'low' : 'medium';
@@ -76,6 +76,10 @@ function restore(): Kept {
   const car = params.get('car') as BodyId | null;
   if (car && BODY_IDS.includes(car)) options.body = car;
   if (!BODY_IDS.includes(options.body)) options.body = 'compact';
+  // Un moteur gardé d'une autre version, ou une adresse écrite à la main : ce qui n'existe pas s'ignore (`engineFor`).
+  if (typeof options.engines !== 'object' || options.engines === null) options.engines = {};
+  const engine = params.get('engine');
+  if (engine) options.engines[options.body] = engine;
   const quality = params.get('quality') as Quality | null;
   if (quality && ['low', 'medium', 'high'].includes(quality)) options.quality = quality;
   if (params.has('opponents')) options.opponents = Math.max(0, Math.min(7, Number(params.get('opponents')) || 0));

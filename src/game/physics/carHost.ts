@@ -2,7 +2,7 @@
 // À chaque pas, la brique véhicule de Revforge reçoit l'état de la caisse et le sol sous chaque roue, et rend la force et le couple à
 // appliquer dans ce même pas. Les chocs s'ajoutent entre les vitesses et les positions (world.ts).
 import type { Revforge, RevforgeVehicle, TyreName, VehicleInput, VehicleOutput } from '#revforge';
-import { physicsFor, presetOf, CAR_PRESETS } from '../../cars/library.ts';
+import { engineFor, physicsFor, presetOf } from '../../cars/library.ts';
 import type { BodyId, CarPhysics } from '../../cars/physics.ts';
 import type { GameMap } from '../../maps/types.ts';
 import { Body } from './body.ts';
@@ -15,6 +15,8 @@ export const GRAVITY = 9.81;
 
 export interface CarSetup {
   body: BodyId;
+  /** Le moteur, donc le préréglage (`CAR_ENGINES`) ; absent, celui d'origine. */
+  engine?: string;
   tyre?: TyreName;
   /** Les détonations à la coupure : celles du préréglage, ou un réglage de Revforge. */
   pops?: 'off' | 'light' | 'strong';
@@ -23,7 +25,7 @@ export interface CarSetup {
 
 /** La voiture demandée, au format de la bibliothèque : le préréglage tel quel, ou lui avec les réglages choisis. */
 export function vehicleOptions(setup: CarSetup): { preset: string; tyre?: TyreName } | { json: Record<string, unknown>; tyre?: TyreName } {
-  const preset = CAR_PRESETS[setup.body];
+  const preset = engineFor(setup.body, setup.engine);
   const tyre = setup.tyre ?? 'body';
   if (setup.pops === undefined) return { preset, tyre };
   return { json: { ...(presetOf(preset) as unknown as Record<string, unknown>), pops: setup.pops }, tyre };
@@ -63,7 +65,7 @@ export class CarHost {
     private map: GameMap,
   ) {
     this.vehicle = library.createVehicle(vehicleOptions(setup));
-    this.physics = physicsFor(library, this.vehicle, CAR_PRESETS[setup.body]);
+    this.physics = physicsFor(library, this.vehicle, engineFor(setup.body, setup.engine));
     this.shape = carShape(this.physics);
     const m = this.vehicle.mount;
     this.invSprung = 1 / m.sprungMassKg;

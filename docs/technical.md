@@ -12,11 +12,11 @@ model. Dimensions, tracks, wheelbase, wheels, ride height, suspension travel, ex
 
 ```bash
 npm ci
-npm run dev            # http://127.0.0.1:4190/: the showroom; /plateau.html: eight cars; /atelier.html: a bare car, for drawing
+npm run dev            # http://127.0.0.1:4195/: the showroom; /plateau.html: eight cars; /atelier.html: a bare car, for drawing
 npm run build          # checks the types, then builds dist/
-npm run preview        # serves dist/ on port 4190
+npm run preview        # serves dist/ on port 4195
 npm test               # meshes, wheel arches, linkages, dimensions, maps, physics, text: no browser
-npm run test:e2e       # Playwright smoke test of the built showroom, muted, port 4190 (REVFORGE_CIRCUIT_PORT picks another); after npm run build
+npm run test:e2e       # Playwright smoke test of the built showroom, muted, port 4195 (REVFORGE_CIRCUIT_PORT picks another); after npm run build
 npm run budget         # the table below
 node scripts/mesure-plateau.mjs 8        # frame time with eight cars (server running)
 node scripts/captures.mjs folder         # screenshots; node scripts/film.mjs banc.mp4 supercar bumps frontAxle for a film of the bench (ffmpeg)
@@ -69,6 +69,15 @@ car.setGhost(1); car.setExplode(1); car.setPaint(spec); car.dispose();
 
 `CarVisualState` (`src/cars/state.ts`) is all the drawing reads; a replay or another physics engine can fill it in itself.
 `CarOptions.shadowLod` (2): a nearby car's shadow is cast by a simpler level. Lamp glow is emissive: a bloom pass in the game will make it spill.
+
+### Engines
+
+A body has one design and as many engines as there are Revforge presets built for it: `CAR_ENGINES` (`src/cars/library.ts`) reads them from
+`presets.json`, the default one (`CAR_PRESETS`) first. A preset is a whole car: `physicsFor` gives its rims, tyres, drivetrain and exhaust outlets, and
+`Garage` builds a mesh for each distinct `CarPhysics`. The engine drawn under the see-through body follows the preset's layout and cylinder count.
+The electric preset is left out, since every design has an engine and an exhaust line. A new preset only needs its two `engine.<id>` texts
+(`src/game/ui/i18n.ts`); `tests/jeu-moteurs.test.ts` drives each one round the test ring. In a URL: `jeu.html?car=coupe&engine=iron_six_warhorse`.
+A best lap is kept per map, body and engine.
 
 ## The budget
 

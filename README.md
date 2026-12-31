@@ -13,6 +13,7 @@ This is the playable demo of the Revforge library. There are no audio samples, n
 ## What you can do
 
 - **Drive six cars**, from a 1.4-litre city car to an 8,900 rpm V12 supercar. Dimensions, suspension travel, steering, exhaust outlets and driver position come from the library, not from the artwork: what you see move is what is simulated.
+- **Change the engine.** Each body takes every Revforge preset built for it, 25 cars in all: the coupe goes from a carburetted twin-cam to a W12, by way of a twin-turbo straight six and its 2,000 hp drag version. The mass, wheels, tyres, gearbox and exhaust outlets come with the engine.
 - **Drive on ten maps**, all invented places: a 3.5 km circuit; a 6 km mountain pass with twelve hairpins; a 9.6 km coast road with a viaduct, an arcaded gallery and a tunnel; a night city after the rain, with cobbles, kerbs and a tunnel; a harbour gymkhana at dusk; a ploughed circuit on a frozen lake; a quarry; a 4 km gravel stage with three jumps; an airfield with a 2.2 km runway; and a proving ground (banked ring, cobbles, washboard, ramps, split-grip road).
 - **Feel the physics.** Each wheel has its own tyre, spring, damper and brake. Pavement edges, rumble strips, ruts, ice and wet patches are in the ground the tyres read, and the mesh you see samples that same ground.
 - **Look underneath.** Follow a wheel with a see-through body to watch the suspension work, or show the force, load and slip of each tyre.
@@ -29,7 +30,7 @@ The game is available in English and French.
 ```bash
 npm ci
 npm run build
-npm run preview        # then open http://127.0.0.1:4190/jeu.html
+npm run preview        # then open http://127.0.0.1:4195/jeu.html
 ```
 
 `npm run dev` serves the sources without building. The showroom is at the root, `plateau.html` shows eight cars at once, and `cartes.html` is the map viewer (dev server only).
@@ -49,6 +50,7 @@ On a laptop with two graphics chips, browsers usually pick the slower one; the *
 | T, L, N | Slow motion, headlights, mute |
 | R, Backspace | Back on track, restart |
 | Y | Autopilot |
+| Brake and throttle together, at a standstill | Launch control, on the cars that have it: let go of the brake to leave |
 | Esc or P | Pause and settings |
 
 A standard gamepad works (analogue triggers, left stick), and there is a basic touch mode.

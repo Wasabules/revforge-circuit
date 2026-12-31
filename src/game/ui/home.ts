@@ -5,6 +5,7 @@ import type { Revforge } from '#revforge';
 import { BODY_IDS, type BodyId, type CarPhysics } from '../../cars/physics.ts';
 import { CarModel } from '../../cars/car.ts';
 import { DESIGNS } from '../../cars/designs/index.ts';
+import { CAR_ENGINES, engineFor } from '../../cars/library.ts';
 import { StudioFloor, studioBackdrop, studioEnvironment, studioLights, ContactShadow } from '../../showroom/studio.ts';
 import { groundName, mapName, type MapKey } from '../maps.ts';
 import type { GameGarage } from '../render/garage.ts';
@@ -41,7 +42,8 @@ export class Home {
   private readonly turn = new THREE.Group();
   private readonly thumbs: { scene: THREE.Scene; model: CarModel | null; camera: THREE.PerspectiveCamera; slot: HTMLElement; body: BodyId }[] = [];
   private model: CarModel | null = null;
-  private shown: BodyId | null = null;
+  /** Le préréglage montré : une carrosserie change avec son moteur (jantes, sorties d'échappement). */
+  private shown: string | null = null;
   private angle = 0.65;
   private readonly infos = new Map<MapKey, MapInfo>();
   private readonly cards = new Map<MapKey, { card: HTMLButtonElement; canvas: HTMLCanvasElement; meta: HTMLElement }>();
@@ -52,6 +54,8 @@ export class Home {
   /** La voiture choisie est montrée : on peut préparer la carte. */
   settled = false;
   private readonly physics: Record<BodyId, CarPhysics>;
+  /** Une demande de vignette plus récente rend l'ancienne inutile. */
+  private readonly asked: Partial<Record<BodyId, string>> = {};
 
   constructor(private readonly d: HomeDeps) {
     const env = studioEnvironment(d.renderer);
@@ -59,7 +63,7 @@ export class Home {
     this.scene.add(this.floor.mesh, this.backdrop, this.shadow.mesh, this.turn);
     studioLights(this.scene);
     this.floor.mirror = true;
-    this.physics = Object.fromEntries(BODY_IDS.map((b) => [b, drawPhysics(d.library, b)])) as Record<BodyId, CarPhysics>;
+    this.physics = Object.fromEntries(BODY_IDS.map((b) => [b, drawPhysics(d.library, b, this.o.engines[b])])) as Record<BodyId, CarPhysics>;
     for (const body of BODY_IDS) {
       const scene = new THREE.Scene();
       scene.environment = env;
@@ -82,11 +86,7 @@ export class Home {
     const { garage } = this.d;
     const order = [this.o.body, ...BODY_IDS.filter((b) => b !== this.o.body)];
     await Promise.all(order.map(async (body, k) => {
-      await garage.load(this.physics[body], 2, 10 - k);
-      const thumb = this.thumbs.find((s) => s.body === body)!;
-      const paints = DESIGNS[body].paints;
-      thumb.model = new CarModel(this.physics[body], garage, { paint: paints[body === this.o.body ? this.o.paint % paints.length : 0], lod: 2, castShadow: false });
-      thumb.scene.add(thumb.model.root);
+      await this.thumb(body, 10 - k);
       if (body === this.o.body) void this.show();
       await garage.load(this.physics[body], 1, body === this.o.body ? 12 : 4 - k * 0.1);
       if (body === this.o.body) void this.show().then(() => {
@@ -97,16 +97,43 @@ export class Home {
     void garage.load(this.physics[this.o.body], 0, -1).then(() => this.show());
   }
 
+  /** La petite voiture d'une case, sur la physique du moteur choisi. */
+  private async thumb(body: BodyId, priority: number): Promise<void> {
+    const { garage } = this.d, p = this.physics[body];
+    this.asked[body] = p.preset.id;
+    await garage.load(p, 2, priority);
+    if (this.asked[body] !== p.preset.id) return;
+    const thumb = this.thumbs.find((s) => s.body === body)!;
+    const paints = DESIGNS[body].paints;
+    thumb.model?.dispose();
+    thumb.model = new CarModel(p, garage, { paint: paints[body === this.o.body ? this.o.paint % paints.length : 0], lod: 2, castShadow: false });
+    thumb.scene.add(thumb.model.root);
+  }
+
+  /** Un autre moteur sous le même capot : sa physique, son dessin, sa fiche. */
+  private fit(engine: string): void {
+    const { body } = this.o;
+    this.o.engines[body] = engine;
+    const p = this.physics[body] = drawPhysics(this.d.library, body, engine);
+    void this.thumb(body, 18);
+    void this.show();
+    this.spec();
+    void this.d.garage.load(p, 0, 8).then(() => this.refresh(p));
+    this.d.changed();
+  }
+
   /** La grande voiture, au meilleur niveau déjà là. */
   private async show(): Promise<void> {
     const { garage } = this.d, p = this.physics[this.o.body];
     if (!garage.has(p, 2)) await garage.load(p, 2, 20);
-    if (this.shown !== this.o.body) {
+    // On a choisi autre chose pendant la construction.
+    if (this.physics[this.o.body] !== p) return;
+    if (this.shown !== p.preset.id) {
       this.model?.dispose();
       const paints = DESIGNS[this.o.body].paints;
       this.model = new CarModel(p, garage, { paint: paints[this.o.paint % paints.length], lod: 2 });
       this.turn.add(this.model.root);
-      this.shown = this.o.body;
+      this.shown = p.preset.id;
     }
     const m = this.model!;
     m.setPaint(DESIGNS[this.o.body].paints[this.o.paint % DESIGNS[this.o.body].paints.length]);
@@ -121,7 +148,7 @@ export class Home {
 
   /** Un niveau plus fin vient d'arriver : la voiture montrée le prend. */
   private refresh(p: CarPhysics): void {
-    if (this.shown === p.body && this.visible) void this.show();
+    if (this.shown === p.preset.id && this.visible) void this.show();
   }
 
   private async describe(): Promise<void> {
@@ -258,6 +285,7 @@ export class Home {
     const cars = add('section', 'garage', root);
     const title = add('div', 'title', cars);
     this.el.name = add('h2', 'name', title);
+    this.el.engine = add('p', 'engine', title);
     this.el.spec = add('p', 'spec', title);
     this.el.paints = add('div', 'paints', title);
     const list = add('div', 'list', cars);
@@ -299,7 +327,7 @@ export class Home {
     choice(t('opponents'), [[0, '0'], [1, '1'], [2, '2'], [3, '3'], [7, '7']] as const, () => this.o.opponents, (v) => { this.o.opponents = v; });
     choice(t('gearbox'), [[false, t('gearbox.auto')], [true, t('gearbox.manual')]] as const, () => s.manual, (v) => { s.manual = v; });
     choice(t('mode'), (['normal', 'eco', 'sport', 'track', 'paddles'] as const).map((m) => [m, t(`mode.${m}`)] as [typeof m, string]), () => s.shiftMode as 'normal', (v) => { s.shiftMode = v; });
-    choice(t('tyres'), (['body', 'touring', 'summer', 'sport', 'semislick'] as const).map((m) => [m, t(`tyre.${m}`)] as [typeof m, string]), () => s.tyre as 'body', (v) => { s.tyre = v; });
+    choice(t('tyres'), (['body', 'touring', 'summer', 'sport', 'semislick', 'drag'] as const).map((m) => [m, t(`tyre.${m}`)] as [typeof m, string]), () => s.tyre as 'body', (v) => { s.tyre = v; });
     choice(t('pops'), (['preset', 'off', 'light', 'strong'] as const).map((m) => [m, t(`pops.${m}`)] as [typeof m, string]), () => this.o.pops, (v) => { this.o.pops = v; });
     const aids = add('div', 'choice', panel);
     add('span', 'what', aids, t('aids'));
@@ -343,14 +371,28 @@ export class Home {
     this.sheet();
   }
 
-  /** La fiche de la voiture choisie, de la physique. */
-  private sheet(): void {
+  /** Ce que le moteur change à la fiche : la transmission et la masse, de la physique. */
+  private spec(): void {
     const p = this.physics[this.o.body];
     const v = this.d.library.createVehicle({ preset: p.preset.id });
     const mass = v.mount.massKg;
     v.destroy();
+    this.el.spec.textContent = [t(`drive.${p.drive}` as TextKey), `${fixed(mass, 0)} kg`].join(' · ');
+  }
+
+  /** La fiche de la voiture choisie : son nom, son moteur, ses teintes. */
+  private sheet(): void {
     this.el.name.textContent = t(`car.${this.o.body}` as TextKey);
-    this.el.spec.textContent = [t(`engine.${this.o.body}` as TextKey), t(`drive.${p.drive}` as TextKey), `${fixed(mass, 0)} kg`].join(' · ');
+    const engines = CAR_ENGINES[this.o.body], name = (id: string): string => t(`engine.${id}` as TextKey);
+    if (engines.length > 1) {
+      const select = document.createElement('select');
+      select.setAttribute('aria-label', t('engine'));
+      for (const id of engines) select.append(new Option(name(id), id));
+      select.value = engineFor(this.o.body, this.o.engines[this.o.body]);
+      select.addEventListener('change', () => this.fit(select.value));
+      this.el.engine.replaceChildren(select);
+    } else this.el.engine.textContent = name(engines[0]);
+    this.spec();
     this.el.paints.replaceChildren(...DESIGNS[this.o.body].paints.map((paint, k) => {
       const b = document.createElement('button');
       const hex = (c: number): string => `#${c.toString(16).padStart(6, '0')}`;

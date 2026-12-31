@@ -13,6 +13,7 @@ C'est la démo jouable de la bibliothèque Revforge. Il n'y a ni échantillon so
 ## Ce qu'on peut faire
 
 - **Conduire six voitures**, de la citadine 1,4 l à la supercar V12 de 8 900 tr/min. Les dimensions, les débattements, la direction, les sorties d'échappement et la place du conducteur viennent de la bibliothèque, pas du dessin : ce qui bouge à l'écran est ce qui est simulé.
+- **Changer de moteur.** Chaque carrosserie prend tous les préréglages de Revforge qui lui vont, 25 voitures en tout : le coupé va du quatre cylindres à carburateurs au W12, en passant par un six en ligne biturbo et sa version de dragster de 2 000 ch. La masse, les jantes, les pneus, la boîte et les sorties d'échappement viennent avec le moteur.
 - **Rouler sur dix cartes**, toutes inventées : un circuit de 3,5 km ; un col de 6 km à douze lacets ; une route côtière de 9,6 km avec un viaduc, une galerie à arcades et un tunnel ; une ville de nuit après la pluie, ses pavés, ses trottoirs et son tunnel ; un port et son gymkhana au crépuscule ; un circuit déneigé sur un lac gelé ; une carrière ; une spéciale de gravier de 4 km à trois sauts ; un aérodrome et sa piste de 2,2 km ; un centre d'essais (anneau relevé, pavés, tôle ondulée, rampes, route à moitié mouillée).
 - **Sentir la physique.** Chaque roue a son pneu, son ressort, son amortisseur et son frein. Les bordures, les vibreurs, les ornières, la glace et les parties mouillées sont dans le sol que lisent les pneus, et le maillage dessiné échantillonne ce même sol.
 - **Regarder dessous.** Suivre une roue, carrosserie transparente, pour voir travailler la suspension, ou afficher la force, la charge et le glissement de chaque pneu.
@@ -29,7 +30,7 @@ Le jeu existe en anglais et en français.
 ```bash
 npm ci
 npm run build
-npm run preview        # puis ouvrir http://127.0.0.1:4190/jeu.html
+npm run preview        # puis ouvrir http://127.0.0.1:4195/jeu.html
 ```
 
 `npm run dev` sert les sources sans construire. Le showroom est à la racine, `plateau.html` montre huit voitures, et `cartes.html` est le visualiseur de cartes (serveur de développement seulement).
@@ -49,6 +50,7 @@ Sur un portable à deux cartes graphiques, les navigateurs prennent souvent la p
 | T, L, N | Ralenti, phares, couper le son |
 | R, Retour arrière | Retour sur la piste, recommencer |
 | Y | Pilote automatique |
+| Frein et accélérateur ensemble, à l'arrêt | Launch control, sur les voitures qui l'ont : lâcher le frein pour partir |
 | Échap ou P | Pause et réglages |
 
 Une manette standard marche (gâchettes progressives, stick gauche), et il y a un mode tactile sommaire.

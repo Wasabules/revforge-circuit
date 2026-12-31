@@ -13,17 +13,32 @@ export const CAR_PRESETS: Readonly<Record<BodyId, string>> = {
   retro: 'retro_coupe',
 };
 
+const ALL = presets as unknown as PresetCar[];
+
+/**
+ * Les moteurs de chaque carrosserie : les préréglages de Revforge qui la portent, celui d'origine d'abord. Un préréglage est une voiture entière : sa
+ * masse, ses jantes, ses pneus, sa transmission et ses sorties d'échappement viennent avec son moteur. L'électrique manque : le dessin met à toutes les
+ * voitures un moteur et une ligne d'échappement.
+ */
+export const CAR_ENGINES = Object.fromEntries(BODY_IDS.map((body) => {
+  const own = ALL.filter((p) => p.body === body && !p.electric && p.id !== CAR_PRESETS[body]).map((p) => p.id);
+  return [body, [CAR_PRESETS[body], ...own]];
+})) as unknown as Readonly<Record<BodyId, readonly string[]>>;
+
+/** Le préréglage d'une voiture : le moteur demandé s'il va à sa carrosserie, sinon celui d'origine. */
+export const engineFor = (body: BodyId, engine?: string): string => (engine !== undefined && CAR_ENGINES[body].includes(engine) ? engine : CAR_PRESETS[body]);
+
 export const loadLibrary = (source?: WasmSource): Promise<Revforge> => loadRevforge(source);
 
 export function presetOf(id: string): PresetCar {
-  const p = (presets as unknown as PresetCar[]).find((c) => c.id === id);
+  const p = ALL.find((c) => c.id === id);
   if (!p) throw new Error(`préréglage inconnu : ${id}`);
   return p;
 }
 
 /** La physique d'une voiture : le montage de la brique véhicule, et les sorties d'échappement de son préréglage. */
-export function readPhysics(library: Revforge, body: BodyId): { physics: CarPhysics; vehicle: RevforgeVehicle } {
-  const id = CAR_PRESETS[body];
+export function readPhysics(library: Revforge, body: BodyId, engine?: string): { physics: CarPhysics; vehicle: RevforgeVehicle } {
+  const id = engineFor(body, engine);
   const vehicle = library.createVehicle({ preset: id });
   return { physics: physicsFor(library, vehicle, id), vehicle };
 }

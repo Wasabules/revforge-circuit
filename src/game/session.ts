@@ -1,7 +1,7 @@
 // Une partie à l'écran : la carte, les voitures, les caméras, les effets, le tableau de bord, à la cadence de l'image ; la physique est ailleurs.
 import * as THREE from 'three';
-import type { RevforgeVehicle, Revforge } from '#revforge';
-import { CAR_PRESETS, physicsFor } from '../cars/library.ts';
+import type { Revforge } from '#revforge';
+import { CAR_PRESETS, engineFor, readPhysics } from '../cars/library.ts';
 import { DESIGNS } from '../cars/designs/index.ts';
 import type { BodyId, CarPhysics } from '../cars/physics.ts';
 import { detailTexture, noiseTexture } from '../maps/scene/textures.ts';
@@ -30,6 +30,8 @@ export type Quality = 'low' | 'medium' | 'high';
 export interface RaceOptions {
   map: MapKey;
   body: BodyId;
+  /** Le moteur choisi pour chaque carrosserie ; absent, celui d'origine. */
+  engines: Partial<Record<BodyId, string>>;
   paint: number;
   opponents: number;
   pops: 'preset' | 'off' | 'light' | 'strong';
@@ -44,15 +46,16 @@ const FIXED = new URLSearchParams(location.search).has('fixe');
 /** L'échelle automatique ne descend pas sous cette part des pixels de l'écran, en long et en large. */
 const LEAST_SCALE = 0.5;
 
-/** La physique du dessin d'une carrosserie, lue une fois. */
-const physicsCache = new Map<BodyId, CarPhysics>();
-export function drawPhysics(library: Revforge, body: BodyId): CarPhysics {
-  let p = physicsCache.get(body);
+/** La physique du dessin d'une carrosserie avec ce moteur, lue une fois. */
+const physicsCache = new Map<string, CarPhysics>();
+export function drawPhysics(library: Revforge, body: BodyId, engine?: string): CarPhysics {
+  const preset = engineFor(body, engine);
+  let p = physicsCache.get(preset);
   if (!p) {
-    const v: RevforgeVehicle = library.createVehicle({ preset: CAR_PRESETS[body] });
-    p = physicsFor(library, v, CAR_PRESETS[body]);
-    v.destroy();
-    physicsCache.set(body, p);
+    const { physics, vehicle } = readPhysics(library, body, preset);
+    vehicle.destroy();
+    p = physics;
+    physicsCache.set(preset, p);
   }
   return p;
 }
@@ -77,7 +80,11 @@ export class Frames {
   }
 }
 
-const bestKey = (o: RaceOptions, route: number): string => `revforge-circuit.best.${o.map}.${o.body}.${route}`;
+/** Un meilleur tour vaut pour une carte, une voiture et son moteur ; celui d'origine garde la clé d'avant qu'on puisse en changer. */
+const bestKey = (o: RaceOptions, route: number): string => {
+  const engine = engineFor(o.body, o.engines[o.body]);
+  return `revforge-circuit.best.${o.map}.${engine === CAR_PRESETS[o.body] ? o.body : `${o.body}.${engine}`}.${route}`;
+};
 /** Les tracés dont on garde un meilleur tour. */
 const ROUTES = 4;
 
@@ -169,12 +176,12 @@ export class Session {
   private async load(library: Revforge, maps: MapCache, step: (key: TextKey, share: number) => void): Promise<void> {
     const { options: o, scene, garage } = this;
     step('loadingMap', 0.1);
-    const setups: CarSetup[] = [{ body: o.body, pops: o.pops === 'preset' ? undefined : o.pops, paint: o.paint }];
+    const setups: CarSetup[] = [{ body: o.body, engine: engineFor(o.body, o.engines[o.body]), pops: o.pops === 'preset' ? undefined : o.pops, paint: o.paint }];
     for (let k = 0; k < o.opponents; k++) setups.push({ body: OTHERS[k % OTHERS.length], paint: k + 1 });
     // La physique se prépare pendant que la page fait le décor.
     const physicsReady = this.client.init({ type: 'init', wasm: null, map: o.map, cars: setups, settings: o.settings, best: loadBest(o), opponents: o.opponents, skill: o.skill ?? 0.92 });
-    for (const c of setups) this.physics.push(drawPhysics(library, c.body));
-    const models = Promise.all(setups.map((c, k) => CarView.prepare(garage, drawPhysics(library, c.body), k === 0 ? 0 : 1, k === 0 ? 20 : 10 - k)));
+    for (const c of setups) this.physics.push(drawPhysics(library, c.body, c.engine));
+    const models = Promise.all(setups.map((c, k) => CarView.prepare(garage, drawPhysics(library, c.body, c.engine), k === 0 ? 0 : 1, k === 0 ? 20 : 10 - k)));
     const ground = await maps.ground(o.map);
     step('loadingMap', 0.35);
     await nextFrame();
@@ -233,6 +240,7 @@ export class Session {
     this.renderer.render(scene, this.camera);
     await nextFrame();
     step('ready', 1);
+    if (this.physics[0].preset.launchRpm !== undefined) this.hud.say(t('hud.launch'), 7);
     this.client.send({ type: 'pause', paused: false });
     this.sound.setQuiet(false);
   }
@@ -442,7 +450,7 @@ export class Session {
     const v = this.client.view, o = carAt(0);
     return {
       time: v[HEAD.time], position: [v[o], v[o + 1], v[o + 2]], speedKmh: v[o + CAR.speed] * 3.6, rpm: v[o + CAR.rpm], gear: v[o + CAR.gear],
-      camera: this.rig.mode, cars: v[HEAD.cars], lap: v[HEAD.lapTime], gate: v[HEAD.gate], laps: v[HEAD.laps], map: this.options.map, body: this.options.body,
+      camera: this.rig.mode, cars: v[HEAD.cars], lap: v[HEAD.lapTime], gate: v[HEAD.gate], laps: v[HEAD.laps], map: this.options.map, body: this.options.body, engine: this.physics[0].preset.id,
       lod: this.cars[0].model.lod, dark: this.dark, brightness: this.brightness, scale: this.graphics.scale * this.dynamic.share, rescues: v[o + CAR.rescues], starved: this.client.starved, frames: this.client.frames,
       cameraAt: this.camera.position.toArray(), graphics: { ...this.graphics, inside: this.pipeline.resolution.toArray(), screen: this.pipeline.screen.toArray(), gpuMs: this.gpu.ms },
     };

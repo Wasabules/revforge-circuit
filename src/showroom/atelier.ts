@@ -18,7 +18,7 @@ renderer.shadowMap.type = THREE.PCFShadowMap;
 const scene = new THREE.Scene();
 scene.environment = studioEnvironment(renderer);
 const lib = await loadLibrary(new URL('../../vendor/revforge/revforge.wasm', import.meta.url));
-const { physics } = readPhysics(lib, id);
+const { physics } = readPhysics(lib, id, q.get('engine') ?? undefined);
 const garage = new Garage();
 const car = new CarModel(physics, garage, { lod: Number(q.get('lod') ?? 0) as 0, shadowLod: 0, paint: { ...DESIGNS[id].paints[Number(q.get('paint') ?? 0)] } });
 car.setPose([physics.offset[0], 0, physics.offset[2]], [1, 0, 0, 0]);

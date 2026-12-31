@@ -45,6 +45,9 @@ export interface PresetCar {
   rimInch?: number;
   aspiration?: string;
   routing?: string;
+  electric?: boolean;
+  /** Le régime que tient le launch control ; absent, la voiture n'en a pas. */
+  launchRpm?: number;
 }
 
 export interface Outlet {

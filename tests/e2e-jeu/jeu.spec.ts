@@ -1,7 +1,7 @@
 // La fumée du jeu : l'accueil, une partie au clavier, les caméras, la pause, une autre voiture, une autre carte, sans erreur de console.
 import { expect, test, type Page } from '@playwright/test';
 
-interface Report { speedKmh: number; time: number; camera: string; body: string; map: string; position: number[]; frames: number; cars: number; rescues: number }
+interface Report { speedKmh: number; time: number; camera: string; body: string; engine: string; map: string; position: number[]; frames: number; cars: number; rescues: number }
 const report = (page: Page): Promise<Report> => page.evaluate(() => (globalThis as unknown as { game: { report(): unknown } }).game.report()) as Promise<Report>;
 const ready = (page: Page): Promise<unknown> => page.waitForFunction(() => (globalThis as unknown as { game?: unknown }).game, null, { timeout: 90_000 });
 const racing = (page: Page): Promise<unknown> => page.waitForFunction(() => {
@@ -205,5 +205,43 @@ test('chaque anticrénelage rend la même image, en plus ou moins lisse, sans er
     expect(m.error, aa).toBe(0);
     m.rgb.forEach((v, c) => expect(Math.abs(v - base.rgb[c]), `${aa} à ${scale}, ${'rvb'[c]}`).toBeLessThan(2.5));
   }
+  expect(errors).toEqual([]);
+});
+
+test('changer de moteur : la liste, la fiche, la partie, et l’aide au départ arrêté', async ({ page }) => {
+  const errors = watch(page);
+  await page.goto('jeu.html?secours&nopause=1&quality=low');
+  await ready(page);
+  await page.locator('[data-map="secours"]').click();
+  await page.locator('[data-car="van"]').click();
+  // Un seul moteur pour le fourgon : rien à choisir.
+  await expect(page.locator('.garage .engine select')).toHaveCount(0);
+  await expect(page.locator('.garage .engine')).toHaveText(/diesel/);
+  await page.locator('[data-car="coupe"]').click();
+  const select = page.locator('.garage .engine select');
+  await expect(select).toHaveValue('v8_cross_plane');
+  const before = await page.locator('.garage .spec').textContent();
+  await select.selectOption('iron_six_warhorse');
+  await expect(page.locator('.garage .spec')).not.toHaveText(before!);
+  // Le choix reste avec la carrosserie, d'une voiture à l'autre et d'une visite à l'autre.
+  await page.locator('[data-car="city"]').click();
+  await expect(select).toHaveValue('city_14');
+  await page.reload();
+  await ready(page);
+  await page.locator('[data-car="coupe"]').click();
+  await expect(select).toHaveValue('iron_six_warhorse');
+  await page.locator('#home > .go').click();
+  await racing(page);
+  expect((await report(page)).engine).toBe('iron_six_warhorse');
+  await expect(page.locator('.notice')).toHaveText(/launch control/i);
+  await page.keyboard.down('ArrowDown');
+  await page.keyboard.down('ArrowUp');
+  await expect(page.locator('.notice')).toHaveText(/let go of the brake$/, { timeout: 10_000 });
+  await page.waitForTimeout(1500);
+  expect(Math.abs((await report(page)).speedKmh)).toBeLessThan(3);
+  await page.keyboard.up('ArrowDown');
+  await page.waitForTimeout(3000);
+  expect((await report(page)).speedKmh).toBeGreaterThan(20);
+  await page.keyboard.up('ArrowUp');
   expect(errors).toEqual([]);
 });
