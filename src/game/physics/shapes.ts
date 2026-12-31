@@ -62,6 +62,8 @@ export interface PropShape extends Shape {
   base: number;
   friction: number;
   restitution: number;
+  /** Ce qu'il lui faut des petits frottements qui endorment un objet lent (1 : tous) ; un domino en garde peu, sinon il hésite au lieu de tomber. */
+  settle: number;
 }
 
 function ring(out: number[], n: number, radius: number, z: number, r: number): void {
@@ -70,11 +72,11 @@ function ring(out: number[], n: number, radius: number, z: number, r: number): v
 
 /** Les dimensions de chaque objet, celles que dessine `src/maps/scene/props.ts` : la base est au sol, au point de la carte. */
 export const PROP_SHAPES: Readonly<Record<Prop['kind'], PropShape>> = (() => {
-  const make = (mass: number, half: [number, number, number], base: number, fill: (out: number[]) => void, friction: number, restitution: number): PropShape => {
+  const make = (mass: number, half: [number, number, number], base: number, fill: (out: number[]) => void, friction: number, restitution: number, settle = 1): PropShape => {
     const out: number[] = [];
     fill(out);
     const [x, y, z] = half;
-    return { mass, inertia: [(mass / 3) * (y * y + z * z), (mass / 3) * (x * x + z * z), (mass / 3) * (x * x + y * y)], base, boxes: [], balls: Float64Array.from(out), count: out.length / 4, lower: out.length / 4, friction, restitution };
+    return { mass, inertia: [(mass / 3) * (y * y + z * z), (mass / 3) * (x * x + z * z), (mass / 3) * (x * x + y * y)], base, boxes: [], balls: Float64Array.from(out), count: out.length / 4, lower: out.length / 4, friction, restitution, settle };
   };
   return {
     // Un cône de chantier, 50 cm, lesté en bas.
@@ -99,6 +101,23 @@ export const PROP_SHAPES: Readonly<Record<Prop['kind'], PropShape>> = (() => {
       for (const x of [-0.17, 0.17]) for (const y of [-0.58, 0.58]) o.push(x, y, -0.47, 0.03);
       o.push(0, 0, 0.1, 0.1);
     }, 0.5, 0.15),
+    // Une quille géante en plastique soufflé, 2,2 m, lestée du bas.
+    pin: make(9, [0.26, 0.26, 0.8], 0.8, (o) => {
+      ring(o, 4, 0.2, 0.06 - 0.8, 0.06);
+      o.push(0, 0, 0.72 - 0.8, 0.36, 0, 0, 1.24 - 0.8, 0.24, 0, 0, 1.58 - 0.8, 0.15, 0, 0, 1.98 - 0.8, 0.2);
+    }, 0.45, 0.35),
+    // Un ballon de 1,8 m : une peau, de l'air (l'inertie d'une sphère creuse, 2/3·m·r², est celle de ce cube plein).
+    ball: make(6, [0.9, 0.9, 0.9], 0.9, (o) => o.push(0, 0, 0, 0.9), 0.6, 0.72),
+    // Une caisse en carton de 90 cm : huit coins, et le milieu pour que rien n'y entre. Les coins sont au quart d'un pas de 93 cm : en quinconce comme en
+    // colonne, ceux d'une caisse tombent sur ceux de dessous.
+    crate: make(5, [0.45, 0.45, 0.45], 0.45, (o) => {
+      for (const x of [-1, 1]) for (const y of [-1, 1]) for (const z of [-1, 1]) o.push(0.2325 * x, 0.2325 * y, 0.2325 * z, 0.2175);
+      o.push(0, 0, 0, 0.43);
+    }, 0.55, 0.1),
+    // Un domino en mousse : 50 cm d'épaisseur, 1,4 m de large, 2,5 m de haut. Ses boules se touchent : rien ne passe entre elles.
+    domino: make(12, [0.25, 0.7, 1.25], 1.25, (o) => {
+      for (let k = -2; k <= 2; k++) for (const y of [-0.45, 0.45]) o.push(0, y, 0.5 * k, 0.25);
+    }, 0.8, 0.1, 0.3),
   };
 })();
 
