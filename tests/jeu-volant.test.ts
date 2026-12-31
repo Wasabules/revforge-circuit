@@ -17,7 +17,7 @@ const LOOK = 1;
 /** Une moto met plus de temps à se coucher qu'une voiture à braquer : on y regarde plus loin. */
 const LOOK_BIKE = 1.7;
 
-async function lap(map: GameMap, body: (typeof BODY_IDS)[number], pace: number): Promise<{ seconds: number; wide: number; rescues: number; slide: number; jerk: number }> {
+async function lap(map: GameMap, body: (typeof BODY_IDS)[number], pace: number): Promise<{ seconds: number; wide: number; rescues: number; slide: number; jerk: number; backs: number }> {
   const s = new Simulation(await library(), map, { cars: [{ body }], settings: { ...DEFAULT_SETTINGS } });
   const route = map.routes[0];
   // Le premier départ d'une carte n'est pas toujours sur son tracé (le bac à sable commence au milieu de sa place).
@@ -25,7 +25,7 @@ async function lap(map: GameMap, body: (typeof BODY_IDS)[number], pace: number):
   if (start > 0) s.command({ name: 'start', spawn: start });
   const l = racingLine(map, route);
   const at = (k: number): number => ((k % l.n) + l.n) % l.n;
-  let index = 0, wide = 0, slide = 0, jerk = 0, last = 0;
+  let index = 0, wide = 0, slide = 0, jerk = 0, last = 0, stuck = 0, back = 0, backs = 0;
   const queue: { t: number; steer: number; throttle: number; brake: number }[] = [];
   const c = s.player;
   for (let t = 0; t < 400 && s.chrono!.laps < 1; t += STEP) {
@@ -59,7 +59,15 @@ async function lap(map: GameMap, body: (typeof BODY_IDS)[number], pace: number):
     const target = Math.min(l.speed[near], l.speed[at(near + 1)]) * pace;
     // Sur ce qui glisse (l.grip), il corrige plus tôt, et lève le pied dès que l'arrière part (dans une épingle au pas, la caisse est de travers sans glisser).
     const firm = 0.9 * Math.min(1, 0.25 + 0.75 * l.grip[near]), sliding = l.grip[near] < 0.8 && Math.abs(c.rearSlip) > 0.09;
-    queue.push({ t: t + REACTION, steer: e > firm ? 1 : e < -firm ? -1 : 0, throttle: v < target && !sliding ? 1 : 0, brake: v > target + 0.6 && !sliding ? 1 : 0 });
+    // Planté dans un bourrelet, gaz ouverts, il recule un instant et repart, comme un joueur.
+    stuck = Math.abs(v) < 0.5 && t > 5 && back <= 0 && !c.out.rider?.fallen ? stuck + STEP : 0;
+    if (stuck > 2) {
+      back = 2.5;
+      backs++;
+    }
+    back -= STEP;
+    if (back > 0) queue.push({ t: t + REACTION, steer: 0, throttle: 0, brake: 1 });
+    else queue.push({ t: t + REACTION, steer: e > firm ? 1 : e < -firm ? -1 : 0, throttle: v < target && !sliding ? 1 : 0, brake: v > target + 0.6 && !sliding ? 1 : 0 });
     while (queue.length && queue[0].t <= t) Object.assign(s.input, queue.shift());
     s.step();
     slide = Math.max(slide, Math.abs(c.out.sideslip));
@@ -67,7 +75,7 @@ async function lap(map: GameMap, body: (typeof BODY_IDS)[number], pace: number):
     if (t > 2) jerk = Math.max(jerk, Math.abs(acc - last));
     last = acc;
   }
-  const out = { seconds: s.chrono!.last, wide, rescues: s.seats[0].rescues, slide: (slide * 180) / Math.PI, jerk };
+  const out = { seconds: s.chrono!.last, wide, rescues: s.seats[0].rescues, backs, slide: (slide * 180) / Math.PI, jerk };
   s.destroy();
   return out;
 }
@@ -95,6 +103,8 @@ for (const entry of Object.values(registry).flatMap((m) => m.MAPS ?? [])) {
       // Sur la glace, le bord est un bourrelet de neige : on y mord sans s'y arrêter.
       expect(r.wide, body).toBeLessThan(entry.id === 'lac' ? 5 : 3);
       // Une moto qui touche un trottoir de la ville peut tomber, une fois.
+      // Sur la glace, une moto n'a pas toujours de quoi grimper le bourrelet : elle recule une fois.
+      expect(r.backs, body).toBeLessThanOrEqual(body === 'motorcycle' && entry.id === 'lac' ? 1 : 0);
       expect(r.rescues, body).toBeLessThanOrEqual(body === 'motorcycle' && entry.id === 'ville' ? 1 : 0);
     }
   }, 240_000);
