@@ -1,9 +1,10 @@
-// Aucun départ des deux cartes ne finit contre un mur : de chaque point de départ, avec toutes les carrosseries pilotées sur la grille.
+// Aucun départ de ces cartes ne finit contre un mur : de chaque point de départ, avec toutes les carrosseries pilotées sur la grille.
 import { describe, expect, test } from 'vitest';
 import { BODY_IDS } from '../src/cars/index.ts';
 import { STEP } from '../src/game/physics/world.ts';
 import { Statics } from '../src/game/physics/statics.ts';
 import { DEFAULT_SETTINGS, Simulation } from '../src/game/sim/simulation.ts';
+import { buildBac } from '../src/maps/bac/map.ts';
 import { buildCarriere } from '../src/maps/carriere/map.ts';
 import { buildLac } from '../src/maps/lac/map.ts';
 import type { GameMap } from '../src/maps/types.ts';
@@ -24,7 +25,7 @@ function wallDistance(map: GameMap, x: number, y: number, z: number): number {
   return best;
 }
 
-describe.each([['lac', buildLac], ['carriere', buildCarriere]] as const)('%s, les départs', (id, build) => {
+describe.each([['lac', buildLac], ['carriere', buildCarriere], ['bac', buildBac]] as const)('%s, les départs', (id, build) => {
   const map = build();
   test('devant chaque départ, 25 m sans mur ni tronc', () => {
     const statics = new Statics(map);
