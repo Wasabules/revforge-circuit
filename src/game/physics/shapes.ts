@@ -48,6 +48,20 @@ function bikeShape(p: CarPhysics): Shape {
   return { boxes: [box(-1.02, 1.02, 0.17, 0.22, 0.98, 0.12), box(-0.45, 0.25, 0.26, 0.8, 1.52, 0.16)], balls, count: balls.length / 4, lower: low.length / 4 };
 }
 
+/** Un scooter et son pilote, assis droit : les mêmes points, à ses cotes (src/cars/open/scooter.ts). */
+function scooterShape(p: CarPhysics): Shape {
+  const off = p.offset;
+  const box = (x0: number, x1: number, y: number, z0: number, z1: number, r: number): RoundBox => ({ c: [0.5 * (x0 + x1) - off[0], 0, 0.5 * (z0 + z1) - off[2]], h: [0.5 * (x1 - x0), y, 0.5 * (z1 - z0)], r });
+  const at = (x: number, y: number, z: number, r: number): number[] => [x - off[0], y, z - off[2], r];
+  const low = [...at(0.2, 0, 0.23, 0.05), ...at(-0.05, 0, 0.23, 0.05)];
+  const high: number[] = [];
+  for (const y of [-1, 1]) high.push(...at(0.1, y * 0.15, 0.27, 0.04), ...at(0.21, y * 0.28, 0.99, 0.04), ...at(-0.5, y * 0.13, 0.6, 0.05), ...at(-0.28, y * 0.2, 1.24, 0.1));
+  high.push(...at(p.axleX[0] + p.tyreRadius[0] - 0.05, 0, p.wheelZ[0], 0.05), ...at(p.axleX[1] - p.tyreRadius[1] + 0.05, 0, p.wheelZ[1], 0.05));
+  high.push(...at(0.38, 0, 0.62, 0.08), ...at(-0.72, 0, 0.7, 0.06), ...at(-0.22, 0, 1.44, 0.13));
+  const balls = Float64Array.from([...low, ...high]);
+  return { boxes: [box(p.rear + 0.02, p.front - 0.02, 0.17, 0.22, 0.8, 0.12), box(-0.52, 0.3, 0.26, 0.7, 1.55, 0.16)], balls, count: balls.length / 4, lower: low.length / 4 };
+}
+
 /** Une monoplace : une coque basse et étroite entre ses roues, un nez, et ses deux ailerons. Son fond passe à trois centimètres de la route. */
 function formulaShape(p: CarPhysics): Shape {
   const off = p.offset;
@@ -69,6 +83,7 @@ function formulaShape(p: CarPhysics): Shape {
 
 export function carShape(p: CarPhysics): Shape {
   if (p.body === 'motorcycle') return bikeShape(p);
+  if (p.body === 'scooter') return scooterShape(p);
   if (p.body === 'formula') return formulaShape(p);
   const bottom = clearance(p);
   const tall = p.body === 'van';

@@ -1,7 +1,7 @@
 // Le tableau de bord : régime, rapport, vitesse, chronomètre, écart, mini-carte, forces des pneus. Chaque chiffre est lu dans la simulation.
 import { GROUNDS, STATE_FLAGS } from '#revforge';
 import type { GameMap } from '../../maps/types.ts';
-import type { CarPhysics } from '../../cars/physics.ts';
+import { isTwoWheeler, type CarPhysics } from '../../cars/physics.ts';
 import { CAR, HEAD, WHEEL, carAt, wheelAt } from '../sim/protocol.ts';
 import { fixed, lapTime, signed, t, type TextKey } from './i18n.ts';
 
@@ -143,6 +143,11 @@ export class Hud {
     this.path = { base, scale: scale * dpr, x: (size * dpr) / 2 - cx * scale * dpr, y: (size * dpr) / 2 + cy * scale * dpr };
   }
 
+  /** Deux poulies n'ont pas de rapports : des galets n'en montrent jamais, une courroie commandée seulement quand on les choisit ou qu'elle les simule. */
+  private steps(p: CarPhysics, manual: boolean, mode: TextKey): boolean {
+    return p.preset.boxKind === 'rollers' ? false : p.preset.boxKind === 'cvt' ? manual || (mode !== 'mode.normal' && mode !== 'mode.eco') : true;
+  }
+
   update(v: Float64Array, physics: CarPhysics, state: HudState, now: number): void {
     this.cluster.classList.toggle('bike', state.bike);
     this.drawDial(v, state.bike);
@@ -152,7 +157,7 @@ export class Hud {
     const speed = Math.abs(v[o + CAR.speed]) * 3.6;
     put(this.speed, fixed(Math.floor(speed + 0.5), 0));
     const gear = v[o + CAR.gear], manual = v[o + CAR.manual] > 0;
-    put(this.gear, v[o + CAR.reversing] > 0 || gear < 0 ? 'R' : gear === 0 ? 'N' : String(gear));
+    put(this.gear, v[o + CAR.reversing] > 0 || gear < 0 ? 'R' : gear === 0 ? 'N' : this.steps(physics, manual, state.mode) ? String(gear) : 'D');
     put(this.mode, manual ? t('gearbox.manual') : t(state.mode));
     const aids = v[o + CAR.aids];
     this.lights.abs.classList.toggle('on', (aids & 1) !== 0);
@@ -318,9 +323,9 @@ export class Hud {
     g.fill();
     const o = carAt(0);
     const font = (px: number, weight = 400): string => `${weight} ${px}px "Inter", system-ui, sans-serif`;
+    const bike = isTwoWheeler(physics.body);
     let total = 0;
-    for (let i = 0; i < 4; i++) total += v[wheelAt(0, i) + WHEEL.load] * (physics.body === 'motorcycle' ? 0.5 : 1);
-    const bike = physics.body === 'motorcycle';
+    for (let i = 0; i < 4; i++) total += v[wheelAt(0, i) + WHEEL.load] * (bike ? 0.5 : 1);
     for (let i = 0; i < 4; i += bike ? 2 : 1) {
       const w = wheelAt(0, i);
       const x = 16 + (bike ? 78 : (i % 2) * 156), y = 14 + Math.floor(i / 2) * 136;

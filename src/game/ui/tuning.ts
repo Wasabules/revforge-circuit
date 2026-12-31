@@ -3,8 +3,8 @@
 import { isOpen, type BodyId, type CarPhysics } from '../../cars/physics.ts';
 import { presetOf } from '../../cars/library.ts';
 import {
-  BOXES, BOX_KEYS, CHOICES, GEARS, NUMBERS, PISTON_LIMIT, RATIO, SECTIONS, SECTION_IDS, SWITCHES, baseOf, boundsOf, boxOf, changedIn, changesOf, configOf, cylindersOf, gearRatios, isChanged, isDiesel, isRotary, isTuned, isTwin, isTwoStroke,
-  pistonSpeed, put, putBack, putRatio, ratiosOf, settingsOf, startOf, strokeBounds, strokeNotch, strokeOf, valuesOf, withStroke,
+  BOXES, BOX_KEYS, CHOICES, GEARS, NUMBERS, PISTON_LIMIT, SECTIONS, SECTION_IDS, SWITCHES, baseOf, boundsOf, boxOf, changedIn, changesOf, configOf, cylindersOf, gearRatios, hasPulleys, isChanged, isDiesel, isRotary, isTuned, isTwin, isTwoStroke,
+  pistonSpeed, put, putBack, putRatio, ratioBounds, ratiosOf, settingsOf, startOf, strokeBounds, strokeNotch, strokeOf, valuesOf, withStroke,
   type Bounds, type CarConfig, type Changes, type ChoiceKey, type Known, type NumberKey, type SectionId, type SettingKey, type SwitchKey,
 } from '../../cars/tuning.ts';
 import { finalDriveOf, type Figures } from '../garage/measure.ts';
@@ -50,20 +50,23 @@ function numberText(key: NumberKey | 'stroke', v: number): string {
     case 'boreMm': return `${fixed(v, 0)} mm`;
     case 'stroke': case 'camLiftMm': return `${fixed(v, 1)} mm`;
     case 'boxModule': return `${fixed(v, 2)} mm`;
-    case 'redlineRpm': case 'launchRpm': case 'idleRpm': return `${fixed(v, 0)} ${t('hud.rpm')}`;
+    case 'redlineRpm': case 'launchRpm': case 'idleRpm': case 'fuelFlowRpm': case 'boxClutchIn': return `${fixed(v, 0)} ${t('hud.rpm')}`;
     case 'compressionRatio': return `${fixed(v, 1)}:1`;
     case 'camDurationDeg': case 'lobeSeparationDeg': case 'boxHelix': return `${fixed(v, 0)}°`;
     case 'ignitionOffsetDeg': return `${v > 0 ? '+' : ''}${fixed(v, 0)}°`;
     case 'boostBar': return `${fixed(v, 1)} bar`;
     case 'turboPipeMm': return `${fixed(v / 1000, 2)} m`;
     case 'nitrousKw': case 'electricTurboKw': return v === 0 ? t('tune.none') : `${fixed(v, 0)} kW`;
-    case 'mufflerPercent': case 'flywheelPercent': return fill('unit.percent', { v: fixed(v, 0) });
+    case 'mufflerPercent': case 'flywheelPercent': case 'boxContraSpring': return fill('unit.percent', { v: fixed(v, 0) });
     case 'boxLimit': return `${fixed(v, 0)} Nm`;
     case 'massKg': return `${fixed(v, 0)} kg`;
     case 'rimInch': return `${fixed(v, 0)} ${t('unit.inches')}`;
     case 'ambientC': return `${fixed(v, 0)} °C`;
     case 'altitudeM': return `${fixed(v, 0)} m`;
-    case 'fullLoadLambda': case 'boxFinal': return fixed(v, 2);
+    case 'intakeClosingDeg': return v === 0 ? t('tune.auto') : fill(v > 0 ? 'tune.intakeClosingDeg.later' : 'tune.intakeClosingDeg.earlier', { deg: fixed(Math.abs(v), 0) });
+    case 'fuelFlowKgH': return `${fixed(v, 0)} kg/h`;
+    case 'boxRollerG': return `${fixed(v, 1)} g`;
+    case 'fullLoadLambda': case 'leanLambda': case 'boxFinal': return fixed(v, 2);
     case 'cylinders': case 'boxGears': return String(v);
   }
 }
@@ -98,7 +101,7 @@ export class Tuner {
     const f = this.d.figures(), c = this.config;
     // Pendant la mesure, la dernière fiche vaut mieux que rien.
     if (!f || f === 'failed') return { ...this.last, gears: c.boxGears || this.last.gears };
-    return this.last = { gears: f.gears, torqueNm: f.torqueNm || undefined, finalDrive: finalDriveOf(f, gearRatios(c, f.gears)) };
+    return this.last = { gears: f.gears, torqueNm: f.torqueNm || undefined, powerRpm: f.powerRpm || undefined, finalDrive: hasPulleys(c) ? undefined : finalDriveOf(f, gearRatios(c, f.gears)) };
   }
 
   open(home: HTMLElement): void {
@@ -226,7 +229,7 @@ export class Tuner {
     if (key === 'box') return '';
     if (isChoice(key)) {
       if (key === 'fuelSystem' && c.fuelSystem === 'multi' && isRotary(c)) return t('tune.fuelSystem.multi.rotary');
-      const name = t(`tune.${key}.${c[key]}` as TextKey);
+      const name = t(`tune.${key === 'boxFamily' && hasPulleys(c) ? 'pulleys' : key}.${c[key]}` as TextKey);
       return key === 'boxFamily' && c.boxRatios ? `${name} (${ratiosOf(c).map((r) => fixed(r, 2)).join(' · ')})` : name;
     }
     if (isSwitch(key)) return t(c[key] ? 'tune.on' : 'tune.off');
@@ -234,7 +237,11 @@ export class Tuner {
     return numberText(key, c[key]);
   }
   private label(key: SettingKey, c: CarConfig): string {
-    return t(key === 'cylinders' && isRotary(c) ? 'tune.rotors' : (`tune.${key}` as TextKey));
+    if (key === 'cylinders' && isRotary(c)) return t('tune.rotors');
+    if (key === 'boxFamily' && hasPulleys(c)) return t('tune.pulleys');
+    if (key === 'boxGears' && c.boxKind === 'cvt') return t('tune.steps');
+    if (key === 'boxFinal' && c.boxKind === 'rollers') return t('tune.reduction');
+    return t(`tune.${key}` as TextKey);
   }
 
   private row(parent: HTMLElement, key: SettingKey, c: CarConfig, base: CarConfig): void {
@@ -254,7 +261,7 @@ export class Tuner {
     }
     this.control(row, key, c, base);
     // L'aide de la valeur choisie, ou celle du réglage.
-    const help = word(`tune.${key}.${isChoice(key) ? c[key] : '-'}.help`) ?? word(`tune.${key}.help`);
+    const help = key === 'boxFamily' && hasPulleys(c) ? t('tune.pulleys.help') : word(`tune.${key}.${isChoice(key) ? c[key] : '-'}.help`) ?? word(`tune.${key}.help`);
     if (help) make_('p', 'help', row, help);
     this.notes(row, key, c);
   }
@@ -290,7 +297,8 @@ export class Tuner {
     }
     if (key === 'boxFamily' && c.boxFamily === 'custom') ratiosOf(c).forEach((ratio, k) => {
       const line = make_('div', 'ratio', row);
-      this.slider(line, `ratio${k}`, fill('tune.ratio', { n: k + 1 }), RATIO, ratio, (v) => fixed(v, 3), (v) => putRatio(c, k, v), (v) => this.apply(putRatio(c, k, v)), undefined, true);
+      const name = hasPulleys(c) ? t(k === 0 ? 'tune.pulleys.low' : 'tune.pulleys.high') : fill('tune.ratio', { n: k + 1 });
+      this.slider(line, `ratio${k}`, name, ratioBounds(c, k), ratio, (v) => fixed(v, 3), (v) => putRatio(c, k, v), (v) => this.apply(putRatio(c, k, v)), undefined, true);
     });
   }
 
@@ -369,8 +377,9 @@ export class Tuner {
       const line = say('', true);
       const tell = (shown: CarConfig): void => {
         const { torqueNm = 0 } = this.known;
-        line.hidden = shown.boxLimit === 0 || torqueNm <= shown.boxLimit;
-        line.textContent = fill('tune.boxLimit.weak', { torque: fixed(torqueNm, 0) });
+        // Une CVT part derrière un convertisseur, qui double presque le couple.
+        line.hidden = shown.boxLimit === 0 || torqueNm * (shown.boxKind === 'cvt' ? 2 : 1) <= shown.boxLimit;
+        line.textContent = fill(hasPulleys(shown) ? 'tune.boxLimit.belt' : 'tune.boxLimit.weak', { torque: fixed(torqueNm, 0) });
       };
       tell(c);
       this.live.push(tell);

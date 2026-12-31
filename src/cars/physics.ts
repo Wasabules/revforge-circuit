@@ -5,13 +5,16 @@ import type { V3 } from './kit/vec.ts';
 
 /** Les voitures : une coque, des portes, un habitacle. */
 export const CLOSED_BODIES = ['city', 'compact', 'coupe', 'supercar', 'van', 'retro'] as const;
-/** Les engins à ciel ouvert : une moto et son pilote, une monoplace. */
-export const OPEN_BODIES = ['motorcycle', 'formula'] as const;
+/** Les engins à ciel ouvert : une moto et son pilote, une monoplace, un scooter. */
+export const OPEN_BODIES = ['motorcycle', 'formula', 'scooter'] as const;
 export type ClosedBodyId = (typeof CLOSED_BODIES)[number];
 export type OpenBodyId = (typeof OPEN_BODIES)[number];
 export type BodyId = ClosedBodyId | OpenBodyId;
 /** Dans l'ordre des codes de la bibliothèque (`REVFORGE_BODY_*`). */
 export const BODY_IDS: readonly BodyId[] = [...CLOSED_BODIES, ...OPEN_BODIES];
+/** Ce qui a deux roues, une fourche et un pilote qui le tient debout. */
+export const TWO_WHEELERS = ['motorcycle', 'scooter'] as const satisfies readonly OpenBodyId[];
+export const isTwoWheeler = (body: BodyId): boolean => (TWO_WHEELERS as readonly string[]).includes(body);
 export const isOpen = (body: BodyId): body is OpenBodyId => (OPEN_BODIES as readonly string[]).includes(body);
 
 /** L'architecture d'un train, comme `Suspension` dans core/include/revforge/chassis.hpp. */
@@ -29,6 +32,7 @@ export const SUSPENSIONS: Readonly<Record<BodyId, readonly [SuspensionKind, Susp
   retro: ['macpherson', 'rigidAxle'],
   motorcycle: ['fork', 'swingArm'],
   formula: ['doubleWishbone', 'doubleWishbone'],
+  scooter: ['fork', 'swingArm'],
 };
 
 /** La largeur des pneus (m), celle des montes que nomme core/src/chassis.cpp, ramenée à ce que la voie et la largeur laissent de place. */
@@ -41,6 +45,7 @@ const TYRE_WIDTH: Readonly<Record<BodyId, readonly [number, number]>> = {
   retro: [0.195, 0.195],
   motorcycle: [0.12, 0.19],
   formula: [0.305, 0.405],
+  scooter: [0.08, 0.08],
 };
 /** Ce que le flanc du pneu garde de retrait sous l'aile (m). */
 const TYRE_INSET = 0.006;
@@ -58,6 +63,8 @@ export interface PresetCar {
   aspiration?: string;
   routing?: string;
   electric?: boolean;
+  /** Le genre de boîte : deux poulies n'ont pas de rapports à afficher. */
+  boxKind?: string;
   /** Le régime que tient le launch control ; absent, la voiture n'en a pas. */
   launchRpm?: number;
 }
@@ -97,8 +104,8 @@ export interface CarPhysics {
 }
 
 const BODY_BY_CODE: readonly BodyId[] = BODY_IDS;
-/** Le rayon d'une sortie d'échappement que la bibliothèque ne place pas au ras d'un pare-chocs (m) : un silencieux de moto, un tube de monoplace. */
-const OPEN_OUTLET: Readonly<Record<OpenBodyId, number>> = { motorcycle: 0.028, formula: 0.06 };
+/** Le rayon d'une sortie d'échappement que la bibliothèque ne place pas au ras d'un pare-chocs (m) : un silencieux de moto ou de scooter, un tube de monoplace. */
+const OPEN_OUTLET: Readonly<Record<OpenBodyId, number>> = { motorcycle: 0.028, formula: 0.06, scooter: 0.011 };
 
 /** `exhaust` : les sources exhaustA et exhaustB de la voix de ce préréglage (repère de la voiture), de `sourcePosition`. */
 export function physicsOf(mount: VehicleMount, exhaust: readonly [V3, V3], preset: PresetCar): CarPhysics {

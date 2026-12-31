@@ -10,7 +10,7 @@ import { CLOSED_DESIGNS, DESIGNS } from './designs/index.ts';
 import { GLOW, GLOWS, Soup } from './kit/soup.ts';
 import { blurMaterial, glassMaterial, lensMaterial, paintMaterial, universalMaterial, type PaintSpec } from './materials.ts';
 import { OPEN_DESIGNS } from './open/index.ts';
-import { isOpen, type CarPhysics } from './physics.ts';
+import { isOpen, isTwoWheeler, type CarPhysics } from './physics.ts';
 import { restState, type CarVisualState } from './state.ts';
 
 export const LODS: readonly Lod[] = [0, 1, 2, 3];
@@ -309,7 +309,7 @@ export class CarModel {
 
   /** Le rayon où tout ce qui bouge tient (m) : celui de la voiture ; le pilote d'une moto, tombé, peut rouler loin d'elle. */
   private get reach(): number {
-    return this.physics.body === 'motorcycle' ? 40 : this.physics.length * 0.75;
+    return isTwoWheeler(this.physics.body) ? 40 : this.physics.length * 0.75;
   }
 
   private buildLevel(lod: Lod): Level {

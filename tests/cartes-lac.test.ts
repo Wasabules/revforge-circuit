@@ -155,7 +155,7 @@ describe('le Lac de Givre, au volant', () => {
     expect(r.offLine).toBeLessThan(5.5);
     expect(r.airborne).toBe(0);
   }, 180000);
-  test('les six voitures partent, tournent et s’arrêtent, aides en marche', async () => {
+  test('toutes partent, tournent et s’arrêtent, aides en marche', async () => {
     for (const body of BODY_IDS) {
       const s = new Simulation(await library(), map, { cars: [{ body }], settings: { ...DEFAULT_SETTINGS } });
       const go = (seconds: number, each?: () => void): void => {
@@ -166,8 +166,8 @@ describe('le Lac de Givre, au volant', () => {
       };
       const p = s.player;
       go(0.5);
-      // Un joueur qui tient sa ligne, et ne met pas tout.
-      Object.assign(s.input, { keys: false, throttle: 0.3 });
+      // Un joueur qui tient sa ligne, et ne met pas tout ; sauf un scooter de 50 cm³, qui a besoin de tout.
+      Object.assign(s.input, { keys: false, throttle: body === 'scooter' ? 1 : 0.3 });
       let t10 = 0, t = 0;
       go(12, () => {
         t += STEP;

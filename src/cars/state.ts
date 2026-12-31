@@ -1,6 +1,6 @@
 // Ce que la voiture dessinée lit à chaque image, et comment le tirer des sorties de la brique véhicule (RevforgeVehicle.output).
 import type { VehicleOutput } from '#revforge';
-import type { CarPhysics, SuspensionKind } from './physics.ts';
+import { isTwoWheeler, type CarPhysics, type SuspensionKind } from './physics.ts';
 import { restRider, type RiderVisual } from './open/rider.ts';
 import type { V3 } from './kit/vec.ts';
 
@@ -47,7 +47,7 @@ export function restState(p: CarPhysics): CarVisualState {
     const a = i < 2 ? 0 : 1;
     return { center: [p.axleX[a], (i % 2 === 0 ? 1 : -1) * p.halfTrack[a], p.wheelZ[a]], steer: 0, camber: 0, spin: 0, omega: 0, travel: 0, load: 0, brake: 0, brakeNm: 0, driveNm: 0, contact: true, heat: 0 };
   };
-  return { wheels: [wheel(0), wheel(1), wheel(2), wheel(3)], steeringWheel: 0, throttle: 0, brake: 0, reverse: false, lights: true, indicatorLeft: false, indicatorRight: false, ...(p.body === 'motorcycle' ? { rider: restRider() } : {}) };
+  return { wheels: [wheel(0), wheel(1), wheel(2), wheel(3)], steeringWheel: 0, throttle: 0, brake: 0, reverse: false, lights: true, indicatorLeft: false, indicatorRight: false, ...(isTwoWheeler(p.body) ? { rider: restRider() } : {}) };
 }
 
 /** Fait tourner un vecteur du monde dans le repère de la caisse (quaternion w, x, y, z). */

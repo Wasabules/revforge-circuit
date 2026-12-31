@@ -14,6 +14,7 @@ export const CAR_PRESETS: Readonly<Record<BodyId, string>> = {
   retro: 'retro_coupe',
   motorcycle: 'bike_four',
   formula: 'formula_v6',
+  scooter: 'scooter_50',
 };
 
 const ALL = presets as unknown as PresetCar[];
@@ -61,8 +62,8 @@ export function physicsFor(library: Revforge, vehicle: RevforgeVehicle, preset: 
 
 /** Le préréglage qu'une voiture réglée donne au dessin et au tableau de bord : les mêmes champs, à ses valeurs. */
 function tunedPreset(preset: string, tuning: Changes): PresetCar {
-  const { body, drive, placement, cylinders, layout, displacementCc, rimInch, aspiration, routing, launchRpm } = carJson(presetOf(preset), tuning) as unknown as PresetCar;
-  return { id: preset, body, drive, placement, cylinders, layout, displacementCc, rimInch, aspiration, routing, ...(launchRpm ? { launchRpm } : {}) };
+  const { body, drive, placement, cylinders, layout, displacementCc, rimInch, aspiration, routing, boxKind, launchRpm } = carJson(presetOf(preset), tuning) as unknown as PresetCar;
+  return { id: preset, body, drive, placement, cylinders, layout, displacementCc, rimInch, aspiration, routing, boxKind, ...(launchRpm ? { launchRpm } : {}) };
 }
 
 export function readAllPhysics(library: Revforge): Record<BodyId, CarPhysics> {

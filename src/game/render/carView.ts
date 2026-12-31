@@ -4,7 +4,7 @@ import type { Lod } from '../../cars/body/kit.ts';
 import { CarModel } from '../../cars/car.ts';
 import { DESIGNS } from '../../cars/designs/index.ts';
 import type { PaintSpec } from '../../cars/materials.ts';
-import { bikeFrame } from '../../cars/open/bike.ts';
+import { perchOf } from '../../cars/open/index.ts';
 import { seated, type Perch } from '../../cars/open/rider.ts';
 import type { CarPhysics } from '../../cars/physics.ts';
 import { clamp } from '../physics/linear.ts';
@@ -40,7 +40,7 @@ export class CarView {
     lod: Lod = 2,
   ) {
     this.model = new CarModel(physics, garage, { paint, lod });
-    this.perch = physics.body === 'motorcycle' ? bikeFrame(physics).perch : null;
+    this.perch = perchOf(physics);
   }
 
   /** Les niveaux dont une voiture a besoin pour paraître (le 2 porte son ombre), puis les autres. */

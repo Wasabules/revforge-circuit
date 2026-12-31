@@ -94,12 +94,9 @@ function caliper(soup: Soup, lod: Lod, axle: V3, y: number, r: number, at: numbe
   if (lod === 0) for (const k of [-1, 1]) for (const s of [-1, 1]) soup.add(cylinder([k * size[0] * 0.24, s * size[1] * 0.5 - s * 0.004, -0.004], [k * size[0] * 0.24, s * (size[1] * 0.5 + 0.003), -0.004], 0.0135, 14, 0.002), COVER, { ...o, m });
 }
 
-export function buildBike(p: CarPhysics, lod: Lod): { soups: Record<'paint' | 'accent' | 'trim' | 'glass' | 'lens' | 'rig' | 'blur', Soup>; chassis: Chassis } {
-  const f = bikeFrame(p), rig = new Rig(), rs = rig.soup;
-  const paint = new Soup(), accent = new Soup(), trim = new Soup(), glass = new Soup(), lens = new Soup(), blur = new Soup();
-  const full = lod <= 1;
+/** Les os d'un deux-roues : le guidon et sa fourche, ce qui coulisse, les roues, et le bras qui tourne autour de son axe. */
+export function bikeBones(rig: Rig, f: BikeFrame, rake: number): { steer: number; lower: number; frontHub: number; arm: number; rearHub: number; steerOf: (s: CarVisualState) => number } {
   const steerOf = (s: CarVisualState): number => s.wheels[0].steer;
-  // ── Les os ──
   const turn = (d: number): M4 => {
     const x = around([1, 0, 0], [0, 0, 0], f.axis, d), y = around([0, 1, 0], [0, 0, 0], f.axis, d), z = around([0, 0, 1], [0, 0, 0], f.axis, d);
     return chain(translation(f.pivot), basis(x, y, z, [0, 0, 0]), translation(scale(f.pivot, -1)));
@@ -107,7 +104,7 @@ export function buildBike(p: CarPhysics, lod: Lod): { soups: Record<'paint' | 'a
   const steer = rig.bone('fourche', [0.35, 0, 0.1], (s, out) => {
     out.set(turn(steerOf(s)));
   });
-  const slide = (s: CarVisualState): V3 => scale(f.axis, s.wheels[0].travel / Math.cos(RAKE));
+  const slide = (s: CarVisualState): V3 => scale(f.axis, s.wheels[0].travel / Math.cos(rake));
   const lower = rig.bone('fourreaux', [0.35, 0, -0.15], (s, out) => {
     mul(turn(steerOf(s)), translation(slide(s)), out);
   });
@@ -121,6 +118,14 @@ export function buildBike(p: CarPhysics, lod: Lod): { soups: Record<'paint' | 'a
   const rearHub = rig.bone('roue AR', [-0.6, 0, -0.05], (s, out) => {
     mul(chain(swing(s), translation(f.rear), rotY(s.wheels[2].spin)), translation(scale(f.rear, -1)), out);
   });
+  return { steer, lower, frontHub, arm, rearHub, steerOf };
+}
+
+export function buildBike(p: CarPhysics, lod: Lod): { soups: Record<'paint' | 'accent' | 'trim' | 'glass' | 'lens' | 'rig' | 'blur', Soup>; chassis: Chassis } {
+  const f = bikeFrame(p), rig = new Rig(), rs = rig.soup;
+  const paint = new Soup(), accent = new Soup(), trim = new Soup(), glass = new Soup(), lens = new Soup(), blur = new Soup();
+  const full = lod <= 1;
+  const { steer, lower, frontHub, arm, rearHub, steerOf } = bikeBones(rig, f, RAKE);
 
   // ── Les roues ──
   buildWheel(rs, lod, f.front, frontHub, { radius: p.tyreRadius[0], width: p.tyreWidth[0], rim: p.rimRadius[0], front: true });

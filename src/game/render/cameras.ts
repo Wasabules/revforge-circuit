@@ -2,7 +2,7 @@
 // quand elle saute : l'écoute fait alors un fondu au lieu de traverser l'espace.
 import * as THREE from 'three';
 import type { GameMap, Route } from '../../maps/types.ts';
-import type { CarPhysics } from '../../cars/physics.ts';
+import { isTwoWheeler, type CarPhysics } from '../../cars/physics.ts';
 import { clamp } from '../physics/linear.ts';
 import type { Statics } from '../physics/statics.ts';
 import { groundSample } from '../physics/wheelGround.ts';
@@ -73,7 +73,7 @@ export class CameraRig {
     private readonly statics: Statics,
     private readonly physics: CarPhysics,
   ) {
-    this.bike = physics.body === 'motorcycle';
+    this.bike = isTwoWheeler(physics.body);
     if (map.routes[0]) this.placePosts(map.routes[0]);
   }
 
@@ -225,8 +225,9 @@ export class CameraRig {
       cam.rotateZ(this.roll.to(this.bike ? (fallen ? 0 : 0.14 * lean) : clamp(side * 0.002, -0.02, 0.02), 0.4, dt));
       cam.fov = this.fov.to(clamp(56 + speed * 0.16, 56, 68), 0.6, dt);
     } else if (mode === 'hood' && this.bike) {
-      // Au-dessus du guidon, derrière la bulle.
-      this.attach(p, q, 0.16, 0, 1.13, wantYaw + 0.12 * lean, -0.1 + wantPitch);
+      // Au-dessus du guidon, derrière la bulle ; sur un scooter, plus haut et en retrait : son guidon est relevé.
+      if (ph.body === 'scooter') this.attach(p, q, 0.02, 0, 1.24, wantYaw + 0.12 * lean, -0.14 + wantPitch);
+      else this.attach(p, q, 0.16, 0, 1.13, wantYaw + 0.12 * lean, -0.1 + wantPitch);
       cam.rotateZ(-0.25 * lean);
       cam.fov = 68;
       near = 0.05;
@@ -241,11 +242,12 @@ export class CameraRig {
       near = 0.08;
     } else if (mode === 'cabin' && this.bike) {
       // Par la visière : sa tête reste plus droite que la moto, tourne vers la sortie du virage, et baisse le menton quand la roue avant monte.
-      const e = this.eye ?? ph.seat;
+      // Assis droit sur un scooter, on voit de plus haut un guidon plus proche : le regard baisse, pour garder les rétroviseurs et le compteur.
+      const e = this.eye ?? ph.seat, upright = ph.body === 'scooter';
       const vertical = this.head.z.to(clamp(-view[o + CAR.acceleration + 2] * 0.0015, -0.025, 0.025), 0.12, dt);
-      this.attach(p, q, e[0] + 0.09, e[1], e[2] + 0.03 + vertical, wantYaw + 0.22 * lean, -0.1 - 0.55 * nose + wantPitch);
+      this.attach(p, q, e[0] + 0.09, e[1], e[2] + 0.03 + vertical, wantYaw + 0.22 * lean, (upright ? -0.27 : -0.1) - 0.55 * nose + wantPitch);
       cam.rotateZ(-0.42 * lean);
-      cam.fov = 70;
+      cam.fov = upright ? 78 : 70;
       near = 0.05;
     } else if (mode === 'cabin') {
       // La tête du conducteur, portée par la caisse ; elle suit un peu ses secousses, comme un cou.

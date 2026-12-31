@@ -2,7 +2,7 @@
 // vient d'un état de la simulation : le glissement et la force de la roue, son revêtement, une détonation entendue, un contact qui frotte.
 import * as THREE from 'three';
 import { GROUNDS } from '#revforge';
-import type { CarPhysics } from '../../cars/physics.ts';
+import { isTwoWheeler, type CarPhysics } from '../../cars/physics.ts';
 import type { MapScene } from '../../maps/types.ts';
 import { clamp } from '../physics/linear.ts';
 import { Marks, contactLength, rubbingPower, type Rub } from './marks.ts';
@@ -337,7 +337,7 @@ export class Effects {
     const vx = view[o + CAR.velocity], vy = view[o + CAR.velocity + 1];
     const speed = Math.hypot(vx, vy, view[o + CAR.velocity + 2]);
     // Une moto n'a que deux roues : 1 et 3 sont les jumelles de 0 et 2.
-    for (let i = 0; i < 4; i += p.body === 'motorcycle' ? 2 : 1) {
+    for (let i = 0; i < 4; i += isTwoWheeler(p.body) ? 2 : 1) {
       const w = wheelAt(k, i), id = 4 * k + i;
       const contact = view[w + WHEEL.contact] > 0, load = view[w + WHEEL.load];
       const x = view[w + WHEEL.point], y = view[w + WHEEL.point + 2], z = -view[w + WHEEL.point + 1];
@@ -345,7 +345,7 @@ export class Effects {
       // La gauche de la roue : celle de la caisse, braquée.
       const left = this.left.set(-Math.sin(steer), 0, -Math.cos(steer)).applyQuaternion(q);
       // Un pneu de moto est rond : il ne pose qu'une bande.
-      const width = p.tyreWidth[i < 2 ? 0 : 1] * (p.body === 'motorcycle' ? 0.45 : 1), half = 0.5 * width;
+      const width = p.tyreWidth[i < 2 ? 0 : 1] * (isTwoWheeler(p.body) ? 0.45 : 1), half = 0.5 * width;
       if (!contact || load < 40) {
         this.marks.lift(id);
         continue;
