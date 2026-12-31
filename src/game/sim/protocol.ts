@@ -65,6 +65,8 @@ export interface PlayerSettings {
   /** Les pneus, « auto » selon la carte ; et le style de conduite (handling.ts). */
   tyre: GameTyre;
   handling: Handling;
+  /** La glisse voulue (slide.ts) : le frein à main ou un rapport tombé écartent les aides. */
+  slides: boolean;
 }
 
 export type Command =

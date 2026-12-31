@@ -140,6 +140,7 @@ export class Pause {
     choice(t('aid.traction'), yes, () => s.aids.traction, (v) => { s.aids.traction = v; });
     choice(t('aid.stability'), yes, () => s.aids.stability, (v) => { s.aids.stability = v; });
     choice(t('aid.steer'), yes, () => s.steeringAssist, (v) => { s.steeringAssist = v; });
+    choice(t('aid.slide'), yes, () => s.slides, (v) => { s.slides = v; });
     choice(t('aid.reverse'), yes, () => s.autoReverse, (v) => { s.autoReverse = v; });
     choice(t('rumble'), yes, () => this.d.rumble(), (v) => this.d.setRumble(v));
     add('p', 'note', rows, t('handling.note'));

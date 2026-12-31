@@ -993,6 +993,10 @@ export class RevforgeVehicle {
   setSelector(selector) {
     this.revforge.rf.revforge_vehicle_set_selector(this.handle, typeof selector === 'string' ? SELECTOR[selector] : selector);
   }
+  /** Jusqu'à quelle vitesse (m/s) la boîte accepte un rapport contre la marche (marche arrière en avançant, et l'inverse) ; 0,7 par défaut. */
+  setCounterEngage(metresPerSecond) {
+    this.revforge.rf.revforge_vehicle_set_counter_engage(this.handle, metresPerSecond);
+  }
   setClutch(pedal) {
     this.revforge.rf.revforge_vehicle_set_clutch(this.handle, pedal);
   }

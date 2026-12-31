@@ -10,6 +10,7 @@ import { Chrono } from './chrono.ts';
 import { RouteDriver } from './driver.ts';
 import { DRIFT, HANDLING, baseTyre, brakeLimit, driveShare, gripFactor, keyStick, tyreFor, type RealTyre } from './handling.ts';
 import { racingLine, type RacingLine } from './line.ts';
+import { Slide } from './slide.ts';
 import { CAR, HEAD, MAX_CARS, MAX_PROPS, MAX_SPARKS, PROPS_AT, PROP_SIZE, SNAPSHOT_SIZE, SPARKS_AT, SPARK_SIZE, WHEEL, carAt, wheelAt, type BestLap, type Command, type PlayerInput, type PlayerSettings } from './protocol.ts';
 
 export { DEFAULT_SETTINGS } from './settings.ts';
@@ -22,6 +23,14 @@ const ROOF_SECONDS = 3;
 const PACE = 0.6;
 /** Au-delà de ce glissement, une roue qui tire patine : le pied du jeu se lève. */
 const SPIN = 0.12;
+/** Dans une glisse voulue, elle peut patiner jusque-là : au-delà, le moteur tape au rupteur et ne pousse plus rien. */
+const FREE_SPIN = 0.4;
+/** Un rapport demandé à la main tient ce temps (s) sur une boîte automatique, puis elle reprend la sienne. */
+const PADDLES_S = 5;
+/** Un rétrogradage refusé (le moteur dépasserait sa zone rouge) attend ce temps (s) que la voiture ralentisse assez. */
+const PATIENCE_S = 1.6;
+/** La vitesse (m/s) jusqu'à laquelle la boîte accepte un rapport contre la marche : la marche arrière en avançant, et l'inverse. */
+const COUNTER = 60;
 
 interface Seat {
   car: CarHost;
@@ -31,6 +40,8 @@ interface Seat {
   rescues: number;
   driver: RouteDriver | null;
   reversing: boolean;
+  /** La marche arrière demandée par sa touche : les pédales gardent leur sens. */
+  forced: boolean;
   hold: number;
   /** On tient la clé du démarreur depuis ce temps (s). */
   cranking: number;
@@ -65,6 +76,16 @@ export class Simulation {
   /** Ce que le virage laisse au frein et au moteur (0 à 1) : le pied du jeu, sur la pédale du joueur. */
   private brakeCap = 1;
   private driveCap = 1;
+  readonly slide = new Slide();
+  /** Les aides sont écartées, pour l'instant. */
+  private freed = false;
+  /** La boîte tire contre la marche. */
+  private against = false;
+  /** Ce qu'il reste au rapport choisi à la main sur une automatique (s). */
+  private paddles = 0;
+  /** Le rapport où l'on veut tomber, et combien de temps on y croit encore (s). */
+  private wantedGear = 0;
+  private patience = 0;
   private sparks = 0;
   private readonly spark = new Float64Array(MAX_SPARKS * SPARK_SIZE);
   private propCursor = 0;
@@ -88,7 +109,7 @@ export class Simulation {
       const car = this.world.add({ ...setup, tyre: k === 0 ? this.tyreOf(options.settings) : tyreFor('auto', map.id) });
       car.handling = options.settings.handling;
       const driver = k > 0 && line ? new RouteDriver(line, skill * (1 - 0.025 * ((k * 2) % 5))) : null;
-      this.seats.push({ car, impact: 0, roof: 0, rescues: 0, driver, reversing: false, hold: 0, cranking: 0 });
+      this.seats.push({ car, impact: 0, roof: 0, rescues: 0, driver, reversing: false, forced: false, hold: 0, cranking: 0 });
     });
     this.chronos = map.routes.map((r, k) => (r.line.length > 2 && r.gates.length ? new Chrono(r, options.best?.[k] ?? null) : null));
     this.restart();
@@ -130,18 +151,23 @@ export class Simulation {
     }
     v.setManual(settings.manual);
     v.setShiftMode(settings.shiftMode);
+    v.setCounterEngage(COUNTER);
+    v.setClutch(0);
+    this.paddles = this.patience = 0;
+    this.slide.reset();
+    this.freed = false;
     v.aids = settings.aids;
     v.setSteeringAssist(settings.steeringAssist);
-    if (settings.manual) this.seats[0].reversing = false;
-    else this.setReverse(false);
+    this.setReverse(false);
   }
 
-  private setReverse(reverse: boolean): void {
+  private setReverse(reverse: boolean, forced = false): void {
     const s = this.seats[0];
     if (s.reversing !== reverse) {
       s.reversing = reverse;
       s.hold = 0;
     }
+    s.forced = reverse && forced;
     this.player.vehicle.setSelector(reverse ? 'reverse' : 'drive');
   }
 
@@ -249,10 +275,9 @@ export class Simulation {
   }
 
   command(c: Command): void {
-    const v = this.player.vehicle;
     switch (c.name) {
-      case 'shift': if (this.settings.manual) v.shift(c.direction); break;
-      case 'reverse': if (!this.settings.manual) this.setReverse(!this.seats[0].reversing); break;
+      case 'shift': this.shift(c.direction); break;
+      case 'reverse': this.reverse(); break;
       case 'crank': this.crank(0); break;
       case 'rescue': this.rescue(0); break;
       case 'restart': this.restart(); break;
@@ -276,6 +301,56 @@ export class Simulation {
         this.chrono?.jump(c.x, c.y);
         break;
     }
+  }
+
+  /** Un rapport à la main. Sur une automatique, il tient quelques secondes ; trop tôt pour descendre, il attend. */
+  private shift(direction: 1 | -1): void {
+    const v = this.player.vehicle, { manual, shiftMode } = this.settings, gear = v.carState().gear;
+    if (this.seats[0].reversing) {
+      if (direction > 0) this.reverse();
+      return;
+    }
+    if (!manual) {
+      if (this.paddles <= 0 && shiftMode !== 'paddles') v.setShiftMode('paddles');
+      this.paddles = PADDLES_S;
+    }
+    const waiting = this.patience > 0 && direction < 0;
+    v.shift(direction);
+    this.patience = 0;
+    if (direction < 0) this.slide.arm();
+    if (direction < 0 && gear > 1) {
+      this.wantedGear = Math.max((waiting ? this.wantedGear : gear) - 1, 1);
+      this.patience = PATIENCE_S;
+    }
+  }
+  /** La marche arrière, en roulant s'il le faut : les roues motrices tirent alors à contresens. Une manuelle y passe comme une automatique. */
+  private reverse(): void {
+    const s = this.seats[0], on = !s.reversing;
+    if (this.settings.manual) this.player.vehicle.setManual(false);
+    this.setReverse(on, on && Math.abs(this.player.forwardSpeed) > 0.7);
+  }
+  /** Ce qui attend dans la boîte : un rétrogradage que la vitesse refusait, une automatique qui reprend la main, une manuelle qui sort de marche arrière. */
+  private tendGearbox(dt: number): void {
+    if (this.patience <= 0 && this.paddles <= 0 && !this.settings.manual) return;
+    const v = this.player.vehicle, { gear, rpm, idleRpm } = v.carState();
+    if (this.patience > 0) {
+      this.patience -= dt;
+      if (gear > 0 && gear <= this.wantedGear) {
+        this.patience = 0;
+        this.slide.arm();
+      } else if (gear > this.wantedGear) v.shift(-1);
+    }
+    if (this.paddles > 0 && !this.settings.manual) {
+      if (this.slide.share === 0) this.paddles -= dt;
+      if (this.paddles <= 0) v.setShiftMode(this.settings.shiftMode);
+    }
+    if (!this.settings.manual) return;
+    // Sortie de marche arrière, le robot garde l'embrayage tant que la voiture recule encore : serré à la main, il calerait le moteur.
+    if (!this.seats[0].reversing && gear > 0 && this.player.forwardSpeed > 1) v.setManual(true);
+    // Le clavier n'a pas de pédale d'embrayage : le pied gauche du jeu la presse quand on freine jusqu'à l'arrêt ou qu'on tire le frein à main.
+    // Plus on freine fort, plus il la presse tôt : les roues entraîneraient le moteur sous son ralenti avant que l'embrayage ne s'ouvre.
+    const { throttle, brake, handbrake } = this.input;
+    v.setClutch(handbrake > 0.4 || (throttle < 0.05 && rpm < (1.25 + 0.75 * brake) * idleRpm) ? 1 : 0);
   }
 
   private crank(k: number): void {
@@ -336,20 +411,43 @@ export class Simulation {
     if (!this.settings.manual && this.settings.autoReverse) {
       const speed = car.forwardSpeed;
       const stopped = Math.abs(speed) < 0.5;
+      // Arrêté, le frein tenu : c'est la marche arrière d'une automatique, son frein devient l'accélérateur.
+      if (s.forced && stopped && brake > 0.5 && throttle < 0.05) s.forced = false;
       if (!s.reversing) {
         s.hold = stopped && brake > 0.5 && throttle < 0.05 ? s.hold + dt : 0;
         if (s.hold > 0.45) this.setReverse(true);
-      } else if (throttle > 0.3 && brake < 0.05 && speed > -0.7) this.setReverse(false);
+      } else if (!s.forced && throttle > 0.3 && brake < 0.05 && speed > -0.7) this.setReverse(false);
     }
-    if (s.reversing && this.settings.autoReverse && !this.settings.manual) {
+    if (s.reversing && !s.forced && this.settings.autoReverse && !this.settings.manual) {
       const swap = throttle;
       throttle = brake;
       brake = swap;
     }
+    if (this.steps % 4 === 0) this.tendGearbox(4 * dt);
+    this.release(car, throttle, brake, i, dt);
     this.sharePedals(car, turn, dt);
     c.throttle = Math.min(throttle, this.driveCap);
     c.brake = Math.min(brake, this.brakeCap);
     c.handbrake = i.handbrake;
+  }
+
+  /** Les aides s'écartent d'une glisse voulue, et d'une boîte qu'on force contre la marche ; ensuite elles reviennent. */
+  private release(car: CarHost, throttle: number, brake: number, i: PlayerInput, dt: number): void {
+    const { slides, handling, aids } = this.settings, speed = car.forwardSpeed;
+    let push = 0;
+    for (let k = 2; k < 4; k++) {
+      const w = car.out.wheels[k];
+      if (w.driveNm > 0 && w.peakForceX > 0) push = Math.max(push, w.tyreForceX / w.peakForceX, w.slipRatio > SPIN ? 1 : 0);
+    }
+    if (slides) this.slide.step(handling, { steer: i.keys ? this.keySteer : i.steer, throttle, brake, handbrake: i.handbrake, speed, push, rearSlip: car.rearSlip }, dt);
+    car.slide = this.slide.share;
+    car.slideTarget = this.slide.target;
+    this.against = this.seats[0].reversing ? speed > 1 : speed < -1;
+    const free = this.slide.free || this.against;
+    if (free === this.freed) return;
+    this.freed = free;
+    car.stability = aids.stability && !free;
+    car.vehicle.aids = free ? { abs: aids.abs, traction: false, stability: false } : aids;
   }
 
   /** Le pied du jeu : en virage, il laisse aux pneus de quoi tourner ; une roue qui patine lui fait lever le pied (antipatinage en marche). */
@@ -363,20 +461,21 @@ export class Simulation {
     const moving = clamp((Math.abs(car.forwardSpeed) - 3) / 5, 0, 1);
     const brake = brakeLimit(handling, turn * moving, wheels, car.vehicle.mount.tyreRadiusM[0]);
     this.brakeCap += clamp(brake - this.brakeCap, -10 * dt, 4 * dt);
-    if (!aids.traction) {
+    // Contre la marche, les roues tournent à l'envers de la route : ce n'est pas un patinage à retenir.
+    if (!aids.traction || this.against) {
       this.driveCap = 1;
       return;
     }
-    const share = driveShare(handling, turn * moving);
+    const free = this.slide.free, share = free ? Infinity : driveShare(handling, turn * moving), limit = free ? FREE_SPIN : SPIN;
     // Presque arrêtée, un excès compte moins ; ce qui reste de marge, lui, compte toujours, sinon le pied levé ne redescendrait jamais.
     const excess = (x: number): number => (x > 0 ? x * moving : x);
     let over = -1;
     for (const w of wheels) {
       if (!w.contact || w.driveNm <= 0) continue;
-      over = Math.max(over, w.peakForceX > 0 ? w.tyreForceX / w.peakForceX - share : 0, excess(3 * (w.slipRatio - SPIN)));
+      over = Math.max(over, w.peakForceX > 0 ? w.tyreForceX / w.peakForceX - share : 0, excess(3 * (w.slipRatio - limit)));
     }
     // L'arrière part : le pied se lève aussi, avant que la puissance ne finisse le travail.
-    if (aids.stability) over = Math.max(over, excess(5 * (Math.abs(car.rearSlip) - DRIFT)));
+    if (aids.stability && !free) over = Math.max(over, excess(5 * (Math.abs(car.rearSlip) - DRIFT)));
     this.driveCap = clamp(this.driveCap + (over > 0 ? -Math.min(8 * over, 5) : Math.min(-4 * over, 2.5)) * dt, 0.08, 1);
   }
 

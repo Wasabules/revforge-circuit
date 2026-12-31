@@ -7,7 +7,7 @@ import type { BodyId, CarPhysics } from '../../cars/physics.ts';
 import { carJson, isTuned, type Changes } from '../../cars/tuning.ts';
 import type { GameMap } from '../../maps/types.ts';
 import { Body } from './body.ts';
-import { cross, orientationOn, rotate, spinBody, unrotate, type Vec } from './linear.ts';
+import { clamp, cross, orientationOn, rotate, spinBody, unrotate, type Vec } from './linear.ts';
 import { DRIFT, HANDLING, baseTyre, gripFactor, speedShare, type Handling, type RealTyre } from '../sim/handling.ts';
 import { carShape, type Shape } from './shapes.ts';
 import { WheelProbe, groundSample, wheelContact, type WheelContact } from './wheelGround.ts';
@@ -56,6 +56,9 @@ export class CarHost {
   handling: Handling = 'real';
   /** Le contrôle de stabilité : le rappel en lacet du style n'agit qu'avec lui. */
   stability = true;
+  /** La glisse voulue (slide.ts) : sa part, et le glissement de l'arrière à tenir (rad). */
+  slide = 0;
+  slideTarget = 0;
   tyre: RealTyre;
   readonly contacts: WheelContact[] = [wheelContact(), wheelContact(), wheelContact(), wheelContact()];
   private readonly probes: WheelProbe[];
@@ -169,6 +172,7 @@ export class CarHost {
       const probe = this.probes[i];
       probe.probe(this.contacts[i], this.center, this.forward, this.up, this.axle, reach);
       this.contacts[i].grip *= fast * gripFactor(this.tyre, this.handling, probe.ground, probe.snow, probe.ice);
+      if (i > 1 && this.slide > 0) this.contacts[i].grip *= 1 - this.slide * (1 - HANDLING[this.handling].slide.rear);
     }
   }
 
@@ -220,6 +224,13 @@ export class CarHost {
     // La part de la pesanteur en travers (un dévers) ne fait pas rouler la caisse : seule la force des pneus la couche.
     tau[0] -= h.level * this.vehicle.mount.rideHeightM * side;
     const along = v[0] * a[0] + v[1] * a[1] + v[2] * a[2];
+    if (this.slide > 0 && along > 2) {
+      // Tenue à l'angle voulu, en tournant au rythme de sa trajectoire ; bornée : un tête-à-queue lancé trop fort reste un tête-à-queue.
+      const { hold } = h.slide, path = (side * this.invSprung) / along;
+      const pull = clamp(hold * (this.rearSlip - this.slideTarget) + 1.4 * Math.sqrt(hold) * (path - w[2]), -5, 5);
+      tau[2] += this.slide * Math.min((along - 2) / 4, 1) * this.inertia[2] * pull;
+      return;
+    }
     if (!this.stability || along < 6) return;
     const drift = this.rearSlip;
     const beyond = Math.abs(drift) - DRIFT;

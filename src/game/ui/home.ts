@@ -447,6 +447,7 @@ export class Home {
     toggle(t('aid.traction'), () => s.aids.traction, (v) => { s.aids.traction = v; });
     toggle(t('aid.stability'), () => s.aids.stability, (v) => { s.aids.stability = v; });
     toggle(t('aid.steer'), () => s.steeringAssist, (v) => { s.steeringAssist = v; });
+    toggle(t('aid.slide'), () => s.slides, (v) => { s.slides = v; });
     // Le son et l'image : repliés, ils ont beaucoup de réglages.
     const audio = add('details', 'image', panel);
     audio.open = this.audioOpen;

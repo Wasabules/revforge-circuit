@@ -448,6 +448,8 @@ export declare class RevforgeVehicle {
   setManual(manual: boolean): void;
   shift(direction: number): void;
   setSelector(selector: SelectorName | number): void;
+  /** Jusqu'à quelle vitesse (m/s) la boîte accepte un rapport contre la marche ; 0,7 par défaut. */
+  setCounterEngage(metresPerSecond: number): void;
   setClutch(pedal: number): void;
   setClutchAssist(assisted: boolean): void;
   setShiftMode(mode: ShiftModeName | number): void;

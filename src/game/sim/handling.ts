@@ -28,12 +28,14 @@ export interface HandlingSpec {
   level: number;
   /** Le rappel en lacet, contrôle de stabilité en marche : l'accélération (rad/s²) par radian de dérive au-delà de `DRIFT`. */
   catchYaw: number;
+  /** La glisse voulue (slide.ts) : l'angle que l'arrière tient à fond (rad), ce qu'il garde d'adhérence, et la raideur (1/s²) qui le tient. 0 : aucune. */
+  slide: { angle: number; rear: number; hold: number };
 }
 
 export const HANDLING: Readonly<Record<Handling, HandlingSpec>> = {
-  arcade: { road: 1.6, loose: 1.75, downforce: 0.18, fast: 0.25, keyS: 0.16, keyFastS: 0.3, keep: 0.9, level: 0.6, catchYaw: 34 },
-  sport: { road: 1.3, loose: 1.45, downforce: 0.14, fast: 0.15, keyS: 0.2, keyFastS: 0.4, keep: 0.85, level: 0.35, catchYaw: 20 },
-  real: { road: 1, loose: 1, downforce: 0, fast: 0, keyS: 0, keyFastS: 0, keep: 0, level: 0, catchYaw: 0 },
+  arcade: { road: 1.6, loose: 1.75, downforce: 0.18, fast: 0.25, keyS: 0.16, keyFastS: 0.3, keep: 0.9, level: 0.6, catchYaw: 34, slide: { angle: 0.62, rear: 0.72, hold: 16 } },
+  sport: { road: 1.3, loose: 1.45, downforce: 0.14, fast: 0.15, keyS: 0.2, keyFastS: 0.4, keep: 0.85, level: 0.35, catchYaw: 20, slide: { angle: 0.5, rear: 0.8, hold: 12 } },
+  real: { road: 1, loose: 1, downforce: 0, fast: 0, keyS: 0, keyFastS: 0, keep: 0, level: 0, catchYaw: 0, slide: { angle: 0, rear: 1, hold: 0 } },
 };
 /** Le glissement de l'arrière (rad) au-delà duquel il part : 7°. Un virage à la limite en fait 3 à 5. */
 export const DRIFT = 0.122;
