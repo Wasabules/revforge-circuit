@@ -23,7 +23,7 @@ test('choisir, rouler dix secondes au clavier, changer de caméra, de voiture et
   await page.goto('jeu.html?secours&nopause=1&quality=low');
   await ready(page);
   await expect(page.locator('.map')).not.toHaveCount(0);
-  await expect(page.locator('.garage .car')).toHaveCount(6);
+  await expect(page.locator('.garage .car')).toHaveCount(8);
   await page.locator('[data-map="secours"]').click();
   await expect(page.locator('[data-map="secours"] .meta')).toContainText('786 m', { timeout: 60_000 });
   await page.locator('[data-car="compact"]').click();
@@ -67,7 +67,7 @@ test('choisir, rouler dix secondes au clavier, changer de caméra, de voiture et
 
   // Une autre voiture.
   await page.keyboard.press('Escape');
-  await page.locator('#pause .act').last().click();
+  await page.locator('#pause [data-act="changeCar"]').click();
   await expect(page.locator('#home')).toBeVisible();
   await page.locator('[data-car="supercar"]').click();
   // Une autre carte, s'il y en a une.

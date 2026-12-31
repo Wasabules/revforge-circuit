@@ -131,7 +131,7 @@ test('régler la voiture, lire sa fiche, revenir à l’origine, la garder, la c
   expect(top.most).toBeLessThan(3500);
   // Au retour, les réglages sont encore ouverts.
   await page.keyboard.press('Escape');
-  await page.locator('#pause .act').last().click();
+  await page.locator('#pause [data-act="changeCar"]').click();
   await expect(page.locator('.tune .tune-state')).toHaveText('6 modifiés');
   expect(errors).toEqual([]);
 });

@@ -70,7 +70,11 @@ export class Pause {
     const box = add('div', 'box', this.root);
     const left = add('div', 'acts', box);
     add('h2', '', left, t('paused'));
-    for (const [key, act] of [['resume', this.d.resume], ['restart', this.d.restart], ['changeCar', this.d.leave]] as const) add('button', key === 'resume' ? 'go' : 'act', left, t(key)).addEventListener('click', act);
+    for (const [key, act] of [['resume', this.d.resume], ['restart', this.d.restart], ['changeCar', this.d.leave]] as const) {
+      const button = add('button', key === 'resume' ? 'go' : 'act', left, t(key));
+      button.dataset.act = key;
+      button.addEventListener('click', act);
+    }
     const spawns = this.d.spawns();
     if (spawns > 1) {
       const from = add('div', 'choice', left);
