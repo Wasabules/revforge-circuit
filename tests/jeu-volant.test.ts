@@ -49,8 +49,8 @@ async function lap(map: GameMap, body: (typeof BODY_IDS)[number], pace: number):
     const have = b.angular[2] * v;
     const e = want - have;
     const target = Math.min(l.speed[near], l.speed[at(near + 1)]) * pace;
-    // Sur ce qui glisse (l.grip), il corrige plus tôt, et lève le pied dès que la voiture part de travers.
-    const firm = 0.9 * Math.min(1, 0.25 + 0.75 * l.grip[near]), sliding = l.grip[near] < 0.8 && Math.abs(c.out.sideslip) > 0.09;
+    // Sur ce qui glisse (l.grip), il corrige plus tôt, et lève le pied dès que l'arrière part (dans une épingle au pas, la caisse est de travers sans glisser).
+    const firm = 0.9 * Math.min(1, 0.25 + 0.75 * l.grip[near]), sliding = l.grip[near] < 0.8 && Math.abs(c.rearSlip) > 0.09;
     queue.push({ t: t + REACTION, steer: e > firm ? 1 : e < -firm ? -1 : 0, throttle: v < target && !sliding ? 1 : 0, brake: v > target + 0.6 && !sliding ? 1 : 0 });
     while (queue.length && queue[0].t <= t) Object.assign(s.input, queue.shift());
     s.step();

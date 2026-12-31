@@ -21,6 +21,11 @@ const FAR = 160;
  * moins que tout : une voiture à cent mètres reste audible.
  */
 const PERSPECTIVE = 0.85;
+/**
+ * L'oreille rejoint la caméra en trois images au lieu d'une : elles n'arrivent pas à intervalle régulier, et une oreille qui s'arrête entre deux fait
+ * trembler la note du Doppler. À vitesse constante, elle suit à la bonne vitesse, 35 ms derrière.
+ */
+const GLIDE = 3;
 
 export type SoundState = 'off' | 'starting' | 'on' | 'failed';
 
@@ -218,7 +223,7 @@ export class GameSound {
         position: [rel.x + p.offset[0], -rel.z + p.offset[1], rel.y + p.offset[2]],
         forward: [look.x, -look.z, look.y],
         up: [up.x, -up.z, up.y],
-        seconds: cut || s.jump ? 0 : seconds,
+        seconds: cut || s.jump ? 0 : seconds * GLIDE,
       });
       s.jump = false;
     }

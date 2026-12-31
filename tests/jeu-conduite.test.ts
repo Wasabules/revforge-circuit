@@ -104,6 +104,32 @@ test('freiner à fond en tournant laisse tourner, là où la simulation va tout 
   expect(sport.held).toBeGreaterThan(1.5 * real.held);
 });
 
+test('pied au plancher, les gaz reviennent toujours : ni un dérapage au pas ni une épingle ne les laissent coupés', async () => {
+  const s = await driving(bareMap(undefined, { surface: 'gravel' }), 'compact', 'sport');
+  s.player.place(0, 0, 0, 9);
+  // Un tête-à-queue au frein à main, gaz ouverts, jusqu'au pas ; puis tout droit.
+  play(s, 2.5, () => ({ steer: 1, throttle: 1 }));
+  for (let k = 0; k < 6 / STEP && motion(s).v > 1.5; k++) {
+    Object.assign(s.input, { keys: true, steer: 1, throttle: 1, brake: 0, handbrake: 1 });
+    s.step(STEP);
+  }
+  play(s, 5, () => ({ throttle: 1 }));
+  expect(motion(s).v).toBeGreaterThan(12);
+  // Une épingle au pas : la caisse est de travers de 10 à 15°, rien ne glisse, et le moteur tire.
+  s.player.place(0, 0, 0, 5);
+  let slip = 0, open = 0, n = 0;
+  play(s, 2.5, () => ({ steer: 1, throttle: motion(s).v < 6 ? 1 : 0 }), () => {
+    slip = Math.max(slip, Math.abs(motion(s).slip));
+    if (s.input.throttle > 0) {
+      open += s.player.controls.throttle;
+      n++;
+    }
+  });
+  s.destroy();
+  expect(slip).toBeGreaterThan(8);
+  expect(open / Math.max(n, 1)).toBeGreaterThan(0.45);
+}, 30_000);
+
 test('hors de la route et sur la neige, la voiture tourne encore', async () => {
   const snow = bareMap(undefined, { surface: 'gravel', grip: 0.38 / 0.7 }), ground = snow.ground.bind(snow);
   snow.ground = (x, y, out) => {
@@ -129,15 +155,15 @@ test.each<[BodyId]>([['compact'], ['coupe'], ['supercar']])('un anneau relevé s
   const R = 170, slope = Math.tan(0.5), v = 180 / 3.6;
   const s = await driving(bareMap((x, y) => (Math.hypot(x, y) - R) * slope), body, 'sport');
   s.player.place(0, -R, 0, v * 0.9);
-  const at = (): { r: number; out: number } => {
-    const [x, y] = s.player.body.position, [vx, vy] = s.player.body.velocity, r = Math.hypot(x, y);
-    return { r, out: (x * vx + y * vy) / r };
-  };
+  const radius = (): number => Math.hypot(s.player.body.position[0], s.player.body.position[1]);
   let wide = 0;
   play(s, 20, () => {
-    const { r, out } = at(), ahead = r - R + 0.6 * out;
-    return { steer: ahead > 0.4 ? 1 : ahead < -1.5 ? -1 : 0, throttle: motion(s).v < v ? 1 : 0 };
-  }, () => { wide = Math.max(wide, Math.abs(at().r - R)); });
+    // Il vise la ligne, une seconde devant, et presse la touche si la voiture tourne trop peu, ou trop.
+    const { position: p, axes: a, angular } = s.player.body, now = motion(s).v, at = Math.atan2(p[1], p[0]) + now / R;
+    const dx = R * Math.cos(at) - p[0], dy = R * Math.sin(at) - p[1], fx = dx * a[0] + dy * a[1], fy = dx * a[3] + dy * a[4];
+    const more = (2 * fy * now * now) / (fx * fx + fy * fy) - angular[2] * now;
+    return { steer: more > 0.9 ? 1 : more < -0.9 ? -1 : 0, throttle: now < v ? 1 : 0 };
+  }, () => { wide = Math.max(wide, Math.abs(radius() - R)); });
   const end = motion(s);
   s.destroy();
   expect(wide).toBeLessThan(9);
