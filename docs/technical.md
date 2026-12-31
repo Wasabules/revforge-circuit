@@ -127,7 +127,7 @@ Triangles and draw calls, one car alone (wheel blur adds one call above about 20
 | Motorcycle | 0 | 71 454 | 5 | 7352 | 22492 | 40840 | 770 | 0 | 52712 | 2.5 MB |
 | Motorcycle | 1 | 26 309 | 5 | 2594 | 7764 | 15678 | 273 | 0 | 22517 | 1.0 MB |
 | Motorcycle | 2 | 12 631 | 5 | 916 | 4488 | 7150 | 77 | 0 | 12927 | 0.6 MB |
-| Motorcycle | 3 | 8 542 | 5 | 668 | 2432 | 5388 | 54 | 0 | 9686 | 0.4 MB |
+| Motorcycle | 3 | 7 830 | 5 | 668 | 2432 | 4676 | 54 | 0 | 8750 | 0.4 MB |
 | Single-seater | 0 | 57 980 | 4 | 16588 | 13556 | 27836 | 0 | 0 | 38874 | 1.8 MB |
 | Single-seater | 1 | 27 528 | 4 | 6512 | 7924 | 13092 | 0 | 0 | 23003 | 1.0 MB |
 | Single-seater | 2 | 12 608 | 4 | 2806 | 4480 | 5322 | 0 | 0 | 11265 | 0.5 MB |
