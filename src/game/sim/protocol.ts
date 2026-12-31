@@ -1,8 +1,9 @@
 // Ce qui passe entre la physique (dans un worker, ou dans la page) et l'affichage : les messages, et la disposition d'un instantané, un seul
 // tableau de nombres réutilisé d'un envoi à l'autre.
-import type { ShiftModeName, TyreName } from '#revforge';
+import type { ShiftModeName } from '#revforge';
 import type { MapId } from '../../maps/types.ts';
 import type { CarSetup } from '../physics/carHost.ts';
+import type { GameTyre, Handling } from './handling.ts';
 
 // ── L'instantané ──
 export const HEAD = {
@@ -61,7 +62,9 @@ export interface PlayerSettings {
   steeringAssist: boolean;
   /** Boîte automatique : la pédale de frein tenue à l'arrêt passe la marche arrière. */
   autoReverse: boolean;
-  tyre: TyreName;
+  /** Les pneus, « auto » selon la carte ; et le style de conduite (handling.ts). */
+  tyre: GameTyre;
+  handling: Handling;
 }
 
 export type Command =

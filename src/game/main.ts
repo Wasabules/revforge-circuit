@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import wasmUrl from '#revforge/revforge.wasm?url';
 import { Revforge, compileRevforge, wasmBytes } from '#revforge';
 import { BODY_IDS, type BodyId } from '../cars/physics.ts';
+import { mixOf, type GameMix } from './audio/mix.ts';
 import { GameSound } from './audio/sound.ts';
 import { Controls, type Action } from './input.ts';
 import { MapCache } from './mapCache.ts';
@@ -15,7 +16,9 @@ import { Pipeline } from './render/pipeline.ts';
 import { Session, type Quality, type RaceOptions } from './session.ts';
 import { SimClient } from './sim/client.ts';
 import type { PlayerInput, PlayerSettings } from './sim/protocol.ts';
+import { GAME_TYRES, HANDLINGS } from './sim/handling.ts';
 import { DEFAULT_SETTINGS } from './sim/settings.ts';
+import type { AudioDeps } from './ui/audio.ts';
 import { Home } from './ui/home.ts';
 import type { ImageDeps } from './ui/image.ts';
 import { fixed, initialLang, onLang, setLang, t } from './ui/i18n.ts';
@@ -37,7 +40,7 @@ const gpu = gpuName(renderer.getContext());
 
 // ── Ce qu'on garde d'une visite à l'autre ──
 const STORE = 'revforge-circuit.game';
-interface Kept { options: RaceOptions; volume: number; graphics: Graphics }
+interface Kept { options: RaceOptions; volume: number; mix: GameMix; graphics: Graphics }
 /** La carte graphique, telle que le navigateur la nomme (Firefox n'en donne que la famille). */
 function gpuName(gl: WebGLRenderingContext | WebGL2RenderingContext): string {
   let name = String(gl.getParameter(gl.RENDERER) ?? '');
@@ -53,7 +56,7 @@ const maps: MapKey[] = [...MAPS.map((m) => m.key), ...(MAPS.length === 0 || para
 
 function restore(): Kept {
   const options: RaceOptions = { map: maps[0], body: 'compact', engines: {}, paint: 0, opponents: 0, pops: 'preset', quality: 'medium', settings: { ...DEFAULT_SETTINGS, aids: { ...DEFAULT_SETTINGS.aids } } };
-  let volume = 0.8;
+  let volume = 0.8, mix = mixOf(null);
   // Une puce intégrée part du préréglage bas ; les autres, du moyen.
   const first = modestGpu(gpu) ? 'low' : 'medium';
   let graphics = graphicsOf(first);
@@ -64,8 +67,13 @@ function restore(): Kept {
       const { settings, ...rest } = kept.options;
       Object.assign(options, rest);
       Object.assign(options.settings, settings, { aids: { ...options.settings.aids, ...settings?.aids } });
+      // Des réglages d'avant les styles de conduite : leurs pneus étaient ceux d'office, pas un choix pour la neige ou la terre.
+      if (settings && !('handling' in settings)) options.settings.tyre = DEFAULT_SETTINGS.tyre;
+      if (!HANDLINGS.includes(options.settings.handling)) options.settings.handling = DEFAULT_SETTINGS.handling;
+      if (!GAME_TYRES.includes(options.settings.tyre)) options.settings.tyre = DEFAULT_SETTINGS.tyre;
     }
     if (typeof kept?.volume === 'number') volume = kept.volume;
+    mix = mixOf(kept?.mix);
     graphics = sanitized(kept?.graphics, graphics);
   } catch {
     // Rien de gardé : les réglages d'origine.
@@ -88,7 +96,7 @@ function restore(): Kept {
     const v = params.get(`image.${key}`);
     if (v !== null) set[key] = /^-?[\d.]+$/.test(v) ? Number(v) : v === 'true' ? true : v === 'false' ? false : v;
   }
-  return { options, volume, graphics: sanitized({ ...graphics, ...set }, graphics) };
+  return { options, volume, mix, graphics: sanitized({ ...graphics, ...set }, graphics) };
 }
 const kept = restore();
 const keep = (): void => {
@@ -109,6 +117,7 @@ async function main(): Promise<void> {
   void prepareTextures();
   const sound = new GameSound(client, bytes);
   sound.setVolume(kept.volume);
+  sound.setMix(kept.mix);
   const controls = new Controls(window, () => undefined);
   controls.bindTouch(canvas);
   let session: Session | null = null;
@@ -128,19 +137,28 @@ async function main(): Promise<void> {
     about: () => ({ gpu, inside: session ? [pipeline.resolution.x, pipeline.resolution.y] : null }),
     playing,
   });
-  const home = new Home({
-    image: image(false),
-    renderer, library, garage, scout: () => new SimClient(params.get('worker') !== '0'), root: $('home'), maps, options: kept.options,
-    go: () => void start(), changed: keep,
+  const audio: AudioDeps = {
     volume: () => kept.volume,
     setVolume: (v) => {
       kept.volume = v;
       sound.setVolume(v);
       keep();
     },
+    mix: () => kept.mix,
+    setMix: (m) => {
+      kept.mix = m;
+      sound.setMix(m);
+      keep();
+    },
+  };
+  const home = new Home({
+    image: image(false), audio,
+    renderer, library, garage, scout: () => new SimClient(params.get('worker') !== '0'), root: $('home'), maps, options: kept.options,
+    go: () => void start(), changed: keep,
   });
   const pause = new Pause($('pause'), {
-    image: image(true),
+    image: image(true), audio,
+    map: () => kept.options.map,
     settings: () => kept.options.settings,
     apply: (s: PlayerSettings) => {
       Object.assign(kept.options.settings, s);
@@ -157,12 +175,6 @@ async function main(): Promise<void> {
     startFrom: (spawn) => {
       session?.startFrom(spawn);
       setPaused(false);
-    },
-    volume: () => kept.volume,
-    setVolume: (v) => {
-      kept.volume = v;
-      sound.setVolume(v);
-      keep();
     },
     rumble: () => controls.rumble,
     setRumble: (v) => {

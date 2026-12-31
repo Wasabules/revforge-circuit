@@ -1,10 +1,16 @@
 // La pause : reprendre, recommencer, régler les aides et la boîte, revoir les commandes.
 import type { PlayerSettings } from '../sim/protocol.ts';
 import { onLang, t, type TextKey } from './i18n.ts';
+import type { MapKey } from '../maps.ts';
+import { GAME_TYRES, HANDLINGS, tyreFor } from '../sim/handling.ts';
+import { audioSettings, type AudioDeps } from './audio.ts';
 import { imageSettings, type ImageDeps } from './image.ts';
 
 interface PauseDeps {
   image: ImageDeps;
+  audio: AudioDeps;
+  /** La carte en cours : les pneus « selon la carte » en dépendent. */
+  map: () => MapKey;
   settings: () => PlayerSettings;
   apply: (s: PlayerSettings) => void;
   resume: () => void;
@@ -13,8 +19,6 @@ interface PauseDeps {
   /** Les départs de la carte : combien, et en choisir un. */
   spawns: () => number;
   startFrom: (spawn: number) => void;
-  volume: () => number;
-  setVolume: (v: number) => void;
   rumble: () => boolean;
   setRumble: (v: boolean) => void;
 }
@@ -30,7 +34,7 @@ const NAMES: Readonly<Record<string, string>> = { ArrowUp: '↑', ArrowDown: '�
 export class Pause {
   private layout: { get(code: string): string | undefined } | null = null;
   isOpen = false;
-  private tab: 'drive' | 'image' = 'drive';
+  private tab: 'drive' | 'audio' | 'image' = 'drive';
 
   constructor(private readonly root: HTMLElement, private readonly d: PauseDeps) {
     // Le nom des touches suit le clavier quand le navigateur le dit (Chromium) ; sinon, la disposition américaine.
@@ -88,11 +92,11 @@ export class Pause {
       for (let k = 0; k < Math.min(spawns, 8); k++) add('button', '', chips, String(k + 1)).addEventListener('click', () => this.d.startFrom(k));
     }
     const s = this.d.settings();
-    // Deux volets à la même place : la conduite, et l'image.
+    // Trois volets à la même place : la conduite, le son et l'image.
     const middle = add('div', 'rows', box);
     const tabs = add('div', 'tabs', middle);
-    const rows = add('div', 'pane', middle), image = add('div', 'pane image', middle);
-    const tab = (key: 'drive' | 'image', text: string): void => {
+    const rows = add('div', 'pane', middle), audio = add('div', 'pane audio', middle), image = add('div', 'pane image', middle);
+    const tab = (key: Pause['tab'], text: string): void => {
       const b = add('button', '', tabs, text);
       b.dataset.tab = key;
       b.addEventListener('click', () => {
@@ -103,11 +107,14 @@ export class Pause {
     const show = (): void => {
       this.root.dataset.tab = this.tab;
       rows.hidden = this.tab !== 'drive';
+      audio.hidden = this.tab !== 'audio';
       image.hidden = this.tab !== 'image';
       tabs.querySelectorAll<HTMLButtonElement>('button').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.tab === this.tab)));
     };
     tab('drive', t('settings'));
+    tab('audio', t('audio'));
     tab('image', t('image'));
+    audioSettings(audio, this.d.audio);
     imageSettings(image, this.d.image);
     show();
     const choice = <T extends string | boolean>(label: string, values: readonly [T, string][], get: () => T, put: (v: T) => void): void => {
@@ -124,9 +131,10 @@ export class Pause {
         });
       });
     };
+    choice(t('handling'), HANDLINGS.map((h) => [h, t(`handling.${h}`)] as [typeof h, string]), () => s.handling, (v) => { s.handling = v; });
     choice(t('gearbox'), [[false, t('gearbox.auto')], [true, t('gearbox.manual')]] as const, () => s.manual, (v) => { s.manual = v; });
     choice(t('mode'), (['normal', 'eco', 'sport', 'track', 'paddles'] as const).map((m) => [m, t(`mode.${m}`)] as [typeof m, string]), () => s.shiftMode as 'normal', (v) => { s.shiftMode = v; });
-    choice(t('tyres'), (['body', 'touring', 'summer', 'sport', 'semislick'] as const).map((m) => [m, t(`tyre.${m}`)] as [typeof m, string]), () => s.tyre as 'body', (v) => { s.tyre = v; });
+    choice(t('tyres'), GAME_TYRES.map((m) => [m, m === 'auto' ? `${t('tyre.auto')} (${t(`tyre.${tyreFor('auto', this.d.map())}`).toLowerCase()})` : t(`tyre.${m}`)] as [typeof m, string]), () => s.tyre, (v) => { s.tyre = v; });
     const yes: readonly [boolean, string][] = [[true, t('on')], [false, t('off')]];
     choice(t('aid.abs'), yes, () => s.aids.abs, (v) => { s.aids.abs = v; });
     choice(t('aid.traction'), yes, () => s.aids.traction, (v) => { s.aids.traction = v; });
@@ -134,16 +142,7 @@ export class Pause {
     choice(t('aid.steer'), yes, () => s.steeringAssist, (v) => { s.steeringAssist = v; });
     choice(t('aid.reverse'), yes, () => s.autoReverse, (v) => { s.autoReverse = v; });
     choice(t('rumble'), yes, () => this.d.rumble(), (v) => this.d.setRumble(v));
-    const vol = add('div', 'choice', rows);
-    add('span', 'what', vol, t('volume'));
-    const range = add('input', '', vol);
-    range.type = 'range';
-    range.min = '0';
-    range.max = '1';
-    range.step = '0.01';
-    range.value = String(this.d.volume());
-    range.setAttribute('aria-label', t('volume'));
-    range.addEventListener('input', () => this.d.setVolume(Number(range.value)));
+    add('p', 'note', rows, t('handling.note'));
     const keys = add('div', 'keys', box);
     add('h3', '', keys, t('controls'));
     const list = add('dl', '', keys);

@@ -7,6 +7,7 @@ import type { BodyId, CarPhysics } from '../../cars/physics.ts';
 import type { GameMap } from '../../maps/types.ts';
 import { Body } from './body.ts';
 import { cross, orientationOn, rotate, spinBody, unrotate, type Vec } from './linear.ts';
+import { DRIFT, HANDLING, baseTyre, gripFactor, speedShare, type Handling, type RealTyre } from '../sim/handling.ts';
 import { carShape, type Shape } from './shapes.ts';
 import { WheelProbe, groundSample, wheelContact, type WheelContact } from './wheelGround.ts';
 
@@ -17,7 +18,8 @@ export interface CarSetup {
   body: BodyId;
   /** Le moteur, donc le préréglage (`CAR_ENGINES`) ; absent, celui d'origine. */
   engine?: string;
-  tyre?: TyreName;
+  /** Les pneus du jeu (handling.ts) ; absents, ceux de la voiture. */
+  tyre?: RealTyre;
   /** Les détonations à la coupure : celles du préréglage, ou un réglage de Revforge. */
   pops?: 'off' | 'light' | 'strong';
   paint?: number;
@@ -26,7 +28,7 @@ export interface CarSetup {
 /** La voiture demandée, au format de la bibliothèque : le préréglage tel quel, ou lui avec les réglages choisis. */
 export function vehicleOptions(setup: CarSetup): { preset: string; tyre?: TyreName } | { json: Record<string, unknown>; tyre?: TyreName } {
   const preset = engineFor(setup.body, setup.engine);
-  const tyre = setup.tyre ?? 'body';
+  const tyre = baseTyre(setup.tyre ?? 'body');
   if (setup.pops === undefined) return { preset, tyre };
   return { json: { ...(presetOf(preset) as unknown as Record<string, unknown>), pops: setup.pops }, tyre };
 }
@@ -46,6 +48,11 @@ export class CarHost {
   readonly shape: Shape;
   readonly controls: HostControls = { steeringWheelRad: 0, throttle: 0, brake: 0, handbrake: 0, ignitionOff: false };
   out: VehicleOutput;
+  /** Le style de conduite et les pneus : ce qu'ils ajoutent à l'adhérence de chaque sol. */
+  handling: Handling = 'real';
+  /** Le contrôle de stabilité : le rappel en lacet du style n'agit qu'avec lui. */
+  stability = true;
+  tyre: RealTyre;
   readonly contacts: WheelContact[] = [wheelContact(), wheelContact(), wheelContact(), wheelContact()];
   private readonly probes: WheelProbe[];
   private readonly input: VehicleInput;
@@ -65,6 +72,7 @@ export class CarHost {
     private map: GameMap,
   ) {
     this.vehicle = library.createVehicle(vehicleOptions(setup));
+    this.tyre = setup.tyre ?? 'body';
     this.physics = physicsFor(library, this.vehicle, engineFor(setup.body, setup.engine));
     this.shape = carShape(this.physics);
     const m = this.vehicle.mount;
@@ -138,6 +146,7 @@ export class CarHost {
   private probeWheels(dt: number): void {
     const b = this.body, q = b.orientation;
     const reach = this.vehicle.mount.rayLengthM;
+    const fast = 1 + HANDLING[this.handling].fast * speedShare(this.forwardSpeed);
     rotate(this.up, q, UP);
     for (let i = 0; i < 4; i++) {
       const w = this.out.wheels[i];
@@ -153,7 +162,9 @@ export class CarHost {
       this.tmp[0] = -s;
       this.tmp[1] = c;
       rotate(this.axle, q, this.tmp);
-      this.probes[i].probe(this.contacts[i], this.center, this.forward, this.up, this.axle, reach);
+      const probe = this.probes[i];
+      probe.probe(this.contacts[i], this.center, this.forward, this.up, this.axle, reach);
+      this.contacts[i].grip *= fast * gripFactor(this.tyre, this.handling, probe.ground, probe.snow, probe.ice);
     }
   }
 
@@ -175,9 +186,18 @@ export class CarHost {
     b.velocity[0] += f[0] * this.invSprung * dt;
     b.velocity[1] += f[1] * this.invSprung * dt;
     b.velocity[2] += (f[2] * this.invSprung - GRAVITY) * dt;
+    // L'appui du jeu : il presse la caisse sur ses roues, tant qu'elles touchent.
+    const press = HANDLING[this.handling].downforce;
+    if (press > 0 && this.out.wheels.some((w) => w.contact)) {
+      const a = b.axes, k = press * speedShare(this.forwardSpeed) * GRAVITY * dt;
+      b.velocity[0] -= a[6] * k;
+      b.velocity[1] -= a[7] * k;
+      b.velocity[2] -= a[8] * k;
+    }
     // L'équation d'Euler, dans le repère de la caisse.
     const w = unrotate(this.w, q, b.angular);
     const tau = unrotate(this.tmp, q, this.out.torque);
+    this.steady(tau, w, f);
     const [ix, iy, iz] = this.inertia;
     const ax = (tau[0] - (w[1] * iz * w[2] - w[2] * iy * w[1])) / ix;
     const ay = (tau[1] - (w[2] * ix * w[0] - w[0] * iz * w[2])) / iy;
@@ -186,6 +206,23 @@ export class CarHost {
     w[1] += ay * dt;
     w[2] += az * dt;
     rotate(b.angular, q, w);
+  }
+
+  /** Ce que le style ajoute aux moments de la caisse (son repère) : moins de roulis, et le rappel d'un arrière qui part. */
+  private steady(tau: Vec, w: Vec, f: readonly number[]): void {
+    const h = HANDLING[this.handling], a = this.body.axes, v = this.body.velocity;
+    if (h.level === 0 || !this.out.wheels.some((o) => o.contact)) return;
+    const side = f[0] * a[3] + f[1] * a[4] + f[2] * a[5];
+    // La part de la pesanteur en travers (un dévers) ne fait pas rouler la caisse : seule la force des pneus la couche.
+    tau[0] -= h.level * this.vehicle.mount.rideHeightM * side;
+    const along = v[0] * a[0] + v[1] * a[1] + v[2] * a[2];
+    if (!this.stability || along < 6) return;
+    const drift = this.rearSlip;
+    const beyond = Math.abs(drift) - DRIFT;
+    if (beyond <= 0) return;
+    // Vers le cap où va la voiture, et de moins en moins vite à mesure qu'elle y revient.
+    const fade = Math.min((along - 6) / 6, 1);
+    tau[2] += fade * this.inertia[2] * (h.catchYaw * Math.min(beyond, 0.5) * Math.sign(drift) - (w[2] * drift < 0 ? 2.5 * w[2] : 0));
   }
 
   /** Les positions, des vitesses de fin de pas (chocs compris) et des vitesses fantômes. */
@@ -212,6 +249,15 @@ export class CarHost {
     b.refresh();
   }
 
+  /**
+   * Ce que l'arrière glisse (rad) : l'angle entre l'essieu arrière et sa trajectoire. Celui de la caisse ne le dit pas : dans une épingle prise au pas,
+   * il fait 15° sans que rien ne glisse.
+   */
+  get rearSlip(): number {
+    const a = this.body.axes, v = this.body.velocity, r = this.body.angular;
+    const along = v[0] * a[0] + v[1] * a[1] + v[2] * a[2], across = v[0] * a[3] + v[1] * a[4] + v[2] * a[5];
+    return Math.atan2(across + this.physics.axleX[1] * (r[0] * a[6] + r[1] * a[7] + r[2] * a[8]), Math.max(Math.abs(along), 1));
+  }
   /** La vitesse en avant de la caisse (m/s). */
   get forwardSpeed(): number {
     const a = this.body.axes, v = this.body.velocity;

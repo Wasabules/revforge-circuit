@@ -8,6 +8,7 @@ import { clamp } from '../physics/linear.ts';
 import { STEP, World } from '../physics/world.ts';
 import { Chrono } from './chrono.ts';
 import { RouteDriver } from './driver.ts';
+import { DRIFT, HANDLING, baseTyre, brakeLimit, driveShare, gripFactor, keyStick, tyreFor, type RealTyre } from './handling.ts';
 import { racingLine, type RacingLine } from './line.ts';
 import { CAR, HEAD, MAX_CARS, MAX_PROPS, MAX_SPARKS, PROPS_AT, PROP_SIZE, SNAPSHOT_SIZE, SPARKS_AT, SPARK_SIZE, WHEEL, carAt, wheelAt, type BestLap, type Command, type PlayerInput, type PlayerSettings } from './protocol.ts';
 
@@ -17,6 +18,10 @@ export { DEFAULT_SETTINGS } from './settings.ts';
 const PEDAL_UP = 5, PEDAL_DOWN = 8;
 /** Une voiture sur le toit ou sur le flanc, arrêtée : reposée au bout de ce temps (s). */
 const ROOF_SECONDS = 3;
+/** Ce que les adversaires prennent de l'adhérence qu'ajoute le style de conduite. */
+const PACE = 0.6;
+/** Au-delà de ce glissement, une roue qui tire patine : le pied du jeu se lève. */
+const SPIN = 0.12;
 
 interface Seat {
   car: CarHost;
@@ -57,6 +62,9 @@ export class Simulation {
   private throttle = 0;
   private brake = 0;
   private keySteer = 0;
+  /** Ce que le virage laisse au frein et au moteur (0 à 1) : le pied du jeu, sur la pédale du joueur. */
+  private brakeCap = 1;
+  private driveCap = 1;
   private sparks = 0;
   private readonly spark = new Float64Array(MAX_SPARKS * SPARK_SIZE);
   private propCursor = 0;
@@ -73,10 +81,12 @@ export class Simulation {
     this.world = new World(library, map);
     this.settings = options.settings;
     const skill = options.skill ?? 0.92;
-    this.lines = map.routes.map((r) => (options.cars.length > 1 ? racingLine(map, r, 1) : null));
+    this.lines = map.routes.map((r) => (options.cars.length > 1 ? this.line(r) : null));
     const line = this.lines[0] ?? null;
     options.cars.slice(0, MAX_CARS).forEach((setup, k) => {
-      const car = this.world.add(k === 0 ? { ...setup, tyre: options.settings.tyre } : setup);
+      // Les adversaires ont le style du joueur, et les pneus de la carte.
+      const car = this.world.add({ ...setup, tyre: k === 0 ? this.tyreOf(options.settings) : tyreFor('auto', map.id) });
+      car.handling = options.settings.handling;
       const driver = k > 0 && line ? new RouteDriver(line, skill * (1 - 0.025 * ((k * 2) % 5))) : null;
       this.seats.push({ car, impact: 0, roof: 0, rescues: 0, driver, reversing: false, hold: 0, cranking: 0 });
     });
@@ -89,13 +99,32 @@ export class Simulation {
     return this.seats[0].car;
   }
 
+  private tyreOf(settings: PlayerSettings): RealTyre {
+    return tyreFor(settings.tyre, this.map.id);
+  }
+
+  /** La trajectoire d'un pilote, au rythme que permettent le style et les pneus de la carte. */
+  private line(r: GameMap['routes'][number]): RacingLine {
+    const { handling } = this.settings, tyre = tyreFor('auto', this.map.id);
+    return racingLine(this.map, r, 1, (g) => 1 + PACE * (gripFactor(tyre, handling, g.surface, g.snow, g.ice) - 1));
+  }
+
   applySettings(settings: PlayerSettings): void {
     const v = this.player.vehicle;
-    const tyre = settings.tyre !== this.settings.tyre;
+    const mounted = this.tyreOf(settings), tyre = baseTyre(mounted) !== baseTyre(this.player.tyre);
+    const style = settings.handling !== this.settings.handling;
     this.settings = settings;
+    this.player.tyre = mounted;
+    this.player.stability = settings.aids.stability;
+    for (const s of this.seats) s.car.handling = settings.handling;
+    if (style) {
+      this.lines = this.lines.map((l, k) => (l ? this.line(this.map.routes[k]) : null));
+      for (const s of this.seats) if (s.driver && this.lines[this.route]) s.driver.line = this.lines[this.route]!;
+      if (this.auto && this.lines[this.route]) this.auto.line = this.lines[this.route]!;
+    }
     if (tyre) {
       // D'autres pneus : la voiture est refaite sous la même poignée, là où elle est, à l'arrêt.
-      v.configure(vehicleOptions({ ...this.player.setup, tyre: settings.tyre }));
+      v.configure(vehicleOptions({ ...this.player.setup, tyre: mounted }));
       const b = this.player.body;
       this.player.place(b.position[0], b.position[1], this.player.heading);
     }
@@ -231,7 +260,7 @@ export class Simulation {
         const r = this.map.routes[this.route];
         if (!c.on || !r) this.auto = null;
         else {
-          this.auto = new RouteDriver((this.lines[this.route] ??= racingLine(this.map, r, 1)), 0.9);
+          this.auto = new RouteDriver((this.lines[this.route] ??= this.line(r)), 0.9);
           this.auto.reset(this.player.body.position[0], this.player.body.position[1]);
           this.setReverse(false);
         }
@@ -279,17 +308,29 @@ export class Simulation {
       }
       return;
     }
+    // Ce que demande la direction, de 0 à 1 : c'est ce que les pédales laissent aux pneus.
+    let turn = 0;
+    const { handling, steeringAssist } = this.settings;
     if (i.keys) {
       this.throttle += clamp(i.throttle - this.throttle, -PEDAL_DOWN * dt, PEDAL_UP * dt);
       this.brake += clamp(i.brake - this.brake, -PEDAL_DOWN * dt, PEDAL_UP * dt);
       // Sans l'aide, une touche va vers la butée ; avec elle, la touche brute (`assistKeys`).
       const rate = (Math.abs(i.steer) > 0 ? 2.5 : 4) * dt;
-      this.keySteer += clamp(i.steer - this.keySteer, -rate, rate);
-      c.steeringWheelRad = this.settings.steeringAssist ? v.assistKeys(Math.sign(i.steer), dt) : v.assistSteering(this.keySteer, dt);
+      if (steeringAssist && HANDLING[handling].keyS > 0) {
+        // Une touche vive : elle devient un stick qui va à fond, et lâchée, la touche de Revforge ramène la voiture droite.
+        this.keySteer = keyStick(this.keySteer, Math.sign(i.steer), car.forwardSpeed, handling, dt);
+        c.steeringWheelRad = this.keySteer !== 0 ? v.assistSteering(this.keySteer, dt) : v.assistKeys(0, dt);
+        turn = Math.abs(this.keySteer);
+      } else {
+        this.keySteer += clamp(i.steer - this.keySteer, -rate, rate);
+        c.steeringWheelRad = steeringAssist ? v.assistKeys(Math.sign(i.steer), dt) : v.assistSteering(this.keySteer, dt);
+        turn = Math.abs(this.keySteer);
+      }
     } else {
       this.throttle = i.throttle;
       this.brake = i.brake;
       c.steeringWheelRad = v.assistSteering(i.steer, dt);
+      turn = Math.abs(i.steer);
     }
     let throttle = this.throttle, brake = this.brake;
     if (!this.settings.manual && this.settings.autoReverse) {
@@ -305,9 +346,38 @@ export class Simulation {
       throttle = brake;
       brake = swap;
     }
-    c.throttle = throttle;
-    c.brake = brake;
+    this.sharePedals(car, turn, dt);
+    c.throttle = Math.min(throttle, this.driveCap);
+    c.brake = Math.min(brake, this.brakeCap);
     c.handbrake = i.handbrake;
+  }
+
+  /** Le pied du jeu : en virage, il laisse aux pneus de quoi tourner ; une roue qui patine lui fait lever le pied (antipatinage en marche). */
+  private sharePedals(car: CarHost, turn: number, dt: number): void {
+    const { handling, aids } = this.settings, wheels = car.out.wheels;
+    if (HANDLING[handling].keep === 0 || !this.settings.steeringAssist) {
+      this.brakeCap = this.driveCap = 1;
+      return;
+    }
+    // Presque arrêtée, une voiture freine tout droit ou tourne : rien à partager.
+    const moving = clamp((Math.abs(car.forwardSpeed) - 3) / 5, 0, 1);
+    const brake = brakeLimit(handling, turn * moving, wheels, car.vehicle.mount.tyreRadiusM[0]);
+    this.brakeCap += clamp(brake - this.brakeCap, -10 * dt, 4 * dt);
+    if (!aids.traction) {
+      this.driveCap = 1;
+      return;
+    }
+    const share = driveShare(handling, turn * moving);
+    // Presque arrêtée, un excès compte moins ; ce qui reste de marge, lui, compte toujours, sinon le pied levé ne redescendrait jamais.
+    const excess = (x: number): number => (x > 0 ? x * moving : x);
+    let over = -1;
+    for (const w of wheels) {
+      if (!w.contact || w.driveNm <= 0) continue;
+      over = Math.max(over, w.peakForceX > 0 ? w.tyreForceX / w.peakForceX - share : 0, excess(3 * (w.slipRatio - SPIN)));
+    }
+    // L'arrière part : le pied se lève aussi, avant que la puissance ne finisse le travail.
+    if (aids.stability) over = Math.max(over, excess(5 * (Math.abs(car.rearSlip) - DRIFT)));
+    this.driveCap = clamp(this.driveCap + (over > 0 ? -Math.min(8 * over, 5) : Math.min(-4 * over, 2.5)) * dt, 0.08, 1);
   }
 
   /** Un pas de la physique (s). */

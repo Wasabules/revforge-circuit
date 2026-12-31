@@ -4,7 +4,7 @@
 // Chrono, d'après Sui et Hershey). Sur un plan, quelle que soit sa pente, c'est exactement ce plan : rien n'est lissé, la route passe telle
 // quelle. Rien n'alloue.
 import type { GameMap, GroundSample } from '../../maps/types.ts';
-import { GROUND } from '#revforge';
+import { GROUND, type GroundName } from '#revforge';
 import { clamp, smoothstep, type Vec } from './linear.ts';
 
 /** Ce que reçoit la brique (GroundContact), réutilisé. */
@@ -122,6 +122,10 @@ export class WheelProbe {
   private readonly g: GroundSample = groundSample();
   private surface = 0;
   private grip = 1;
+  /** Le sol sous le centre de la roue au dernier appel : son nom, et ce qu'il porte de neige et de glace. */
+  ground: GroundName = 'asphalt';
+  snow = 0;
+  ice = 0;
 
   constructor(
     private map: GameMap,
@@ -191,7 +195,11 @@ export class WheelProbe {
       ex /= el;
       ey /= el;
     }
+    this.g.snow = this.g.ice = 0;
     const here = this.map.ground(cx, cy, this.g);
+    this.ground = here.surface;
+    this.snow = here.snow ?? 0;
+    this.ice = here.ice ?? 0;
     const mid = here.height;
     this.surface = GROUND[here.surface];
     this.grip = here.grip;

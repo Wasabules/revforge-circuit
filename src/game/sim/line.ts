@@ -1,5 +1,5 @@
 // La trajectoire des adversaires : la ligne de moindre courbure dans la largeur roulable, et la vitesse que permettent ses virages.
-import type { GameMap, Route } from '../../maps/types.ts';
+import type { GameMap, GroundSample, Route } from '../../maps/types.ts';
 import { groundSample } from '../physics/wheelGround.ts';
 
 export interface RacingLine {
@@ -24,7 +24,8 @@ const TOP = 62;
 const SIDE_MARGIN = 1.7;
 const SURFACE_GRIP: Readonly<Record<string, number>> = { asphalt: 1, rumbleStrip: 0.95, kerb: 0.9, smoothFloor: 0.95, grass: 0.4, gravel: 0.62, gravelTrap: 0.4 };
 
-export function racingLine(map: GameMap, route: Route, skill = 1): RacingLine {
+/** `pace` : ce que les voitures tiennent, face à une bonne routière sur l'enrobé sec (1). `tenue` : ce que le style et les pneus ajoutent à chaque sol. */
+export function racingLine(map: GameMap, route: Route, skill = 1, tenue: (g: GroundSample) => number = () => 1): RacingLine {
   const { line, closed, halfWidth } = route;
   const n = line.length;
   const at = (k: number): number => (closed ? (k + n) % n : Math.max(0, Math.min(n - 1, k)));
@@ -70,7 +71,7 @@ export function racingLine(map: GameMap, route: Route, skill = 1): RacingLine {
   for (let k = 0; k < n; k++) {
     const kappa = Math.max(curvature[at(k - 1)], curvature[k], curvature[at(k + 1)], 1e-4);
     map.ground(x[k], y[k], g);
-    const grip = (grips[k] = (SURFACE_GRIP[g.surface] ?? 1) * g.grip);
+    const grip = (grips[k] = (SURFACE_GRIP[g.surface] ?? 1) * g.grip * tenue(g));
     speed[k] = Math.min(TOP, Math.sqrt((LATERAL * skill * grip) / kappa));
   }
   if (!closed) speed[n - 1] = Math.min(speed[n - 1], 12);
@@ -80,7 +81,7 @@ export function racingLine(map: GameMap, route: Route, skill = 1): RacingLine {
       if (!closed && k === n - 1) continue;
       const c = at(k + 1);
       map.ground(x[k], y[k], g);
-      const grip = (SURFACE_GRIP[g.surface] ?? 1) * g.grip;
+      const grip = (SURFACE_GRIP[g.surface] ?? 1) * g.grip * tenue(g);
       speed[k] = Math.min(speed[k], Math.sqrt(speed[c] * speed[c] + 2 * BRAKING * skill * grip * ds[k]));
     }
   }

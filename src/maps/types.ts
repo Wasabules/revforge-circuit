@@ -17,6 +17,9 @@ export interface GroundSample {
   surface: GroundName;
   /** Ce que la carte ajoute au revêtement (mouillé, glace) : 1, rien. */
   grip: number;
+  /** La part de neige, et dans cette neige celle de glace, sous ce point (0 à 1) : les pneus du jeu n'y tiennent pas tous pareil. Absentes : rien. */
+  snow?: number;
+  ice?: number;
 }
 
 export interface Pose {

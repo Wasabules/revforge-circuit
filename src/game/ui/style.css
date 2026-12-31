@@ -169,3 +169,9 @@ input[type="range"]::-moz-range-thumb { width: 14px; height: 14px; border: 0; bo
 @media (prefers-reduced-motion: reduce) {
   #loading i, .camname { transition: none; }
 }
+.choice.level { grid-template-columns: 1fr auto; }
+.choice.level .what { grid-column: 1 / -1; }
+.choice.level .value { color: var(--soft); font-size: 12px; min-width: 44px; text-align: right; font-variant-numeric: tabular-nums; }
+.rows .choice.level { grid-template-columns: 170px 1fr 44px; }
+.rows .choice.level .what { grid-column: auto; }
+.audio > .act, .image .act { background: var(--field); color: var(--ink); font-size: 13px; padding: 6px 12px; border-radius: 6px; margin-top: 6px; }

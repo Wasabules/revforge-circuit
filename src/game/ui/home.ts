@@ -12,11 +12,14 @@ import type { GameGarage } from '../render/garage.ts';
 import { drawPhysics, type RaceOptions } from '../session.ts';
 import type { SimClient } from '../sim/client.ts';
 import type { MapInfo } from '../sim/protocol.ts';
+import { GAME_TYRES, HANDLINGS, tyreFor } from '../sim/handling.ts';
+import { audioSettings, type AudioDeps } from './audio.ts';
 import { imageSettings, type ImageDeps } from './image.ts';
 import { currentLang, fixed, onLang, setLang, t, type TextKey } from './i18n.ts';
 
 interface HomeDeps {
   image: ImageDeps;
+  audio: AudioDeps;
   renderer: THREE.WebGLRenderer;
   library: Revforge;
   scout: () => SimClient;
@@ -26,8 +29,6 @@ interface HomeDeps {
   options: RaceOptions;
   go: () => void;
   changed: () => void;
-  volume: () => number;
-  setVolume: (v: number) => void;
 }
 
 /** Une vignette de carte, sa marge (points d'écran). */
@@ -51,6 +52,7 @@ export class Home {
   visible = true;
   private built = false;
   private imageOpen = false;
+  private audioOpen = false;
   /** La voiture choisie est montrée : on peut préparer la carte. */
   settled = false;
   private readonly physics: Record<BodyId, CarPhysics>;
@@ -274,6 +276,7 @@ export class Home {
       this.cards.set(key, { card, canvas, meta });
       card.addEventListener('click', () => {
         this.o.map = key;
+        this.mounted();
         for (const [k, c] of this.cards) c.card.setAttribute('aria-pressed', String(k === key));
         this.d.changed();
       });
@@ -324,10 +327,13 @@ export class Home {
       });
     };
     const s = this.o.settings;
+    choice(t('handling'), HANDLINGS.map((h) => [h, t(`handling.${h}`)] as const), () => s.handling, (v) => { s.handling = v; });
     choice(t('opponents'), [[0, '0'], [1, '1'], [2, '2'], [3, '3'], [7, '7']] as const, () => this.o.opponents, (v) => { this.o.opponents = v; });
     choice(t('gearbox'), [[false, t('gearbox.auto')], [true, t('gearbox.manual')]] as const, () => s.manual, (v) => { s.manual = v; });
     choice(t('mode'), (['normal', 'eco', 'sport', 'track', 'paddles'] as const).map((m) => [m, t(`mode.${m}`)] as [typeof m, string]), () => s.shiftMode as 'normal', (v) => { s.shiftMode = v; });
-    choice(t('tyres'), (['body', 'touring', 'summer', 'sport', 'semislick', 'drag'] as const).map((m) => [m, t(`tyre.${m}`)] as [typeof m, string]), () => s.tyre as 'body', (v) => { s.tyre = v; });
+    choice(t('tyres'), GAME_TYRES.map((m) => [m, t(`tyre.${m}`)] as const), () => s.tyre, (v) => { s.tyre = v; });
+    this.el.auto = panel.querySelector<HTMLElement>('.choice:last-child button')!;
+    this.mounted();
     choice(t('pops'), (['preset', 'off', 'light', 'strong'] as const).map((m) => [m, t(`pops.${m}`)] as [typeof m, string]), () => this.o.pops, (v) => { this.o.pops = v; });
     const aids = add('div', 'choice', panel);
     add('span', 'what', aids, t('aids'));
@@ -345,18 +351,14 @@ export class Home {
     toggle(t('aid.traction'), () => s.aids.traction, (v) => { s.aids.traction = v; });
     toggle(t('aid.stability'), () => s.aids.stability, (v) => { s.aids.stability = v; });
     toggle(t('aid.steer'), () => s.steeringAssist, (v) => { s.steeringAssist = v; });
-    const vol = add('div', 'choice', panel);
-    add('label', 'what', vol, t('volume')).setAttribute('for', 'volume');
-    const range = add('input', '', vol);
-    range.id = 'volume';
-    range.type = 'range';
-    range.min = '0';
-    range.max = '1';
-    range.step = '0.01';
-    range.value = String(this.d.volume());
-    range.addEventListener('input', () => this.d.setVolume(Number(range.value)));
-
-    // L'image : repliée, elle a beaucoup de réglages.
+    // Le son et l'image : repliés, ils ont beaucoup de réglages.
+    const audio = add('details', 'image', panel);
+    audio.open = this.audioOpen;
+    audio.addEventListener('toggle', () => {
+      this.audioOpen = audio.open;
+    });
+    add('summary', '', audio, t('audio'));
+    audioSettings(add('div', '', audio), this.d.audio);
     const image = add('details', 'image', panel);
     image.open = this.imageOpen;
     image.addEventListener('toggle', () => {
@@ -369,6 +371,11 @@ export class Home {
     go.addEventListener('click', () => this.d.go());
     this.built = true;
     this.sheet();
+  }
+
+  /** Les pneus que « selon la carte » monte sur celle-ci. */
+  private mounted(): void {
+    if (this.el.auto) this.el.auto.textContent = `${t('tyre.auto')} (${t(`tyre.${tyreFor('auto', this.o.map)}`).toLowerCase()})`;
   }
 
   /** Ce que le moteur change à la fiche : la transmission et la masse, de la physique. */

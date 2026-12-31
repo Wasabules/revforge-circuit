@@ -22,6 +22,8 @@ const GROUP: Record<MeshName, 'shell' | 'cabin' | 'floor'> = { paint: 'shell', a
 export interface LodSet {
   lod: Lod;
   geometry: Partial<Record<MeshName, THREE.BufferGeometry>>;
+  /** Les mêmes, doublés, pour l'ombre : construits à la première demande (`shadowOf`). */
+  shadow?: Partial<Record<MeshName, THREE.BufferGeometry>>;
   chassis: Chassis;
   triangles: Partial<Record<MeshName, number>>;
   /** Le calcul (ms). */
@@ -102,6 +104,52 @@ function blurSoup(p: CarPhysics, chassis: Chassis, wheels: { rim: number; y: num
   return s;
 }
 
+/** Ce que la doublure d'une tôle rentre dans la voiture (m) : assez pour que la carrosserie ne se fasse pas d'ombre à elle-même. */
+const LINING = 0.03;
+
+/**
+ * Le maillage qui porte l'ombre. Une carrosserie est faite de feuilles ouvertes, et une carte d'ombre n'en dessine que l'envers : vus du soleil, un
+ * capot ou un toit laissaient passer le jour, au milieu de l'ombre. Chaque feuille reçoit ici sa doublure, un peu en dedans et retournée.
+ */
+function toShadow(from: THREE.BufferGeometry): THREE.BufferGeometry {
+  const at = from.getAttribute('position'), nor = from.getAttribute('normal'), tri = from.getIndex()!.array;
+  const n = at.count, m = tri.length, pos = new Float32Array(6 * n), idx = 2 * n > 65535 ? new Uint32Array(2 * m) : new Uint16Array(2 * m);
+  for (let i = 0; i < n; i++) {
+    for (let c = 0; c < 3; c++) {
+      const v = at.getComponent(i, c);
+      pos[3 * i + c] = v;
+      pos[3 * (n + i) + c] = v - LINING * nor.getComponent(i, c);
+    }
+  }
+  for (let k = 0; k < m; k += 3) {
+    for (let q = 0; q < 3; q++) {
+      idx[k + q] = tri[k + q];
+      idx[m + k + q] = n + tri[k + 2 - q];
+    }
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  g.setIndex(new THREE.BufferAttribute(idx, 1));
+  g.computeBoundingSphere();
+  return g;
+}
+
+/** Ce qui porte l'ombre à ce niveau, doublé à la première demande ; les roues, déjà pleines, portent la leur. */
+export function shadowOf(set: LodSet): Partial<Record<MeshName, THREE.BufferGeometry>> {
+  if (!set.shadow) {
+    set.shadow = {};
+    for (const name of SHADOW) {
+      const g = set.geometry[name];
+      if (g) set.shadow[name] = name === 'rig' ? g : toShadow(g);
+    }
+  }
+  return set.shadow;
+}
+
+export function disposeSet(s: LodSet): void {
+  for (const g of [...Object.values(s.geometry), ...Object.values(s.shadow ?? {})]) g.dispose();
+}
+
 /** Le garage : il garde les maillages des carrosseries déjà construites. */
 export class Garage {
   private readonly sets = new Map<string, LodSet>();
@@ -124,7 +172,7 @@ export class Garage {
   }
 
   dispose(): void {
-    for (const s of this.sets.values()) for (const g of Object.values(s.geometry)) g.dispose();
+    for (const s of this.sets.values()) disposeSet(s);
     this.sets.clear();
   }
 }
@@ -138,6 +186,9 @@ class RigSkeleton extends THREE.Skeleton {
     if (this.boneTexture) this.boneTexture.needsUpdate = true;
   }
 }
+
+/** Ce qui porte ombre : la carrosserie fermée par ses vitres et par son plancher, et les roues. */
+const SHADOW: ReadonlySet<MeshName> = new Set(['paint', 'accent', 'trim', 'glass', 'platform', 'rig'] as const);
 
 export interface CarOptions {
   paint?: PaintSpec;
@@ -201,6 +252,8 @@ export class CarModel {
       lens: lensMaterial(),
       blur: blurMaterial(this.blur),
     };
+    // De loin, chaque feuille porte ombre des deux côtés : rien n'y reçoit l'ombre, donc rien ne se la fait à soi-même (de près, `toShadow`).
+    for (const m of [this.materials.paint, this.materials.accent, this.materials.trim, this.materials.glass]) m.shadowSide = THREE.DoubleSide;
     this.setPaint(paint);
     // Du repère de Revforge (z vers le haut) à celui de three.js (y vers le haut).
     const iso = new THREE.Group();
@@ -257,8 +310,9 @@ export class CarModel {
     const groups = { shell: new THREE.Group(), cabin: new THREE.Group(), floor: new THREE.Group() };
     const meshes: Level['meshes'] = {};
     const skeleton = new RigSkeleton(set.chassis.rig.bones.length);
-    const caster = this.options.shadowLod ?? 2;
-    const proxy = (this.options.castShadow ?? true) && caster > lod;
+    // De près, la voiture reçoit les ombres : la sienne vient d'un maillage à part. De loin, elle n'en reçoit pas, et porte la sienne elle-même.
+    const caster = Math.max(this.options.shadowLod ?? 2, lod) as Lod;
+    const proxy = (this.options.castShadow ?? true) && lod <= 1;
     for (const [name, g] of Object.entries(set.geometry) as [MeshName, THREE.BufferGeometry][]) {
       const m = this.materials;
       const material = { paint: m.paint, accent: m.accent, trim: m.trim, glass: m.glass, lens: m.lens, cabin: m.inner, platform: m.rig, rig: m.rig, blur: m.blur }[name];
@@ -272,7 +326,8 @@ export class CarModel {
       } else mesh = new THREE.Mesh(g, material);
       mesh.name = `${this.physics.body}_${name}_lod${lod}`;
       const solid = name !== 'glass' && name !== 'lens' && name !== 'blur';
-      mesh.castShadow = !proxy && (this.options.castShadow ?? true) && solid && name !== 'cabin';
+      // Les vitres portent ombre aussi : la voiture assombrit le sol d'un seul tenant, sans jour par ses fenêtres.
+      mesh.castShadow = !proxy && (this.options.castShadow ?? true) && SHADOW.has(name);
       mesh.receiveShadow = solid && lod <= 1;
       if (name === 'glass') mesh.renderOrder = 2;
       if (name === 'lens') mesh.renderOrder = 1;
@@ -283,9 +338,9 @@ export class CarModel {
     if (proxy) {
       // L'ombre vient d'un niveau plus simple, invisible à l'image.
       const low = this.garage.lodSet(this.physics, caster);
-      const bones = new RigSkeleton(low.chassis.rig.bones.length);
-      for (const name of ['paint', 'accent', 'trim', 'rig'] as const) {
-        const g = low.geometry[name];
+      const bones = new RigSkeleton(low.chassis.rig.bones.length), casting = shadowOf(low);
+      for (const name of SHADOW) {
+        const g = casting[name];
         if (!g) continue;
         let m: THREE.Mesh;
         if (name === 'rig') {
@@ -361,7 +416,7 @@ export class CarModel {
     glass.opacity = 0.5 * (1 - 0.85 * a);
     lens.opacity = 1 - 0.8 * a;
     for (const l of this.levels.values()) for (const g of [l.groups.shell]) g.traverse((o) => {
-      if (!(o instanceof THREE.Mesh) || o.name.includes('_glass_') || o.name.includes('_lens_')) return;
+      if (!(o instanceof THREE.Mesh) || o.name.includes('_glass_lod') || o.name.includes('_lens_')) return;
       if (o.userData.casts === undefined) o.userData.casts = o.castShadow;
       o.castShadow = a < 0.5 && (o.userData.casts as boolean);
     });

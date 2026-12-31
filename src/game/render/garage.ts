@@ -2,7 +2,7 @@
 // pendant qu'on roule ; un niveau qui n'est pas encore là n'est pas choisi.
 import * as THREE from 'three';
 import type { Lod } from '../../cars/body/kit.ts';
-import { Garage, type LodSet } from '../../cars/car.ts';
+import { Garage, disposeSet, type LodSet } from '../../cars/car.ts';
 import { buildChassis, type Chassis } from '../../cars/chassis/build.ts';
 import type { CarPhysics } from '../../cars/physics.ts';
 import type { PackedLod, PackedMesh } from './geometry.ts';
@@ -116,7 +116,7 @@ export class GameGarage extends Garage {
 
   override dispose(): void {
     for (const w of this.workers) w.worker.terminate();
-    for (const s of this.ready.values()) for (const g of Object.values(s.geometry)) g.dispose();
+    for (const s of this.ready.values()) disposeSet(s);
     this.ready.clear();
     super.dispose();
   }

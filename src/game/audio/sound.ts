@@ -5,6 +5,7 @@ import extendUrl from './extend.js?url';
 import workletUrl from '#revforge/worklet.js?url';
 import * as THREE from 'three';
 import type { CarPhysics } from '../../cars/physics.ts';
+import { engineMix, mixOf, type GameMix } from './mix.ts';
 import type { SimClient } from '../sim/client.ts';
 import { CAR, HEAD, carAt } from '../sim/protocol.ts';
 
@@ -15,6 +16,11 @@ const START_MS = 8000;
 /** Les autres voitures qu'on entend, et jusqu'où (m). */
 const OTHERS = 3;
 const FAR = 160;
+/**
+ * La part de la place d'écoute que garde la sortie (`setPerspective`) : passer au drone, s'éloigner ou voir filer une autre voiture s'entend. Un peu
+ * moins que tout : une voiture à cent mètres reste audible.
+ */
+const PERSPECTIVE = 0.85;
 
 export type SoundState = 'off' | 'starting' | 'on' | 'failed';
 
@@ -45,6 +51,7 @@ export class GameSound {
   private analyser: AnalyserNode | null = null;
   private readonly slots: Slot[] = [];
   private volume = 0.8;
+  private mix: GameMix = mixOf(null);
   private quiet = true;
   private cars = 0;
   private physics: CarPhysics[] = [];
@@ -99,7 +106,9 @@ export class GameSound {
     const context = this.context!;
     const node = await inTime(createRevforgeNode(context, { mode: 'sound', wasm: this.wasm, worklet: workletUrl, measure: true }));
     const gain = context.createGain();
-    gain.gain.value = 1;
+    gain.gain.value = this.slots.length === 0 ? 1 : this.mix.others;
+    node.setMix(engineMix(this.mix));
+    node.setPerspective(PERSPECTIVE);
     node.connect(gain);
     gain.connect(this.master!);
     const index = this.slots.length;
@@ -143,6 +152,14 @@ export class GameSound {
   setVolume(volume: number): void {
     this.volume = volume;
     this.applyGain();
+  }
+  /** Le mélange du joueur, pour toutes les voix ; les autres voitures ont leur gain en plus. */
+  setMix(mix: GameMix): void {
+    this.mix = mix;
+    this.slots.forEach((s, i) => {
+      s.node.setMix(engineMix(mix));
+      if (i > 0 && this.context) s.gain.gain.setTargetAtTime(mix.others, this.context.currentTime, 0.05);
+    });
   }
   /** Le silence des menus et de la pause : un fondu, pas une coupure. */
   setQuiet(quiet: boolean): void {

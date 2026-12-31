@@ -258,6 +258,8 @@ export function buildLac(): LacMap {
     model.sample(x, y, out);
     const k = model.lastRoad, u = model.last[0], d = model.last[1];
     const a = d < 0 ? -d : d;
+    out.snow = 1;
+    out.ice = 0;
     if (out.surface === 'kerb') {
       const r = model.roads[k];
       if (a - r.f[8] < BERM_FOOT) {
@@ -270,11 +272,15 @@ export function buildLac(): LacMap {
       return out;
     }
     if (out.surface === 'gravel') {
-      out.grip = (k === 0 ? trackGrip(x, y, u, d) : mixIce(GRIP.packed + (GRIP.polished - GRIP.packed) * RING_GUM, iceHere(x, y))) / ON.track.share;
+      const mu = k === 0 ? trackGrip(x, y, u, d) : mixIce(GRIP.packed + (GRIP.polished - GRIP.packed) * RING_GUM, iceHere(x, y));
+      out.grip = mu / ON.track.share;
+      // Le poli des roues est déjà un peu de la glace.
+      out.ice = mu >= GRIP.packed ? 0 : (GRIP.packed - mu) / (GRIP.packed - GRIP.black);
       return out;
     }
     // Hors de la piste : un passage dégagé, une glace que le vent a balayée, ou la poudreuse.
     const bare = iceHere(x, y);
+    out.ice = bare;
     if (areaDistance(LINKS, x, y) < 0) {
       out.surface = ON.track.surface;
       out.grip = mixIce(GRIP.packed, bare) / ON.track.share;
@@ -284,6 +290,7 @@ export function buildLac(): LacMap {
     } else {
       out.surface = ON.powder.surface;
       out.grip = GRIP.powder / ON.powder.share;
+      out.ice = 0;
     }
     return out;
   };
