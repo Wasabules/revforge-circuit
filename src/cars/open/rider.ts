@@ -4,7 +4,7 @@
 import type { Lod } from '../body/kit.ts';
 import type { Rig } from '../chassis/rig.ts';
 import { ellipsoid, loft, roundBox, transformed, tube, type Geo } from '../kit/geo.ts';
-import type { Look, Soup, SoupOptions } from '../kit/soup.ts';
+import { LOOK, type Look, type Soup, type SoupOptions } from '../kit/soup.ts';
 import { add, aim, basis, chain, cross, dist, dot, invertRigid, len, lerp3, mul, norm, point, rotX, rotY, rotZ, scale, sub, translation, type M4, type V3 } from '../kit/vec.ts';
 import { fixWinding } from '../body/details.ts';
 import { cut, raised, sheet } from './shape.ts';
@@ -47,6 +47,11 @@ export interface Perch {
   peg: V3;
   /** Où le pied gauche se pose à terre (x, y). */
   ground: readonly [number, number];
+  /** L'inclinaison du buste et celle de la nuque (rad au-dessus de l'horizontale), assis puis couché ; sans elles, celles d'une sportive. */
+  torso?: readonly [number, number];
+  nod?: readonly [number, number];
+  /** Faux : les genoux restent serrés dans un virage (un tablier devant, un plancher dessous). */
+  knees?: boolean;
 }
 
 const mix = (a: number, b: number, t: number): number => a + (b - a) * t;
@@ -72,21 +77,22 @@ export function bend(from: V3, to: V3, a: number, b: number, pole: V3): { mid: V
   return { mid: add(add(from, scale(u, along)), scale(norm(side), off)), end };
 }
 
+const SPORT_TORSO = [0.66, 0.15] as const, SPORT_NOD = [1.12, 0.42] as const;
 /** Les articulations d'un pilote qui conduit. `steer` : l'angle du guidon. */
 export function seated(k: Perch, r: RiderVisual, steer: number): Joints {
   const back = Math.max(-r.forward, 0) + 0.05 * Math.max(r.shift, 0), hang = r.lateral;
   const tuck = clamp(r.tuck, 0, 1) * (1 - Math.max(r.feet[0], r.feet[1]));
   const pelvis: V3 = [k.hip[0] + 0.55 * r.forward - 0.07 * tuck - 0.04 * Math.max(r.shift, 0), 0.85 * hang, k.hip[2] - 0.3 * Math.abs(hang) - 0.02 * tuck];
-  const angle = mix(0.66, 0.15, tuck) + 1.6 * back + 0.32 * Math.max(r.feet[0], r.feet[1]) - 0.35 * Math.max(r.forward, 0);
+  const angle = mix(...(k.torso ?? SPORT_TORSO), tuck) + 1.6 * back + 0.32 * Math.max(r.feet[0], r.feet[1]) - 0.35 * Math.max(r.forward, 0);
   const sway = clamp(0.55 * hang + 0.03 * r.lean, -0.13, 0.13);
   const along = norm([Math.cos(angle), sway / BODY.torso, Math.sin(angle)]);
   const neck = add(pelvis, scale(along, BODY.torso));
-  const nod = mix(1.12, 0.42, tuck) + 0.4 * back;
+  const nod = mix(...(k.nod ?? SPORT_NOD), tuck) + 0.4 * back;
   // La tête reste plus droite que la moto, et regarde vers l'intérieur du virage.
   const head = add(neck, scale(norm([Math.cos(nod), 0.42 * clamp(r.lean, -1, 1), Math.sin(nod)]), BODY.neck));
   const across = norm(sub([0, 1, 0.22 * clamp(-r.lean, -1, 1) * 0.5], scale(along, along[1])));
   const j = { pelvis, neck, head } as Joints;
-  const open = clamp((Math.abs(r.lean) - 0.42) / 0.45, 0, 1);
+  const open = k.knees === false ? 0 : clamp((Math.abs(r.lean) - 0.42) / 0.45, 0, 1);
   for (const [s, side] of [[1, 'L'], [-1, 'R']] as const) {
     const shoulder = add(add(neck, scale(across, s * BODY.shoulder)), add(scale(along, -0.045), [0, 0, -0.012]));
     const grip = around([k.grip[0], s * k.grip[1], k.grip[2]], k.pivot, k.axis, steer);
@@ -121,6 +127,8 @@ const SLIDER: Look = { color: 0xc8322a, rough: 0.4, metal: 0 };
 export interface Outfit {
   helmet: number;
   stripe: number;
+  /** En tenue de ville : ni combinaison, ni bosse, ni patins aux genoux. */
+  town?: { jacket: Look; trousers: Look; shoes: Look; gloves: Look };
 }
 
 /** Le casque intégral, dans le repère de la tête : x devant, z vers le haut, l'origine entre les oreilles. */
@@ -142,7 +150,7 @@ export function addHelmet(soup: Soup, lod: Lod, o: SoupOptions, outfit: Outfit):
   const band = (u: number, v: number): V3 => shell(0.5 + 0.46 * (v - 0.5) * (0.3 + 0.3 * u), 0.66 + 0.33 * u);
   soup.add(sheet(raised(band, 0.0022, out), cut(lod, 12, 4), cut(lod, 6, 2), out, 2), { color: outfit.stripe, rough: 0.18, metal: 0 }, o);
   if (lod > 1) return;
-  soup.add(roundBox(0.085, 0.13, 0.026, 0.012, 2), { color: outfit.helmet, rough: 0.16, metal: 0 }, { ...o, m: chain(o.m ?? translation([0, 0, 0]), translation([-0.112, 0, 0.082]), rotY(-0.42)) });
+  if (!outfit.town) soup.add(roundBox(0.085, 0.13, 0.026, 0.012, 2), { color: outfit.helmet, rough: 0.16, metal: 0 }, { ...o, m: chain(o.m ?? translation([0, 0, 0]), translation([-0.112, 0, 0.082]), rotY(-0.42)) });
   const vent = (u: number, v: number): V3 => shell(0.5 + (u - 0.5) * 0.09, 0.14 + 0.05 * v);
   soup.add(sheet(raised(vent, 0.002, out), 6, 2, out, 2), { color: 0x08090a, rough: 0.7, metal: 0 }, o);
 }
@@ -194,7 +202,8 @@ export function hide(out: M4, at: V3): void {
 
 /** Le pilote sur son squelette : ses os s'ajoutent à ceux de la moto. `steer` : l'angle du guidon dans l'état dessiné. */
 export function buildRider(rig: Rig, lod: Lod, perch: Perch, outfit: Outfit, steerOf: (s: Parameters<Parameters<Rig['bone']>[2]>[0]) => number): void {
-  const { soup } = rig;
+  const { soup } = rig, { town } = outfit;
+  const jacket = town?.jacket ?? LEATHER, trousers = town?.trousers ?? LEATHER, gloves = town?.gloves ?? GLOVE, shoes = town?.shoes ?? GLOVE;
   const rest = restRider(), home = seated(perch, rest, 0);
   let now = home;
   let visual = rest, steer = 0, inside = false;
@@ -237,17 +246,18 @@ export function buildRider(rig: Rig, lod: Lod, perch: Perch, outfit: Outfit, ste
     return point(t, [(w + grow) * Math.sign(c) * Math.abs(c) ** e, y + (d + grow) * Math.sign(s) * Math.abs(s) ** e, z]);
   });
   const onBack = (q: V3): number => smooth((dot(sub(q, home.pelvis), norm(sub(home.neck, home.pelvis))) - 0.02) / 0.16);
-  soup.add(fixWinding(loft(profile.map((s) => ring(s, cut(lod, 22, 8))), { caps: true, crease: 2 })), LEATHER, { bone: pelvis, bone2: chest, weight: onBack });
+  soup.add(fixWinding(loft(profile.map((s) => ring(s, cut(lod, 22, 8))), { caps: true, crease: 2 })), jacket, { bone: pelvis, bone2: chest, weight: onBack });
   // Le dos est vers les y négatifs du repère du buste ou l'inverse : on le lit sur la verticale.
   const up = t[6] > 0 ? 1 : -1;
   const m = (p: V3, ...r: M4[]): M4 => chain(t, translation(p), ...r);
   if (lod <= 2) {
     // La bosse dans le dos, les épaules, une bande claire sur la poitrine et les flancs.
-    soup.add(ellipsoid(0.072, 0.052, 0.15, cut(lod, 14, 6), cut(lod, 10, 4)), LEATHER, { m: m([0, up * 0.105, 0.43]), bone: chest });
+    if (!town) soup.add(ellipsoid(0.072, 0.052, 0.15, cut(lod, 14, 6), cut(lod, 10, 4)), LEATHER, { m: m([0, up * 0.105, 0.43]), bone: chest });
     for (const s of [1, -1]) {
       const at = s > 0 ? home.shoulderL : home.shoulderR;
-      soup.add(ellipsoid(0.076, 0.074, 0.07, cut(lod, 14, 6), cut(lod, 8, 4)), LEATHER, { m: translation(at), bone: chest });
-      if (lod <= 1) soup.add(ellipsoid(0.056, 0.03, 0.05, cut(lod, 14, 6), cut(lod, 8, 4)), GUARD, { m: translation(add(at, [0, s * 0.046, 0.016])), bone: chest });
+      // L'arrondi du cuir par-dessus sa coque ; en ville, l'épaule est d'un seul tenant avec la manche.
+      if (!town) soup.add(ellipsoid(0.076, 0.074, 0.07, cut(lod, 14, 6), cut(lod, 8, 4)), jacket, { m: translation(at), bone: chest });
+      if (lod <= 1 && !town) soup.add(ellipsoid(0.056, 0.03, 0.05, cut(lod, 14, 6), cut(lod, 8, 4)), GUARD, { m: translation(add(at, [0, s * 0.046, 0.016])), bone: chest });
     }
     const stripe = (u: number, v: number): V3 => {
       // Une bande tout autour, plus haute dans le dos que sur le ventre.
@@ -257,14 +267,26 @@ export function buildRider(rig: Rig, lod: Lod, perch: Perch, outfit: Outfit, ste
       return point(t, [w * Math.sign(c) * Math.abs(c) ** e, 0.002 + d * Math.sign(s) * Math.abs(s) ** e, z]);
     };
     const mid = lerp3(home.pelvis, home.neck, 0.45);
-    soup.add(sheet(stripe, 5, cut(lod, 30, 10), (p) => sub(p, mid), 2), PANEL, { bone: chest });
+    if (!town) soup.add(sheet(stripe, 5, cut(lod, 30, 10), (p) => sub(p, mid), 2), PANEL, { bone: chest });
+  }
+  if (town && lod <= 1) {
+    // La fermeture, l'ourlet et le col d'un blouson.
+    const face = (z: number, grow: number): V3 => {
+      const k = Math.max(1, profile.findIndex((q) => q[0] >= z)), [a, b] = [profile[k - 1], profile[k]], f = (z - a[0]) / (b[0] - a[0]);
+      return point(t, [0, mix(a[3], b[3], f) - up * (mix(a[2], b[2], f) + grow), z]);
+    };
+    soup.add(tube(Array.from({ length: 12 }, (_, k) => face(mix(-0.03, 0.47, k / 11), 0.001)), 0.0042, 6), LOOK.satin, { bone: pelvis, bone2: chest, weight: onBack });
+    for (const [q, thick] of [[profile[1], 0.0065], [profile[7], 0.0075]] as const) {
+      const loop = ring(q, cut(lod, 30, 12), 0.002);
+      soup.add(tube([...loop, loop[0]], thick, 8, { closed: false, crease: 2 }), { ...jacket, color: 0x33271c }, { bone: q === profile[1] ? pelvis : chest });
+    }
   }
   addHelmet(soup, lod, { m: headFrame(home, rest), bone: head }, outfit);
   // Le cou.
-  soup.add(tube([lerp3(home.neck, home.head, -0.1), lerp3(home.neck, home.head, 0.6)], 0.058, round, { crease: 2 }), LEATHER, { bone: chest, bone2: head, weight: 0.4 });
+  soup.add(tube([lerp3(home.neck, home.head, -0.1), lerp3(home.neck, home.head, 0.6)], 0.058, round, { crease: 2 }), jacket, { bone: chest, bone2: head, weight: 0.4 });
 
   /** Un membre d'un seul tenant, plié en son milieu : chaque point suit l'os dont il est le plus près, et les deux au pli. */
-  const member = (a: V3, b: V3, c: V3, radii: readonly number[], bones: [number, number]): void => {
+  const member = (a: V3, b: V3, c: V3, radii: readonly number[], bones: [number, number], look: Look, caps = true): void => {
     const n = lod === 0 ? 7 : lod === 1 ? 5 : 3, path: V3[] = [];
     for (let k = 0; k <= n; k++) path.push(lerp3(a, b, k / n));
     // Le pli s'arrondit : son sommet est un peu en dedans des deux os.
@@ -275,23 +297,29 @@ export function buildRider(rig: Rig, lod: Lod, perch: Perch, outfit: Outfit, ste
       return mix(radii[i], radii[i + 1], smooth(q - i) * 0.5 + (q - i) * 0.5);
     };
     const bisector = norm(add(norm(sub(b, a)), norm(sub(c, b))));
-    soup.add(tube(path, r, round, { crease: 2 }), LEATHER, { bone: bones[0], bone2: bones[1], weight: (p) => smooth(0.5 + dot(sub(p, b), bisector) / 0.11) });
+    soup.add(tube(path, r, round, { caps, crease: 2 }), look, { bone: bones[0], bone2: bones[1], weight: (p) => smooth(0.5 + dot(sub(p, b), bisector) / 0.11) });
   };
   for (const side of ['L', 'R'] as const) {
     const s = side === 'L' ? 1 : -1, tag = side === 'L' ? 'G' : 'D';
     const j = (n: string): V3 => home[`${n}${side}` as JointName];
     const ua = limb[`bras ${tag}`], fa = limb[`avant-bras ${tag}`], th = limb[`cuisse ${tag}`], sh = limb[`jambe ${tag}`], ft = limb[`pied ${tag}`];
-    member(j('shoulder'), j('elbow'), j('wrist'), [0.066, 0.06, 0.05, 0.051, 0.052, 0.043, 0.034], [ua, fa]);
-    member(j('hip'), j('knee'), j('ankle'), [0.098, 0.096, 0.08, 0.066, 0.066, 0.06, 0.047], [th, sh]);
+    if (town) {
+      const half = lerp3(j('shoulder'), j('elbow'), 0.5);
+      member(lerp3(home.neck, home.pelvis, 0.09), j('shoulder'), half, [0.05, 0.062, 0.071, 0.067, 0.062], [chest, ua], jacket, false);
+      member(half, j('elbow'), j('wrist'), [0.062, 0.058, 0.053, 0.053, 0.052, 0.045, 0.036], [ua, fa], jacket, false);
+    } else member(j('shoulder'), j('elbow'), j('wrist'), [0.066, 0.06, 0.05, 0.051, 0.052, 0.043, 0.034], [ua, fa], jacket);
+    member(j('hip'), j('knee'), j('ankle'), [0.098, 0.096, 0.08, 0.066, 0.066, 0.06, 0.047], [th, sh], trousers);
     const hand = hands[side === 'L' ? 0 : 1], wrist = j('wrist');
-    soup.add(ellipsoid(0.056, 0.044, 0.034, cut(lod, 12, 5), cut(lod, 8, 4)), GLOVE, { m: chain(handFrame(home, rest, side, 0, perch.axis), translation([0.035, 0, 0.004])), bone: hand });
+    soup.add(ellipsoid(0.056, 0.044, 0.034, cut(lod, 12, 5), cut(lod, 8, 4)), gloves, { m: chain(handFrame(home, rest, side, 0, perch.axis), translation([0.035, 0, 0.004])), bone: hand });
     if (lod <= 1) {
       // Les doigts autour de la poignée, le pouce, la manchette, les coques.
       for (let k = 0; k < 4; k++) {
         const y = -0.032 + 0.021 * k, f = handFrame(home, rest, side, 0, perch.axis);
-        soup.add(tube([[0.05, y, 0.022], [0.088, y, 0.012], [0.098, y, -0.018], [0.076, y, -0.04]].map((p) => point(f, p as V3)), 0.0105, cut(lod, 7, 4), { crease: 2 }), GLOVE, { bone: hand });
+        soup.add(tube([[0.05, y, 0.022], [0.088, y, 0.012], [0.098, y, -0.018], [0.076, y, -0.04]].map((p) => point(f, p as V3)), 0.0105, cut(lod, 7, 4), { crease: 2 }), gloves, { bone: hand });
       }
-      soup.add(tube([lerp3(j('elbow'), wrist, 0.72), lerp3(j('elbow'), wrist, 1.02)], (x) => 0.044 - 0.003 * x, round, { crease: 0.6 }), GLOVE, { bone: fa });
+      soup.add(tube([lerp3(j('elbow'), wrist, 0.72), lerp3(j('elbow'), wrist, 1.02)], (x) => 0.044 - 0.003 * x, round, { crease: 0.6 }), town ? jacket : GLOVE, { bone: fa });
+    }
+    if (lod <= 1 && !town) {
       const elbow = add(j('elbow'), scale(norm(sub(j('elbow'), lerp3(j('shoulder'), wrist, 0.5))), 0.034));
       soup.add(ellipsoid(0.03, 0.03, 0.045, 10, 6), GUARD, { m: along(elbow, j('wrist'), [0, 1, 0]), bone: fa });
       // Le genou : sa coque devant, son patin dehors.
@@ -312,8 +340,8 @@ export function buildRider(rig: Rig, lod: Lod, perch: Perch, outfit: Outfit, ste
     }
     // La botte : tige, coque et semelle.
     const ankle = j('ankle'), toe = j('toe');
-    soup.add(tube([lerp3(j('knee'), ankle, 0.45), lerp3(j('knee'), ankle, 0.8), ankle], (x) => 0.066 - 0.012 * x, round, { crease: 2 }), GLOVE, { bone: sh });
-    soup.add(bootGeo(ankle, toe, lod), GLOVE, { bone: ft });
+    soup.add(tube([lerp3(j('knee'), ankle, 0.45), lerp3(j('knee'), ankle, 0.8), ankle], (x) => 0.066 - 0.012 * x, round, { crease: 2 }), town ? trousers : GLOVE, { bone: sh });
+    soup.add(bootGeo(ankle, toe, lod), shoes, { bone: ft });
   }
 }
 

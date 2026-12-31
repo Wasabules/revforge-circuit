@@ -110,8 +110,42 @@ test('lâchée dans l’herbe couchée à 45°, elle tombe, puis on la remet deb
 test('la Formule 1 : ses ailes la plaquent, ses pneus et ses freins aussi', async () => {
   for (const engine of ['formula_v6', 'formula_v10']) {
     const start = await ride(0, 8, () => ({ throttle: 1 }), { body: 'formula', engine });
-    expect(start.speed, engine).toBeGreaterThan(220);
+    // Le V6 brûle ce que permet son débit d'essence, sans les 120 kW électriques d'une vraie : Revforge n'en a pas.
+    expect(start.speed, engine).toBeGreaterThan(engine === 'formula_v6' ? 210 : 220);
     const stop = await ride(250, 6, () => ({ brake: 1 }), { body: 'formula', engine, until: (s) => s.player.forwardSpeed < 1 });
     expect(stop.distance, engine).toBeLessThan(120);
+  }
+});
+
+test('retombée où on vient de la relever, elle revient sur le tracé', async () => {
+  const map = await MAPS.find((m) => m.id === 'circuit')!.load();
+  const s = new Simulation(await library(), map, { cars: [{ body: 'motorcycle' }], settings: { ...DEFAULT_SETTINGS } });
+  // Couchée à douze mètres de l'axe : assez près pour être relevée sur place.
+  const p = s.player.body.position, q = s.player.body.orientation, yaw = Math.atan2(2 * (q[0] * q[3] + q[1] * q[2]), 1 - 2 * (q[2] ** 2 + q[3] ** 2));
+  const back = map.rescue(p[0], p[1]).position;
+  s.player.place(back[0] - 12 * Math.sin(yaw), back[1] + 12 * Math.cos(yaw), yaw);
+  const remount = (): number[] => {
+    (s as unknown as { remount(k: number): void }).remount(0);
+    return [...s.player.body.position];
+  };
+  const lying = [...p], first = remount(), second = remount();
+  expect(Math.hypot(first[0] - lying[0], first[1] - lying[1]), 'relevée sur place').toBeLessThan(0.1);
+  expect(Math.hypot(second[0] - back[0], second[1] - back[1]), 'ramenée').toBeLessThan(4);
+  expect(s.seats[0].rescues).toBe(2);
+  s.destroy();
+});
+
+test('plantée dans un bourrelet de neige, gaz ouverts, elle revient sur le tracé ; à l’arrêt ou au point mort, on la laisse', async () => {
+  const map = await MAPS.find((m) => m.id === 'lac')!.load();
+  for (const [throttle, neutral] of [[0, false], [1, false], [1, true]] as const) {
+    const s = new Simulation(await library(), map, { cars: [{ body: 'motorcycle' }], settings: { ...DEFAULT_SETTINGS } });
+    s.player.place(-294, 31, -1.6);
+    if (neutral) s.player.vehicle.setSelector('neutral');
+    for (let k = 0; k * STEP < 9 && s.seats[0].rescues === 0; k++) {
+      Object.assign(s.input, { keys: true, steer: 0, throttle, brake: 0, handbrake: 0, shift: 0 });
+      s.step(STEP);
+    }
+    expect(s.seats[0].rescues).toBe(throttle && !neutral ? 1 : 0);
+    s.destroy();
   }
 });

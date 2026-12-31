@@ -4,8 +4,10 @@ import type { Chassis } from '../chassis/build.ts';
 import type { Soup } from '../kit/soup.ts';
 import type { PaintSpec } from '../materials.ts';
 import type { CarPhysics, OpenBodyId } from '../physics.ts';
-import { BIKE_PAINTS, buildBike } from './bike.ts';
+import { BIKE_PAINTS, bikeFrame, buildBike } from './bike.ts';
 import { FORMULA_PAINTS, buildFormula } from './formula.ts';
+import type { Perch } from './rider.ts';
+import { SCOOTER_PAINTS, buildScooter, scooterFrame } from './scooter.ts';
 
 export interface OpenDesign {
   name: string;
@@ -15,4 +17,7 @@ export interface OpenDesign {
 export const OPEN_DESIGNS: Readonly<Record<OpenBodyId, OpenDesign>> = {
   motorcycle: { name: 'moto', paints: BIKE_PAINTS, build: buildBike },
   formula: { name: 'monoplace', paints: FORMULA_PAINTS, build: buildFormula },
+  scooter: { name: 'scooter', paints: SCOOTER_PAINTS, build: buildScooter },
 };
+/** Où un deux-roues reçoit son pilote ; les autres n'en montrent pas. */
+export const perchOf = (p: CarPhysics): Perch | null => (p.body === 'motorcycle' ? bikeFrame(p).perch : p.body === 'scooter' ? scooterFrame(p).perch : null);

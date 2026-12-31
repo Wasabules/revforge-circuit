@@ -23,6 +23,11 @@ const ROOF_SECONDS = 3;
 /** Une moto tombée, une fois arrêtée : son pilote la relève au bout de ce temps (s) ; et de celui-là quoi qu'il arrive. */
 const REMOUNT_SECONDS = 1.6;
 const REMOUNT_LATEST = 9;
+/** Retombée à moins de cette distance (m) d'où on vient de la relever, elle n'en sortira pas seule (un trottoir en travers) : elle revient sur le tracé. */
+const REMOUNT_AGAIN = 15;
+/** Un deux-roues planté (un bourrelet de neige, un fossé) : gaz ouverts tout ce temps (s) sans quitter ce cercle (m), il revient sur le tracé. */
+const STUCK_SECONDS = 6;
+const STUCK_M = 3;
 /** Ce que les adversaires prennent de l'adhérence qu'ajoute le style de conduite. */
 const PACE = 0.6;
 /** Au-delà de ce glissement, une roue qui tire patine : le pied du jeu se lève. */
@@ -43,6 +48,8 @@ interface Seat {
   roof: number;
   /** Depuis combien de temps une moto tombée ne bouge plus (s). */
   still: number;
+  /** Où l'on a relevé la moto la dernière fois. */
+  raised: readonly [number, number] | null;
   rescues: number;
   driver: RouteDriver | null;
   reversing: boolean;
@@ -81,6 +88,8 @@ export class Simulation {
   private keySteer = 0;
   /** Le corps du pilote d'une moto, qui se déplace en un tiers de seconde. */
   private riderShift = 0;
+  /** Où le deux-roues du joueur piétine (x, y), et depuis combien de temps il y pousse (s). */
+  private readonly mired = { x: 0, y: 0, seconds: 0 };
   /** Ce que le virage laisse au frein et au moteur (0 à 1) : le pied du jeu, sur la pédale du joueur. */
   private brakeCap = 1;
   private driveCap = 1;
@@ -118,7 +127,7 @@ export class Simulation {
       const car = this.world.add({ ...setup, tyre: k === 0 ? this.tyreOf(options.settings) : tyreFor('auto', map.id) });
       car.handling = options.settings.handling;
       const driver = k > 0 && line ? new RouteDriver(line, skill * (1 - 0.025 * ((k * 2) % 5))) : null;
-      this.seats.push({ car, impact: 0, roof: 0, still: 0, rescues: 0, driver, reversing: false, forced: false, hold: 0, cranking: 0 });
+      this.seats.push({ car, impact: 0, roof: 0, still: 0, raised: null, rescues: 0, driver, reversing: false, forced: false, hold: 0, cranking: 0 });
     });
     this.chronos = map.routes.map((r, k) => (r.line.length > 2 && r.gates.length ? new Chrono(r, options.best?.[k] ?? null) : null));
     this.restart();
@@ -177,7 +186,8 @@ export class Simulation {
       s.hold = 0;
     }
     s.forced = reverse && forced;
-    this.player.vehicle.setSelector(reverse ? 'reverse' : 'drive');
+    this.player.walk = 0;
+    if (!this.player.footed) this.player.vehicle.setSelector(reverse ? 'reverse' : 'drive');
   }
 
   /** Le tracé qui passe au plus près d'une pose, dans son sens. */
@@ -275,12 +285,29 @@ export class Simulation {
     s.car.place(px, py, p.heading);
     s.driver?.reset(px, py);
     s.roof = 0;
+    s.raised = null;
     s.rescues++;
     if (k === 0) {
       this.auto?.reset(px, py);
       if (!this.settings.manual) this.setReverse(false);
       this.chrono?.jump(px, py);
     }
+  }
+
+  private unstick(s: Seat, dt: number): void {
+    const m = this.mired, p = s.car.body.position, c = s.car.controls;
+    if (Math.hypot(p[0] - m.x, p[1] - m.y) > STUCK_M || s.car.fallen) {
+      m.x = p[0];
+      m.y = p[1];
+      m.seconds = 0;
+      return;
+    }
+    // Les deux freins serrés, gaz ouverts, c'est voulu.
+    if (Math.max(c.throttle, s.car.walk) > 0.3 && c.brake < 0.3 && c.handbrake < 0.3) m.seconds += dt;
+    if (m.seconds < STUCK_SECONDS) return;
+    m.seconds = 0;
+    // Au point mort, le moteur tourne pour rien : personne n'est planté.
+    if (this.map.routes.length > 0 && s.car.vehicle.carState().gear !== 0) this.rescue(0);
   }
 
   /** Le pilote relève sa moto là où elle est couchée, dans le sens de la piste s'il est encore dessus ; ailleurs, le jeu le ramène. */
@@ -290,7 +317,8 @@ export class Simulation {
     const back = this.map.rescue(p[0], p[1]);
     const far = Math.hypot(back.position[0] - p[0], back.position[1] - p[1]);
     const g = this.map.ground(p[0], p[1], this.under);
-    if (this.map.routes.length > 0 && far > 14 || g.normal[2] < 0.9) {
+    const again = s.raised !== null && Math.hypot(s.raised[0] - p[0], s.raised[1] - p[1]) < REMOUNT_AGAIN;
+    if (this.map.routes.length > 0 && (far > 14 || again) || g.normal[2] < 0.9) {
       this.rescue(k);
       return;
     }
@@ -299,6 +327,7 @@ export class Simulation {
     let heading = flat > 0.4 ? Math.atan2(a[1], a[0]) : back.heading;
     const off = Math.atan2(Math.sin(back.heading - heading), Math.cos(back.heading - heading));
     if (this.map.routes.length > 0 && Math.abs(off) > 1) heading = back.heading;
+    s.raised = [p[0], p[1]];
     s.car.place(p[0], p[1], heading);
     s.rescues++;
     if (k === 0 && !this.settings.manual) this.setReverse(false);
@@ -356,6 +385,8 @@ export class Simulation {
   /** La marche arrière, en roulant s'il le faut : les roues motrices tirent alors à contresens. Une manuelle y passe comme une automatique. */
   private reverse(): void {
     const s = this.seats[0], on = !s.reversing;
+    // Des pieds ne retiennent pas un scooter lancé.
+    if (this.player.footed && on && Math.abs(this.player.forwardSpeed) > 0.7) return;
     if (this.settings.manual) this.player.vehicle.setManual(false);
     this.setReverse(on, on && Math.abs(this.player.forwardSpeed) > 0.7);
   }
@@ -457,6 +488,10 @@ export class Simulation {
       throttle = brake;
       brake = swap;
     }
+    if (car.footed) {
+      car.walk = s.reversing ? throttle : 0;
+      if (s.reversing) throttle = 0;
+    }
     if (this.steps % 4 === 0) this.tendGearbox(4 * dt);
     if (car.bike) this.brakeCap = this.driveCap = 1;
     else {
@@ -551,6 +586,7 @@ export class Simulation {
         s.roof = s.car.fallen ? s.roof + dt : 0;
         s.still = s.car.fallen && speed < 1 ? s.still + dt : 0;
         if (s.still > REMOUNT_SECONDS || s.roof > REMOUNT_LATEST) this.remount(k);
+        else if (k === 0) this.unstick(s, dt);
       } else s.roof = b.axes[8] < 0.35 && speed < 2 ? s.roof + dt : 0;
       const out = !(p[0] > bounds.x0 - 20 && p[0] < bounds.x1 + 20 && p[1] > bounds.y0 - 20 && p[1] < bounds.y1 + 20) || !Number.isFinite(p[2] + b.orientation[0] + b.velocity[0] + b.angular[0]);
       if (out) this.recover(k);
@@ -678,7 +714,7 @@ export class Simulation {
     into[o + CAR.coolantC] = state.coolantC;
     into[o + CAR.oilC] = state.oilC;
     into[o + CAR.fuelLph] = state.fuelLph;
-    into[o + CAR.reversing] = (state.flags & STATE_FLAGS.reversing) !== 0 || state.gear < 0 ? 1 : 0;
+    into[o + CAR.reversing] = (state.flags & STATE_FLAGS.reversing) !== 0 || state.gear < 0 || (s.car.footed && s.reversing) ? 1 : 0;
     into[o + CAR.roof] = s.roof;
     into[o + CAR.torqueNm] = state.torqueNm;
     into[o + CAR.powerKw] = state.powerKw;

@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import type { Revforge } from '#revforge';
 import { CAR_PRESETS, engineFor, readPhysics } from '../cars/library.ts';
 import { DESIGNS } from '../cars/designs/index.ts';
-import type { BodyId, CarPhysics } from '../cars/physics.ts';
+import { isTwoWheeler, type BodyId, type CarPhysics } from '../cars/physics.ts';
 import { carKey, isTuned, type Changes } from '../cars/tuning.ts';
 import { detailTexture, noiseTexture } from '../maps/scene/textures.ts';
 import type { GameMap, GroundSample, MapScene } from '../maps/types.ts';
@@ -46,7 +46,7 @@ export interface RaceOptions {
 }
 
 /** Ce que montre la caméra du capot, sur ce qui n'a pas de capot. */
-const VIEW_LABEL: Partial<Record<BodyId, Partial<Record<CameraMode, TextKey>>>> = { motorcycle: { hood: 'cam.bars', cabin: 'cam.rider' }, formula: { hood: 'cam.airbox' } };
+const VIEW_LABEL: Partial<Record<BodyId, Partial<Record<CameraMode, TextKey>>>> = { motorcycle: { hood: 'cam.bars', cabin: 'cam.rider' }, scooter: { hood: 'cam.bars', cabin: 'cam.rider' }, formula: { hood: 'cam.airbox' } };
 const OTHERS: readonly BodyId[] = ['supercar', 'coupe', 'compact', 'retro', 'city', 'van'];
 /** `?fixe` : la résolution ne bouge pas (captures). */
 const FIXED = new URLSearchParams(location.search).has('fixe');
@@ -212,7 +212,7 @@ export class Session {
       const view = new CarView(this.physics[k], garage, paints[(c.paint ?? 0) % paints.length], k === 0 ? 0 : 1, 2);
       scene.add(view.model.root);
       this.cars.push(view);
-      if (c.body === 'motorcycle') view.ragdoll = new Ragdoll(this.map, statics);
+      if (isTwoWheeler(c.body)) view.ragdoll = new Ragdoll(this.map, statics);
       this.effects.addCar(k, this.physics[k], view.model.exhaustOutlets);
       const p = this.physics[k];
       // Un peu au-dessus du sol, pour que la route sous la voiture garde son propre mouvement.
@@ -256,6 +256,7 @@ export class Session {
     await nextFrame();
     step('ready', 1);
     if (this.physics[0].preset.launchRpm !== undefined) this.hud.say(t('hud.launch'), 7);
+    else if (this.physics[0].preset.boxKind === 'rollers') this.hud.say(t('hud.scooter'), 7);
     else if (this.physics[0].body === 'motorcycle' && this.controls.source !== 'touch') this.hud.say(t(this.controls.source === 'pad' ? 'hud.riderPad' : 'hud.rider').replace('{key}', keyName('KeyZ')), 9);
     this.client.send({ type: 'pause', paused: false });
     this.sound.setQuiet(false);
@@ -454,7 +455,7 @@ export class Session {
     this.gpu.submitted();
     if (!this.paused) this.sound.listen(v, this.camera, dt, cut);
     this.vibrate(v, now);
-    this.hud.update(v, this.physics[0], { camera: this.cameraLabel(), wheel: this.rig.mode === 'suspension' ? this.rig.wheel : null, bike: this.physics[0].body === 'motorcycle', mode: `mode.${this.settings.shiftMode}` as TextKey, slow: this.slow, forces: this.forces, touch: this.controls.source === 'touch' }, now);
+    this.hud.update(v, this.physics[0], { camera: this.cameraLabel(), wheel: this.rig.mode === 'suspension' ? this.rig.wheel : null, bike: isTwoWheeler(this.physics[0].body), mode: `mode.${this.settings.shiftMode}` as TextKey, slow: this.slow, forces: this.forces, touch: this.controls.source === 'touch' }, now);
     this.work.add(performance.now() - t0);
   }
 

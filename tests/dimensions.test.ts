@@ -2,7 +2,7 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, test } from 'vitest';
-import { BODY_IDS, CAR_PRESETS, SUSPENSIONS } from '../src/cars/index.ts';
+import { BODY_IDS, CAR_PRESETS, SUSPENSIONS, isTwoWheeler } from '../src/cars/index.ts';
 import { presetOf } from '../src/cars/library.ts';
 import { allPhysics } from './outils.ts';
 
@@ -26,7 +26,7 @@ describe.each(BODY_IDS)('%s', (id) => {
       expect(p.tyreRadius[a]).toBeGreaterThan(p.rimRadius[a] + 0.04);
       expect(p.axleX[a] + p.tyreRadius[a]).toBeLessThan(p.front);
       // Le pneu arrière d'une moto dépasse un peu de sa selle.
-      expect(p.axleX[a] - p.tyreRadius[a]).toBeGreaterThan(p.rear - (id === 'motorcycle' ? 0.02 : 0));
+      expect(p.axleX[a] - p.tyreRadius[a]).toBeGreaterThan(p.rear - (isTwoWheeler(id) ? 0.02 : 0));
     }
     expect(p.axleX[0] - p.axleX[1]).toBeCloseTo(p.wheelbase, 6);
   });
@@ -38,7 +38,8 @@ test.runIf(near)('les trains sont ceux de chassis.cpp', () => {
   const choice = cpp.slice(cpp.indexOf('ChassisChoice chassisChoiceOf(Body body)'));
   const hpp = source('core/include/revforge/chassis.hpp');
   const standard = (w: string): string => names[new RegExp(`Suspension ${w}Suspension = Suspension::(\\w+)`).exec(hpp)![1]];
-  for (const id of BODY_IDS) {
+  // Une fourche et un bras oscillant n'y sont pas une valeur de `Suspension` : `motorcycleSpecOf` les décrit à part.
+  for (const id of BODY_IDS.filter((b) => !isTwoWheeler(b))) {
     const name = id[0].toUpperCase() + id.slice(1);
     const at = choice.indexOf(`case Body::${name}:`);
     const block = choice.slice(at, choice.indexOf('break;', at));

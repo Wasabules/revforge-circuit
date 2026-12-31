@@ -4,7 +4,7 @@
 
 Le jeu, les voitures et les cartes, du côté du code. Pour jouer, voir le [README](../README.fr.md).
 
-Six voitures, une moto et une monoplace, une par carrosserie de Revforge, entièrement générées par du code (aucun fichier de modèle, aucune texture, aucune image) : des
+Six voitures, une moto, un scooter et une monoplace, une par carrosserie de Revforge, entièrement générées par du code (aucun fichier de modèle, aucune texture, aucune image) : des
 dessins originaux, sans marque ni modèle existant. Dimensions, voies, empattement, roues, garde au sol, débattements, sorties
 d'échappement et place du conducteur viennent de la bibliothèque (`RevforgeVehicle.mount`, les sources du son, le préréglage).
 
@@ -38,8 +38,11 @@ reconstruire depuis le dépôt d'à côté, dans une copie (rien n'est écrit ch
   normales viennent de F : les reflets passent d'une tôle à l'autre. `arch.ts` tire le passage de roue de la physique (le plus petit qui
   laisse passer la roue sur tout son débattement et tout son braquage). `details.ts` : optiques, calandres, rétroviseurs, poignées…
 - `src/cars/designs` : les six dessins, un fichier chacun.
-- `src/cars/open` : la moto, son pilote et la monoplace, sans tôlerie à découper : des volumes assemblés autour du montage. Le pilote est un squelette de
+- `src/cars/open` : la moto, le scooter, leur pilote et la monoplace, sans tôlerie à découper : des volumes assemblés autour du montage. Le pilote est un squelette de
   plus, posé sur ce que la physique dit de lui (buste, pied à terre, guidon) ; ses coudes et ses genoux se calculent. Après une chute, un pantin le remplace.
+  Les deux-roues partagent leurs os (`bikeBones`) et leur pilote ; `Perch` dit où il est assis, combien il se tient droit. `isTwoWheeler`
+  (`physics.ts`) est le seul test qui les désigne. Un variateur à galets n'a pas de marche arrière : `CarHost.walk` pousse la caisse au pas, comme des pieds.
+  Un deux-roues retombé là où on vient de le relever, ou planté gaz ouverts (`STUCK_SECONDS`, `simulation.ts`), revient sur le tracé.
 - `src/cars/wheel`, `chassis`, `cabin` : roues, liaisons au sol (les trains de `core/src/chassis.cpp`), plateforme, habitacle.
 - `src/cars/chassis/rig.ts` : le squelette. Toute la mécanique est un seul maillage dont les os sont calculés à chaque image des états de la
   physique. Ressorts, barres antiroulis, traverse de torsion, soufflets et flexibles sont portés par deux os : ils se compriment et se

@@ -2,8 +2,8 @@
 export const TEXTS = {
   fr: {
     title: 'Revforge — le garage',
-    tagline: 'Six voitures dessinées par le code, posées sur la physique de Revforge',
-    'car.city': 'Citadine', 'car.compact': 'Compacte sportive', 'car.coupe': 'Coupé', 'car.supercar': 'Supercar', 'car.van': 'Fourgon', 'car.retro': 'Coupé rétro', 'car.motorcycle': 'Moto sportive', 'car.formula': 'Formule 1',
+    tagline: 'Neuf véhicules dessinés par le code, posés sur la physique de Revforge',
+    'car.city': 'Citadine', 'car.compact': 'Compacte sportive', 'car.coupe': 'Coupé', 'car.supercar': 'Supercar', 'car.van': 'Fourgon', 'car.retro': 'Coupé rétro', 'car.motorcycle': 'Moto sportive', 'car.scooter': 'Scooter', 'car.formula': 'Formule 1',
     paint: 'Teinte', view: 'Vue',
     'view.threeQuarter': 'Trois quarts avant', 'view.rear': 'Trois quarts arrière', 'view.side': 'Profil', 'view.top': 'Dessus', 'view.wheel': 'Roue', 'view.frontAxle': 'Train avant', 'view.rearAxle': 'Train arrière', 'view.cabin': 'Conducteur',
     body: 'Carrosserie', 'body.solid': 'Pleine', 'body.ghost': 'Transparente', 'body.exploded': 'Châssis éclaté',
@@ -19,8 +19,8 @@ export const TEXTS = {
   },
   en: {
     title: 'Revforge — the garage',
-    tagline: 'Six cars drawn by code, sitting on Revforge physics',
-    'car.city': 'City car', 'car.compact': 'Hot hatch', 'car.coupe': 'Coupe', 'car.supercar': 'Supercar', 'car.van': 'Van', 'car.retro': 'Retro coupe', 'car.motorcycle': 'Sport bike', 'car.formula': 'Formula 1',
+    tagline: 'Nine vehicles drawn by code, sitting on Revforge physics',
+    'car.city': 'City car', 'car.compact': 'Hot hatch', 'car.coupe': 'Coupe', 'car.supercar': 'Supercar', 'car.van': 'Van', 'car.retro': 'Retro coupe', 'car.motorcycle': 'Sport bike', 'car.scooter': 'Scooter', 'car.formula': 'Formula 1',
     paint: 'Paint', view: 'View',
     'view.threeQuarter': 'Front three-quarter', 'view.rear': 'Rear three-quarter', 'view.side': 'Side', 'view.top': 'Top', 'view.wheel': 'Wheel', 'view.frontAxle': 'Front axle', 'view.rearAxle': 'Rear axle', 'view.cabin': 'Driver',
     body: 'Bodywork', 'body.solid': 'Solid', 'body.ghost': 'See-through', 'body.exploded': 'Exploded chassis',

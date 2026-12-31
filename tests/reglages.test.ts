@@ -7,8 +7,8 @@ import { describe, expect, test } from 'vitest';
 import { BODY_IDS, CAR_ENGINES, readPhysics } from '../src/cars/index.ts';
 import { carSource, presetOf } from '../src/cars/library.ts';
 import {
-  BOXES, BOX_KEYS, CHOICES, CONFIG_KEYS, CYLINDERS, DEFAULTS, NUMBERS, RATIO, ROTORS, SECTIONS, SECTION_IDS, STROKE, SWITCHES, baseOf, boundsOf, boxOf, carJson, carKey, changedIn, changesOf, cleaned, coherent, configOf, cylindersOf, gearRatios,
-  isChanged, isTuned, put, putBack, putRatio, ratiosOf, settingsOf, startOf, strokeBounds, strokeNotch, strokeOf, valuesOf, withStroke,
+  BOXES, BOX_KEYS, CHOICES, CONFIG_KEYS, CYLINDERS, DEFAULTS, NUMBERS, RATIO, ROTORS, SECTIONS, SECTION_IDS, SINGLE, STROKE, SWITCHES, PULLEYS, baseOf, boundsOf, boxOf, carJson, carKey, changedIn, changesOf, cleaned, coherent, configOf, cylindersOf, gearRatios,
+  isChanged, isTuned, put, putBack, putRatio, ratioBounds, ratiosOf, settingsOf, startOf, strokeBounds, strokeNotch, strokeOf, valuesOf, withStroke,
   type Bounds, type CarConfig, type Changes, type ChoiceKey, type NumberKey, type SettingKey, type SwitchKey,
 } from '../src/cars/tuning.ts';
 import { NAME_MOST, SAVED_MOST, readTunings, save, writeTunings, type Tunings } from '../src/game/garage/store.ts';
@@ -34,7 +34,7 @@ describe.runIf(near)('comme dans le dépôt de Revforge', () => {
   const names = (text: string): string[] => [...text.matchAll(/"(\w+)"/g)].map((m) => m[1]);
   /** La table du lecteur et le tableau du site de chaque choix. */
   const TABLES: Record<ChoiceKey, [string, string]> = {
-    layout: ['kLayouts', 'LAYOUTS'], cycle: ['kCycles', 'ENGINE_CYCLES'], fuel: ['kFuels', 'FUELS'], fuelGrade: ['kFuelGrades', 'FUEL_GRADES'], camshaft: ['kCamshafts', 'CAMSHAFTS'], valveTiming: ['kValveTimings', 'VALVE_TIMINGS'],
+    layout: ['kLayouts', 'LAYOUTS'], cycle: ['kCycles', 'ENGINE_CYCLES'], fuel: ['kFuels', 'FUELS'], fuelGrade: ['kFuelGrades', 'FUEL_GRADES'], prechamber: ['kPrechambers', 'PRECHAMBERS'], camshaft: ['kCamshafts', 'CAMSHAFTS'], valveTiming: ['kValveTimings', 'VALVE_TIMINGS'],
     valveSprings: ['kValveSprings', 'VALVE_SPRINGS'], fuelSystem: ['kFuelSystems', 'FUEL_SYSTEMS'], dieselInjection: ['kDieselInjections', 'DIESEL_INJECTIONS'], airFilter: ['kAirFilters', 'AIR_FILTERS'], aspiration: ['kAspirations', 'ASPIRATIONS'],
     turboSize: ['kTurboSizes', 'TURBO_SIZES'], turboRelease: ['kReleases', 'RELEASES'], antiLag: ['kAntiLags', 'ANTI_LAGS'], turboLayout: ['kTurboLayouts', 'TURBO_LAYOUTS'], superchargerKind: ['kSuperchargers', 'SUPERCHARGER_KINDS'],
     boostControl: ['kBoostControls', 'BOOST_CONTROLS'], intercooler: ['kIntercoolers', 'INTERCOOLERS'], revLimiter: ['kRevLimiters', 'REV_LIMITERS'], tractionControl: ['kTractions', 'TRACTION_CONTROLS'], exhaust: ['kExhausts', 'EXHAUSTS'],
@@ -62,7 +62,7 @@ describe.runIf(near)('comme dans le dépôt de Revforge', () => {
     };
     const stroke = source('web/src/lib/stroke.ts');
     const limits = (name: string): Bounds => {
-      const m = new RegExp(`${name} = \\{ min: ([\\d.]+), max: ([\\d.]+), step: ([\\d.]+) \\}`).exec(stroke)!;
+      const m = new RegExp(`\\b${name} = \\{ min: ([\\d.]+), max: ([\\d.]+), step: ([\\d.]+) \\}`).exec(stroke)!;
       return { min: Number(m[1]), max: Number(m[2]), step: Number(m[3]) };
     };
     for (const key of Object.keys(NUMBERS) as NumberKey[]) {
@@ -72,13 +72,25 @@ describe.runIf(near)('comme dans le dépôt de Revforge', () => {
     }
     expect(RATIO).toEqual(at('boxRatio'));
     expect(STROKE).toEqual(limits('STROKE_LIMITS'));
+    for (const key of Object.keys(PULLEYS) as (keyof typeof PULLEYS)[]) {
+      const { min, max, step } = PULLEYS[key];
+      expect({ min, max, step }, key).toEqual(at(key));
+    }
+    // Un monocylindre a ses propres bornes ; les autres, un alésage d'au moins 60 mm.
+    for (const [key, name] of [['displacementCc', 'SINGLE_DISPLACEMENT'], ['boreMm', 'SINGLE_BORE'], ['stroke', 'SINGLE_STROKE']] as const) {
+      const { min, max, step } = SINGLE[key];
+      expect({ min, max, step }, key).toEqual(limits(name));
+    }
+    const { min, max, step } = boundsOf('boreMm', DEFAULTS);
+    expect({ min, max, step }).toEqual(limits('BORE_LIMITS'));
     expect(`[${CYLINDERS.join(', ')}]`).toBe(/export const CYLINDERS = (\[.*\]);/.exec(site)![1]);
     expect(`[${ROTORS.join(', ')}]`).toBe(/ROTOR_COUNTS[^=]*= (\[.*\]);/.exec(source('web/src/lib/rotary.ts'))![1]);
     const models = [...site.matchAll(/settings: \{ (boxKind: .*) \} \},/g)].map((m) => Object.fromEntries(m[1].split(/, (?=box)/).map((f) => {
       const [k, v] = f.split(': ');
       return [k, v.startsWith("'") ? v.slice(1, -1) : Number(v)];
     })));
-    expect(Object.values(BOXES)).toEqual(models);
+    // Une boîte à pignons montée à la place d'un variateur remet ses galets d'origine : le jeu l'écrit, le site s'en passe.
+    expect(Object.values(BOXES)).toEqual(models.map((m) => ({ boxRollerG: 0, boxClutchIn: 0, boxContraSpring: 0, ...m })));
   });
 
   test('un champ absent prend le défaut de la bibliothèque', () => {
@@ -89,7 +101,7 @@ describe.runIf(near)('comme dans le dépôt de Revforge', () => {
     const value = (text: string): unknown => (text in enums ? enums[text] : text === 'true' ? true : text === 'false' ? false : text === '{}' ? '' : Number(text.replace('f', '')));
     const block = (name: string): string => reader.slice(reader.indexOf(`${name}() {`), reader.indexOf('\n}', reader.indexOf(`${name}() {`)));
     const engine = Object.fromEntries([...block('scriptEngineDefaults').matchAll(/ e\.(\w+) = ([^;]+);/g)].map((m) => [m[1], value(m[2])]));
-    const BOX: Record<string, keyof CarConfig> = { kind: 'boxKind', gears: 'boxGears', family: 'boxFamily', ratios: 'boxRatios', finalDrive: 'boxFinal', form: 'boxTeeth', helixDeg: 'boxHelix', moduleMm: 'boxModule', limitNm: 'boxLimit', flywheel: 'boxFlywheel' };
+    const BOX: Record<string, keyof CarConfig> = { kind: 'boxKind', gears: 'boxGears', family: 'boxFamily', ratios: 'boxRatios', finalDrive: 'boxFinal', form: 'boxTeeth', helixDeg: 'boxHelix', moduleMm: 'boxModule', limitNm: 'boxLimit', flywheel: 'boxFlywheel', rollerG: 'boxRollerG', clutchInRpm: 'boxClutchIn', contraSpring: 'boxContraSpring' };
     const box = Object.fromEntries([...block('scriptGearboxDefaults').matchAll(/ g\.(\w+) = ([^;]+);/g)].map((m) => [BOX[m[1]], value(m[2])]));
     expect(Object.keys(engine).length).toBeGreaterThan(50);
     const { revMultiplier, ...known } = engine;
@@ -164,10 +176,10 @@ test.each(ENGINES)('%s : écrite en entier, la voiture d’origine reste la mêm
 /** Une voiture où ce réglage a un objet. */
 function carWith(key: SettingKey): { id: string; changes: Changes } {
   // Une huile ne se distingue que moteur froid ; un carburant, que près du cliquetis ; une pression par rapport, qu'au-delà de ce que passent les pneus ; un pont,
-  // qu'entre deux lignes.
-  const changes: Changes = key === 'oilGrade' ? { startTemp: 'cold', ambientC: -5 } : key === 'fuelGrade' ? { compressionRatio: 13 } : key === 'boostControl' ? { boostBar: 2.4 } : key === 'routing' ? { layout: 'boxer', turboLayout: 'twin_parallel' } : {};
+  // qu'entre deux lignes ; un débitmètre, que sur un moteur qui brûle davantage ; une préchambre, que sur un mélange pauvre ; et des galets, que dans leur variateur.
+  const changes: Changes = key === 'oilGrade' ? { startTemp: 'cold', ambientC: -5 } : key === 'fuelGrade' ? { compressionRatio: 13 } : key === 'boostControl' ? { boostBar: 2.4 } : key === 'routing' ? { layout: 'boxer', turboLayout: 'twin_parallel' } : key === 'prechamber' ? { prechamber: 'active', leanLambda: 2.2 } : key.startsWith('fuelFlow') ? { displacementCc: 6000, boostBar: 3, fuelFlowKgH: 100 } : {};
   const tries: Changes[] = [changes, { layout: 'v', cylinders: 6 }, { aspiration: 'supercharger' }, { boxTeeth: 'helical' }];
-  for (const c of tries) for (const id of ['hot_hatch_turbo', 'hot_hatch_na', 'diesel_four', 'v6_gt', 'v8_supercharged']) if (SECTION_IDS.some((s) => settingsOf(s, configOf(presetOf(id), c)).includes(key))) return { id, changes: c };
+  for (const c of tries) for (const id of ['hot_hatch_turbo', 'hot_hatch_na', 'diesel_four', 'v6_gt', 'v8_supercharged', 'two_stroke_triple', 'scooter_50']) if (SECTION_IDS.some((s) => settingsOf(s, configOf(presetOf(id), c)).includes(key))) return { id, changes: c };
   throw new Error(`aucune voiture n'a ${key}`);
 }
 
@@ -253,6 +265,17 @@ test('ce qui n’existe pas est ramené à ce qui existe', () => {
   expect(put(from('diesel_four'), 'layout', 'rotary', KNOWN)).toMatchObject({ layout: 'rotary', cylinders: 4, fuel: 'petrol' });
   expect(put(put(turbo, 'cylinders', 8, KNOWN), 'cycle', 'two_stroke', KNOWN)).toMatchObject({ cylinders: 6, aspiration: 'natural' });
   expect(put({ ...turbo, antiLag: 'air', turboPipeMm: 1500 }, 'turboLayout', 'twin_parallel', KNOWN)).toMatchObject({ antiLag: 'off', turboPipeMm: 400 });
+  // Un seul cylindre n'a ni V ni plat, et la taille d'un cylindre ; revenu à quatre, le moteur retrouve la sienne.
+  const one = put(put(na, 'layout', 'v', KNOWN), 'cylinders', 1, KNOWN);
+  expect(one).toMatchObject({ layout: 'inline', cylinders: 1, displacementCc: Math.round(na.displacementCc / 4), boreMm: na.boreMm });
+  expect(valuesOf('layout', one)).toEqual(['inline', 'rotary']);
+  expect(putBack(put(na, 'cylinders', 1, KNOWN), na, 'cylinders')).toEqual(na);
+  expect(coherent({ ...one, cylinders: 4, displacementCc: 49, boreMm: 40 })).toMatchObject({ displacementCc: 600, boreMm: 60 });
+  // Une bougie n'enflamme pas ce que tient une préchambre alimentée.
+  const lean = put(put(na, 'prechamber', 'active', KNOWN), 'leanLambda', 2.2, KNOWN);
+  expect(lean).toMatchObject({ prechamber: 'active', leanLambda: 2.2 });
+  expect(put(lean, 'prechamber', 'passive', KNOWN).leanLambda).toBe(1.5);
+  expect(put(lean, 'prechamber', 'none', KNOWN).leanLambda).toBe(1.4);
   // Un taux d'essence sur un diesel ne s'allumerait pas ; un rotor n'a pas de creux au-delà de 11,9:1.
   expect(put({ ...na, compressionRatio: 10 }, 'fuel', 'diesel', KNOWN).compressionRatio).toBe(14);
   expect(put({ ...na, compressionRatio: 13 }, 'layout', 'rotary', KNOWN).compressionRatio).toBe(11.9);
@@ -287,7 +310,9 @@ test('la course bouge la cylindrée, et revient exactement à la sienne', () => 
   expect(put(long, 'stroke', strokeNotch(base), KNOWN, base)).toEqual(base);
   for (const id of ENGINES) {
     const c = from(id), b = strokeBounds(c);
-    for (const s of [b.min, b.max]) expect(strokeOf({ ...c, displacementCc: withStroke(c, s) }), id).toBeCloseTo(s, 1);
+    // La cylindrée s'écrit au centimètre cube : sur un 50 cm³, c'est près d'un millimètre de course.
+    const notch = Math.max(0.05, 0.51 * (strokeOf({ ...c, displacementCc: c.displacementCc! + 1 }) - strokeOf(c)));
+    for (const s of [b.min, b.max]) expect(Math.abs(strokeOf({ ...c, displacementCc: withStroke(c, s) }) - s), id).toBeLessThan(notch);
   }
 });
 
@@ -307,6 +332,28 @@ test('sur mesure, la boîte part des rapports qu’elle avait', () => {
     expect(BOX_KEYS.every((k) => c[k] === (BOXES[id] as Changes)[k])).toBe(true);
     expect(putBack(c, base, 'box')).toEqual(base);
   }
+});
+
+test('deux poulies ont leurs réglages, et des pignons les leurs', () => {
+  const base = from('hot_hatch_na', { boxFinal: 4.2 }), gears = put(base, 'boxFamily', 'custom', KNOWN), cvt = put(gears, 'boxKind', 'cvt', KNOWN), rollers = put(cvt, 'boxKind', 'rollers', KNOWN);
+  // Des rapports de pignons ne disent rien de deux poulies ; le pont reste d'une boîte de voiture à l'autre, pas jusqu'à un scooter.
+  expect(cvt).toMatchObject({ boxKind: 'cvt', boxFamily: 'matched', boxRatios: '', boxGears: 0, boxFinal: 4.2 });
+  expect(rollers).toMatchObject({ boxKind: 'rollers', boxFinal: 0, boxLimit: 0 });
+  expect(settingsOf('gearbox', cvt)).toEqual(['box', 'boxKind', 'boxGears', 'boxFamily', 'boxFinal', 'boxLimit']);
+  expect(settingsOf('gearbox', rollers)).toEqual(['box', 'boxKind', 'boxFamily', 'boxFinal', 'boxRollerG', 'boxClutchIn', 'boxContraSpring', 'boxLimit']);
+  // Les poulies choisies partent de celles de série, et leur nombre de rapports simulés ne les change pas.
+  const own = put(cvt, 'boxFamily', 'custom', KNOWN);
+  expect(ratiosOf(own)).toEqual([2.65, 0.38]);
+  expect(put(own, 'boxGears', 8, KNOWN)).toMatchObject({ boxFamily: 'custom', boxGears: 8, boxRatios: '2.65,0.38' });
+  expect([0, 1].map((k) => ratioBounds(own, k).max)).toEqual([3.2, 1]);
+  const steps = gearRatios(own, 7);
+  expect(steps).toHaveLength(7);
+  expect([steps[0], steps[6]].map((v) => Math.round(v * 1000) / 1000)).toEqual([2.65, 0.38]);
+  expect(putBack(rollers, base, 'boxKind')).toEqual(base);
+  // Le scooter qui passe à des pignons, puis revient, retrouve son variateur.
+  const scooter = from('scooter_50'), geared = put(scooter, 'boxKind', 'sequential', KNOWN, scooter);
+  expect(geared).toMatchObject({ boxKind: 'sequential', boxRatios: '', boxFinal: 0 });
+  expect(put(geared, 'boxKind', 'rollers', KNOWN, scooter)).toEqual(scooter);
 });
 
 test('chaque réglage revient seul à son origine, et ce qui a changé se dit', () => {

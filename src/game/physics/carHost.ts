@@ -3,7 +3,7 @@
 // appliquer dans ce même pas. Les chocs s'ajoutent entre les vitesses et les positions (world.ts).
 import type { Revforge, RevforgeVehicle, TyreName, VehicleInput, VehicleOutput } from '#revforge';
 import { engineFor, physicsFor, presetOf } from '../../cars/library.ts';
-import type { BodyId, CarPhysics } from '../../cars/physics.ts';
+import { isTwoWheeler, type BodyId, type CarPhysics } from '../../cars/physics.ts';
 import { carJson, isTuned, type Changes } from '../../cars/tuning.ts';
 import type { GameMap } from '../../maps/types.ts';
 import { Body } from './body.ts';
@@ -48,6 +48,9 @@ export interface HostControls {
 /** La bande que touche un pneu de moto (m). */
 const BIKE_PATCH = 0.08;
 
+/** Reculer un scooter avec les pieds : au pas (m/s), d'une poussée (N) que tient un adulte assis. Des ordres de grandeur supposés. */
+const WALK_MS = 1.1, WALK_N = 350, WALK_GAIN = 500;
+
 export class CarHost {
   readonly body = new Body();
   readonly vehicle: RevforgeVehicle;
@@ -55,6 +58,9 @@ export class CarHost {
   readonly shape: Shape;
   /** Une moto : deux roues (0 et 2 ; 1 et 3 en sont les jumelles), un pilote, et rien de ce que le jeu ajoute à une voiture. */
   readonly bike: boolean;
+  /** Un variateur à galets n'a pas de marche arrière : son pilote recule en poussant des pieds, de 0 à 1 (monté sur une voiture, à la main). */
+  readonly footed: boolean;
+  walk = 0;
   readonly controls: HostControls = { steeringWheelRad: 0, throttle: 0, brake: 0, handbrake: 0, ignitionOff: false };
   out: VehicleOutput;
   /** Le style de conduite et les pneus : ce qu'ils ajoutent à l'adhérence de chaque sol. */
@@ -87,7 +93,8 @@ export class CarHost {
     this.tyre = setup.tyre ?? 'body';
     this.physics = physicsFor(library, this.vehicle, engineFor(setup.body, setup.engine), setup.tuning);
     this.shape = carShape(this.physics);
-    this.bike = this.physics.body === 'motorcycle';
+    this.bike = isTwoWheeler(this.physics.body);
+    this.footed = this.physics.preset.boxKind === 'rollers';
     const m = this.vehicle.mount;
     this.invSprung = 1 / m.sprungMassKg;
     this.inertia = [...m.inertia];
@@ -253,6 +260,12 @@ export class CarHost {
       b.velocity[0] -= a[6] * k;
       b.velocity[1] -= a[7] * k;
       b.velocity[2] -= a[8] * k;
+    }
+    if (this.walk > 0 && !this.fallen) {
+      // Au pas, sans forcer : au-delà d'une certaine pente, il n'y arrive plus.
+      const a = b.axes, l = Math.hypot(a[0], a[1]) || 1, k = clamp((-WALK_MS * this.walk - this.forwardSpeed) * WALK_GAIN, -WALK_N, 0) * this.invSprung * dt;
+      b.velocity[0] += (a[0] / l) * k;
+      b.velocity[1] += (a[1] / l) * k;
     }
     // L'équation d'Euler, dans le repère de la caisse.
     const w = unrotate(this.w, q, b.angular);
