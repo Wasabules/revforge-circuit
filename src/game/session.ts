@@ -4,6 +4,7 @@ import type { Revforge } from '#revforge';
 import { CAR_PRESETS, engineFor, readPhysics } from '../cars/library.ts';
 import { DESIGNS } from '../cars/designs/index.ts';
 import type { BodyId, CarPhysics } from '../cars/physics.ts';
+import { carKey, isTuned, type Changes } from '../cars/tuning.ts';
 import { detailTexture, noiseTexture } from '../maps/scene/textures.ts';
 import type { GameMap, GroundSample, MapScene } from '../maps/types.ts';
 import type { GameSound } from './audio/sound.ts';
@@ -32,6 +33,8 @@ export interface RaceOptions {
   body: BodyId;
   /** Le moteur choisi pour chaque carrosserie ; absent, celui d'origine. */
   engines: Partial<Record<BodyId, string>>;
+  /** Ce qui est changé au préréglage de la voiture du joueur ; absent, rien. */
+  tuning?: Changes;
   paint: number;
   opponents: number;
   pops: 'preset' | 'off' | 'light' | 'strong';
@@ -46,19 +49,22 @@ const FIXED = new URLSearchParams(location.search).has('fixe');
 /** L'échelle automatique ne descend pas sous cette part des pixels de l'écran, en long et en large. */
 const LEAST_SCALE = 0.5;
 
-/** La physique du dessin d'une carrosserie avec ce moteur, lue une fois. */
+/** La physique du dessin d'une carrosserie avec ce moteur et ses réglages, lue une fois. */
 const physicsCache = new Map<string, CarPhysics>();
-export function drawPhysics(library: Revforge, body: BodyId, engine?: string): CarPhysics {
-  const preset = engineFor(body, engine);
-  let p = physicsCache.get(preset);
+export function drawPhysics(library: Revforge, body: BodyId, engine?: string, tuning?: Changes): CarPhysics {
+  const preset = engineFor(body, engine), key = carKey(preset, tuning);
+  let p = physicsCache.get(key);
   if (!p) {
-    const { physics, vehicle } = readPhysics(library, body, preset);
+    const { physics, vehicle } = readPhysics(library, body, preset, tuning);
     vehicle.destroy();
     p = physics;
-    physicsCache.set(preset, p);
+    physicsCache.set(key, p);
   }
   return p;
 }
+/** Celle qu'un autre a lue (le banc, dans son worker) ; et celle qu'on a déjà. */
+export const keepPhysics = (key: string, p: CarPhysics): unknown => physicsCache.set(key, p);
+export const knownPhysics = (key: string): CarPhysics | undefined => physicsCache.get(key);
 
 export class Frames {
   private readonly ms = new Float32Array(240);
@@ -80,10 +86,13 @@ export class Frames {
   }
 }
 
-/** Un meilleur tour vaut pour une carte, une voiture et son moteur ; celui d'origine garde la clé d'avant qu'on puisse en changer. */
+/**
+ * Un meilleur tour vaut pour une carte, une voiture et son moteur ; celui d'origine garde la clé d'avant qu'on puisse en changer. Une voiture réglée a le
+ * sien, commun à tous ses réglages.
+ */
 const bestKey = (o: RaceOptions, route: number): string => {
   const engine = engineFor(o.body, o.engines[o.body]);
-  return `revforge-circuit.best.${o.map}.${engine === CAR_PRESETS[o.body] ? o.body : `${o.body}.${engine}`}.${route}`;
+  return `revforge-circuit.best.${o.map}.${engine === CAR_PRESETS[o.body] ? o.body : `${o.body}.${engine}`}${isTuned(o.tuning) ? '.tuned' : ''}.${route}`;
 };
 /** Les tracés dont on garde un meilleur tour. */
 const ROUTES = 4;
@@ -176,12 +185,12 @@ export class Session {
   private async load(library: Revforge, maps: MapCache, step: (key: TextKey, share: number) => void): Promise<void> {
     const { options: o, scene, garage } = this;
     step('loadingMap', 0.1);
-    const setups: CarSetup[] = [{ body: o.body, engine: engineFor(o.body, o.engines[o.body]), pops: o.pops === 'preset' ? undefined : o.pops, paint: o.paint }];
+    const setups: CarSetup[] = [{ body: o.body, engine: engineFor(o.body, o.engines[o.body]), tuning: o.tuning, pops: o.pops === 'preset' ? undefined : o.pops, paint: o.paint }];
     for (let k = 0; k < o.opponents; k++) setups.push({ body: OTHERS[k % OTHERS.length], paint: k + 1 });
     // La physique se prépare pendant que la page fait le décor.
     const physicsReady = this.client.init({ type: 'init', wasm: null, map: o.map, cars: setups, settings: o.settings, best: loadBest(o), opponents: o.opponents, skill: o.skill ?? 0.92 });
-    for (const c of setups) this.physics.push(drawPhysics(library, c.body, c.engine));
-    const models = Promise.all(setups.map((c, k) => CarView.prepare(garage, drawPhysics(library, c.body, c.engine), k === 0 ? 0 : 1, k === 0 ? 20 : 10 - k)));
+    for (const c of setups) this.physics.push(drawPhysics(library, c.body, c.engine, c.tuning));
+    const models = Promise.all(setups.map((c, k) => CarView.prepare(garage, this.physics[k], k === 0 ? 0 : 1, k === 0 ? 20 : 10 - k)));
     const ground = await maps.ground(o.map);
     step('loadingMap', 0.35);
     await nextFrame();
@@ -450,7 +459,7 @@ export class Session {
     const v = this.client.view, o = carAt(0);
     return {
       time: v[HEAD.time], position: [v[o], v[o + 1], v[o + 2]], speedKmh: v[o + CAR.speed] * 3.6, rpm: v[o + CAR.rpm], gear: v[o + CAR.gear],
-      camera: this.rig.mode, cars: v[HEAD.cars], lap: v[HEAD.lapTime], gate: v[HEAD.gate], laps: v[HEAD.laps], map: this.options.map, body: this.options.body, engine: this.physics[0].preset.id,
+      camera: this.rig.mode, cars: v[HEAD.cars], lap: v[HEAD.lapTime], gate: v[HEAD.gate], laps: v[HEAD.laps], map: this.options.map, body: this.options.body, engine: this.physics[0].preset.id, tuned: isTuned(this.options.tuning),
       lod: this.cars[0].model.lod, dark: this.dark, brightness: this.brightness, scale: this.graphics.scale * this.dynamic.share, rescues: v[o + CAR.rescues], starved: this.client.starved, frames: this.client.frames,
       cameraAt: this.camera.position.toArray(), graphics: { ...this.graphics, inside: this.pipeline.resolution.toArray(), screen: this.pipeline.screen.toArray(), gpuMs: this.gpu.ms },
     };

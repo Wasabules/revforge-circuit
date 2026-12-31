@@ -80,7 +80,21 @@ transmission et les sorties d'échappement, et `Garage` fait un maillage par `Ca
 transparente suit l'architecture et le nombre de cylindres du préréglage. L'électrique manque, chaque dessin ayant un moteur et une ligne
 d'échappement. Un préréglage de plus ne demande que ses deux textes `engine.<id>` (`src/game/ui/i18n.ts`) ; `tests/jeu-moteurs.test.ts` fait
 faire à chacun le tour de l'anneau d'essai. Dans une adresse : `jeu.html?car=coupe&engine=iron_six_warhorse`. Un meilleur tour se garde par
-carte, par carrosserie et par moteur.
+carte, par carrosserie et par moteur, à part pour une voiture réglée.
+
+### Les réglages d'une voiture
+
+`src/cars/tuning.ts`, sans DOM, recopie de `web/src/lib/config.ts` du dépôt de Revforge les champs, les valeurs, les bornes et les défauts d'une voiture :
+`tests/reglages.test.ts` les compare quand ce dépôt est à côté (`REVFORGE=/chemin` pour dire où). Une voiture réglée n'est que ses écarts à son
+préréglage (`Changes`) : revenir à l'origine, c'est les effacer, et un préréglage qui change emporte ce qu'on n'a pas touché. `settingsOf` dit quels
+réglages ont un objet sur ce moteur, `valuesOf` et `boundsOf` lesquelles de leurs valeurs ; `coherent` ramène une configuration qui n'existe pas à
+celle qui existe. `carJson` est le seul endroit qui fait le JSON que lit la bibliothèque : `CarSetup.tuning` y passe pour la physique, `readPhysics`
+pour le dessin (jantes, sorties, moteur), et le son se fait des octets du véhicule, donc de la même voiture. Pneus, carrosserie et électrique n'y
+sont pas.
+
+L'écran (`src/game/ui/tuning.ts`, ses textes dans `tuningTexts.ts`) s'ouvre de l'accueil. Sa fiche est mesurée, dans un worker (`src/game/garage`) :
+`measure.ts` fait rouler la voiture, pied au plancher, sur le châssis de référence de la bibliothèque. Les réglages (par préréglage) et les voitures
+gardées sous un nom sont dans `localStorage` (`revforge-circuit.tuning`) ; `store.ts` relit tout champ par champ et laisse ce qu'il ne comprend pas.
 
 ## Le budget
 

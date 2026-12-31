@@ -2,7 +2,7 @@
 // pendant qu'on roule ; un niveau qui n'est pas encore là n'est pas choisi.
 import * as THREE from 'three';
 import type { Lod } from '../../cars/body/kit.ts';
-import { Garage, disposeSet, type LodSet } from '../../cars/car.ts';
+import { Garage, LODS, disposeSet, type LodSet } from '../../cars/car.ts';
 import { buildChassis, type Chassis } from '../../cars/chassis/build.ts';
 import type { CarPhysics } from '../../cars/physics.ts';
 import type { PackedLod, PackedMesh } from './geometry.ts';
@@ -34,7 +34,23 @@ function geometryOf(m: PackedMesh): THREE.BufferGeometry {
   return g;
 }
 
-const keyOf = (p: CarPhysics, lod: Lod): string => `${lod}|${JSON.stringify(p)}`;
+/**
+ * Ce que le dessin d'une voiture lit de sa physique, au millimètre : deux voitures qui n'en diffèrent pas ont les mêmes maillages. Du préréglage, il ne lit
+ * que le bloc (chassis/platform.ts) : changer une boîte ou une pression de turbo ne refait rien.
+ */
+const drawn = new WeakMap<CarPhysics, string>();
+export function drawnKey(p: CarPhysics): string {
+  let key = drawn.get(p);
+  if (key === undefined) {
+    const { cylinders, layout, displacementCc } = p.preset;
+    key = JSON.stringify({ ...p, preset: { cylinders, layout, displacementCc } }, (_, v: unknown) => (typeof v === 'number' ? Math.round(v * 1000) / 1000 : v));
+    drawn.set(p, key);
+  }
+  return key;
+}
+const keyOf = (p: CarPhysics, lod: Lod): string => `${lod}|${drawnKey(p)}`;
+/** Les voitures dont on garde les maillages, au-delà de celles qui sont à l'écran. */
+const SPARE = 6;
 
 export class GameGarage extends Garage {
   private readonly ready = new Map<string, LodSet>();
@@ -67,6 +83,20 @@ export class GameGarage extends Garage {
     this.pending.set(key, promise);
     this.pump();
     return promise;
+  }
+
+  /** Rend la mémoire des voitures qui ne sont plus à l'écran, les plus anciennes d'abord : sans cela, chaque réglage qui change le dessin en laisserait une. */
+  retain(cars: readonly CarPhysics[]): void {
+    const used = new Set(cars.map(drawnKey));
+    const spare = [...new Set([...this.ready.keys()].map((key) => key.slice(2)))].filter((car) => !used.has(car));
+    for (const car of spare.slice(0, Math.max(0, spare.length - SPARE))) {
+      for (const lod of LODS) {
+        const set = this.ready.get(`${lod}|${car}`);
+        if (set) disposeSet(set);
+        this.ready.delete(`${lod}|${car}`);
+      }
+      for (const full of [true, false]) this.rigs.delete(`${full}|${car}`);
+    }
   }
 
   private pump(): void {
@@ -103,7 +133,7 @@ export class GameGarage extends Garage {
     }
     // Le squelette des niveaux 0 et 1 est le même, celui des niveaux 2 et 3 aussi : seuls leurs os servent ici.
     const full = job.lod <= 1;
-    const rigKey = `${full}|${JSON.stringify(job.physics)}`;
+    const rigKey = `${full}|${drawnKey(job.physics)}`;
     let chassis = this.rigs.get(rigKey);
     if (!chassis) {
       chassis = buildChassis(job.physics, packed.spec, full ? 1 : 3);

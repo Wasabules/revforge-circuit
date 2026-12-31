@@ -77,7 +77,20 @@ A body has one design and as many engines as there are Revforge presets built fo
 `Garage` builds a mesh for each distinct `CarPhysics`. The engine drawn under the see-through body follows the preset's layout and cylinder count.
 The electric preset is left out, since every design has an engine and an exhaust line. A new preset only needs its two `engine.<id>` texts
 (`src/game/ui/i18n.ts`); `tests/jeu-moteurs.test.ts` drives each one round the test ring. In a URL: `jeu.html?car=coupe&engine=iron_six_warhorse`.
-A best lap is kept per map, body and engine.
+A best lap is kept per map, body and engine, separately for a tuned car.
+
+### Tuning a car
+
+`src/cars/tuning.ts`, DOM-free, copies a car's fields, values, bounds and defaults from `web/src/lib/config.ts` in the Revforge repository:
+`tests/reglages.test.ts` compares them when that repository is next door (`REVFORGE=/path` says where). A tuned car is only its differences from its
+preset (`Changes`): going back to stock means deleting them, and a preset that changes carries along whatever was left alone. `settingsOf` says which
+settings apply to this engine, `valuesOf` and `boundsOf` which of their values; `coherent` brings a configuration that cannot exist back to one that
+can. `carJson` is the only place that makes the JSON the library reads: `CarSetup.tuning` goes through it for the physics, `readPhysics` for the drawing
+(rims, outlets, engine), and the sound is made from the vehicle's own bytes, hence from the same car. Tyres, body and electric drive are not in it.
+
+The screen (`src/game/ui/tuning.ts`, its text in `tuningTexts.ts`) opens from the home screen. Its figures are measured, in a worker (`src/game/garage`):
+`measure.ts` drives the car flat out on the library's reference chassis. The settings (per preset) and the cars saved under a name are in
+`localStorage` (`revforge-circuit.tuning`); `store.ts` reads everything back field by field and skips what it does not understand.
 
 ## The budget
 

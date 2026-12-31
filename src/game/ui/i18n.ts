@@ -1,4 +1,6 @@
 // Les textes du jeu : anglais par défaut, français au choix, aux mêmes clés (tests/jeu-textes.test.ts). Même stockage que le showroom.
+import { TUNING_TEXTS } from './tuningTexts.ts';
+
 export const TEXTS = {
   en: {
     title: 'Revforge', tagline: 'Every sound and every tyre force on this page is computed, live.',
@@ -29,6 +31,7 @@ export const TEXTS = {
     'key.throttle': 'Throttle', 'key.brake': 'Brake, then reverse', 'key.steer': 'Steer', 'key.handbrake': 'Handbrake', 'key.shift': 'Shift down, up', 'key.reverse': 'Reverse', 'key.gearbox': 'Automatic or manual', 'key.mode': 'Shift mode', 'key.camera': 'Camera', 'key.physics': 'Tyre forces', 'key.rescue': 'Back on track', 'key.restart': 'Restart', 'key.slow': 'Slow motion', 'key.lights': 'Headlights', 'key.ghost': 'See-through body', 'key.mute': 'Mute', 'key.pause': 'Pause', 'key.crank': 'Start the engine', 'key.auto': 'Autopilot',
     'pad.note': 'Gamepad: triggers, left stick, right stick to look, LB and RB to shift, A handbrake, B reverse, Y camera, X back on track.', 'touch.note': 'Touch: slide the left thumb to steer, hold the right side to accelerate, the middle to brake.',
     'space': 'Space', 'backspace': 'Backspace',
+    ...TUNING_TEXTS.en,
   },
   fr: {
     title: 'Revforge', tagline: 'Chaque son et chaque force de pneu de cette page est calculé, en direct.',
@@ -59,6 +62,7 @@ export const TEXTS = {
     'key.throttle': 'Accélérer', 'key.brake': 'Freiner, puis reculer', 'key.steer': 'Tourner', 'key.handbrake': 'Frein à main', 'key.shift': 'Rapport inférieur, supérieur', 'key.reverse': 'Marche arrière', 'key.gearbox': 'Automatique ou manuelle', 'key.mode': 'Mode de boîte', 'key.camera': 'Caméra', 'key.physics': 'Forces des pneus', 'key.rescue': 'Retour sur la piste', 'key.restart': 'Recommencer', 'key.slow': 'Ralenti', 'key.lights': 'Phares', 'key.ghost': 'Carrosserie transparente', 'key.mute': 'Couper le son', 'key.pause': 'Pause', 'key.crank': 'Démarrer le moteur', 'key.auto': 'Pilote automatique',
     'pad.note': 'Manette : gâchettes, stick gauche, stick droit pour regarder, LB et RB pour les rapports, A frein à main, B marche arrière, Y caméra, X retour sur la piste.', 'touch.note': 'Tactile : le pouce gauche glisse pour tourner, la droite accélère, le milieu freine.',
     'space': 'Espace', 'backspace': 'Retour arrière',
+    ...TUNING_TEXTS.fr,
   },
 } as const;
 

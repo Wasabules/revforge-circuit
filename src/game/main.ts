@@ -2,9 +2,11 @@
 import * as THREE from 'three';
 import wasmUrl from '#revforge/revforge.wasm?url';
 import { Revforge, compileRevforge, wasmBytes } from '#revforge';
+import { engineFor } from '../cars/library.ts';
 import { BODY_IDS, type BodyId } from '../cars/physics.ts';
 import { mixOf, type GameMix } from './audio/mix.ts';
 import { GameSound } from './audio/sound.ts';
+import { readTunings, writeTunings } from './garage/store.ts';
 import { Controls, type Action } from './input.ts';
 import { MapCache } from './mapCache.ts';
 import { prepareTextures } from '../maps/scene/textures.ts';
@@ -107,6 +109,23 @@ const keep = (): void => {
   }
 };
 
+// Les voitures réglées, à part : un état abîmé de l'un ne touche pas l'autre.
+const CARS = 'revforge-circuit.tuning';
+const tunings = readTunings(((): string | null => {
+  try {
+    return localStorage.getItem(CARS);
+  } catch {
+    return null;
+  }
+})());
+const keepTunings = (): void => {
+  try {
+    localStorage.setItem(CARS, writeTunings(tunings));
+  } catch {
+    // Elles valent pour cette visite.
+  }
+};
+
 async function main(): Promise<void> {
   const bytes = await wasmBytes(wasmUrl);
   const library = new Revforge(await compileRevforge(bytes));
@@ -153,7 +172,7 @@ async function main(): Promise<void> {
   };
   const home = new Home({
     image: image(false), audio,
-    renderer, library, garage, scout: () => new SimClient(params.get('worker') !== '0'), root: $('home'), maps, options: kept.options,
+    renderer, library, garage, scout: () => new SimClient(params.get('worker') !== '0'), root: $('home'), maps, options: kept.options, tunings, keepTunings,
     go: () => void start(), changed: keep,
   });
   const pause = new Pause($('pause'), {
@@ -221,7 +240,7 @@ async function main(): Promise<void> {
     try {
       session?.dispose();
       session = null;
-      session = await Session.create({ ...kept.options, settings: { ...kept.options.settings, aids: { ...kept.options.settings.aids } } }, {
+      session = await Session.create({ ...kept.options, tuning: tunings.changes[engineFor(kept.options.body, kept.options.engines[kept.options.body])], settings: { ...kept.options.settings, aids: { ...kept.options.settings.aids } } }, {
         renderer, pipeline, graphics: kept.graphics, client, controls, sound, garage, library, maps: mapCache, ui: $('ui'),
         step: (key, share) => {
           label.textContent = t(key);
@@ -404,7 +423,7 @@ async function main(): Promise<void> {
 
   // Pour les essais et les captures.
   (globalThis as unknown as { game: unknown }).game = {
-    start, leave, act, setPaused, options: kept.options, get graphics() { return kept.graphics; }, setGraphics: (g: Partial<Graphics>) => image(true).set({ ...kept.graphics, ...g }, kept.options.quality), client, renderer, pipeline,
+    start, leave, act, setPaused, options: kept.options, tunings, get graphics() { return kept.graphics; }, setGraphics: (g: Partial<Graphics>) => image(true).set({ ...kept.graphics, ...g }, kept.options.quality), client, renderer, pipeline,
     get session() { return session; },
     get loadedMs() { return loadedMs; },
     get sound() { return { state: sound.state, rms: sound.rms(), peak: sound.peak(), stats: sound.stats(), voices: sound.voices }; },

@@ -4,6 +4,7 @@
 import type { Revforge, RevforgeVehicle, TyreName, VehicleInput, VehicleOutput } from '#revforge';
 import { engineFor, physicsFor, presetOf } from '../../cars/library.ts';
 import type { BodyId, CarPhysics } from '../../cars/physics.ts';
+import { carJson, isTuned, type Changes } from '../../cars/tuning.ts';
 import type { GameMap } from '../../maps/types.ts';
 import { Body } from './body.ts';
 import { cross, orientationOn, rotate, spinBody, unrotate, type Vec } from './linear.ts';
@@ -18,6 +19,8 @@ export interface CarSetup {
   body: BodyId;
   /** Le moteur, donc le préréglage (`CAR_ENGINES`) ; absent, celui d'origine. */
   engine?: string;
+  /** Ce que le joueur a changé à ce préréglage (src/cars/tuning.ts). */
+  tuning?: Changes;
   /** Les pneus du jeu (handling.ts) ; absents, ceux de la voiture. */
   tyre?: RealTyre;
   /** Les détonations à la coupure : celles du préréglage, ou un réglage de Revforge. */
@@ -29,8 +32,9 @@ export interface CarSetup {
 export function vehicleOptions(setup: CarSetup): { preset: string; tyre?: TyreName } | { json: Record<string, unknown>; tyre?: TyreName } {
   const preset = engineFor(setup.body, setup.engine);
   const tyre = baseTyre(setup.tyre ?? 'body');
-  if (setup.pops === undefined) return { preset, tyre };
-  return { json: { ...(presetOf(preset) as unknown as Record<string, unknown>), pops: setup.pops }, tyre };
+  if (setup.pops === undefined && !isTuned(setup.tuning)) return { preset, tyre };
+  const json = isTuned(setup.tuning) ? carJson(presetOf(preset), setup.tuning) : { ...presetOf(preset) };
+  return { json: setup.pops === undefined ? json : { ...json, pops: setup.pops }, tyre };
 }
 
 export interface HostControls {
@@ -73,7 +77,7 @@ export class CarHost {
   ) {
     this.vehicle = library.createVehicle(vehicleOptions(setup));
     this.tyre = setup.tyre ?? 'body';
-    this.physics = physicsFor(library, this.vehicle, engineFor(setup.body, setup.engine));
+    this.physics = physicsFor(library, this.vehicle, engineFor(setup.body, setup.engine), setup.tuning);
     this.shape = carShape(this.physics);
     const m = this.vehicle.mount;
     this.invSprung = 1 / m.sprungMassKg;
