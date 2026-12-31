@@ -154,7 +154,7 @@ export class SimClient {
       for (let i = 0; i < CAR_SIZE; i++) v[o + i] = a[o + i] + (b[o + i] - a[o + i]) * g;
       nlerp(this.q, a, o + CAR.orientation, b, o + CAR.orientation, g);
       for (let i = 0; i < 4; i++) v[o + CAR.orientation + i] = this.q[i];
-      for (const i of [CAR.gear, CAR.gears, CAR.flags, CAR.selector, CAR.aids, CAR.reversing, CAR.manual, CAR.rescues]) v[o + i] = b[o + i];
+      for (const i of [CAR.gear, CAR.gears, CAR.flags, CAR.selector, CAR.aids, CAR.reversing, CAR.manual, CAR.rescues, CAR.foot, CAR.fallen, CAR.held]) v[o + i] = b[o + i];
       for (let i = 0; i < 4; i++) {
         const p = wheelAt(k, i);
         for (const j of [WHEEL.contact, WHEEL.surface]) v[p + j] = b[p + j];

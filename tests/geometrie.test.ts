@@ -1,7 +1,7 @@
 // Les maillages : sains, orientés, aux dimensions de la physique, et les roues libres dans leurs passages.
 import { describe, expect, test } from 'vitest';
 import { gradient } from '../src/cars/body/panel.ts';
-import { BODY_IDS, DESIGNS, buildSoups } from '../src/cars/index.ts';
+import { CLOSED_BODIES, CLOSED_DESIGNS, buildSoups } from '../src/cars/index.ts';
 import type { Lod } from '../src/cars/body/kit.ts';
 import type { Soup } from '../src/cars/kit/soup.ts';
 import { tyreRadiusAt } from '../src/cars/wheel/tyre.ts';
@@ -10,7 +10,7 @@ import { allPhysics } from './outils.ts';
 const physics = await allPhysics();
 const LODS: Lod[] = [0, 1, 2, 3];
 
-describe.each(BODY_IDS)('%s', (id) => {
+describe.each(CLOSED_BODIES)('%s', (id) => {
   const p = physics[id];
   const built = new Map<Lod, ReturnType<typeof buildSoups>>();
   const soupsOf = (lod: Lod) => {
@@ -66,7 +66,7 @@ describe.each(BODY_IDS)('%s', (id) => {
     expect(x1 - x0).toBeLessThan(p.length + 0.03);
     expect(2 * y1).toBeGreaterThan(p.width - 0.03);
     expect(2 * y1).toBeLessThan(p.width + 0.03);
-    const { kit } = DESIGNS[id].build(p, 3);
+    const { kit } = CLOSED_DESIGNS[id].build(p, 3);
     let top = 0;
     for (let x = p.rear + 0.3; x < p.front - 0.3; x += 0.02) top = Math.max(top, kit.onTop(x, 0).p[2]);
     expect(top).toBeGreaterThan(p.height - 0.015);
@@ -109,7 +109,7 @@ describe.each(BODY_IDS)('%s', (id) => {
   });
 
   test('la doublure des passages ne perce pas la carrosserie', () => {
-    const { kit } = DESIGNS[id].build(p, 0);
+    const { kit } = CLOSED_DESIGNS[id].build(p, 0);
     for (const a of kit.arches) for (let k = 0; k <= 24; k++) {
       const t = (Math.PI * k) / 24;
       const x = a.x + a.linerRadius * Math.cos(t), z = a.wheelZ + a.linerRaise + a.linerRadius * Math.sin(t);
@@ -149,7 +149,7 @@ describe.each(BODY_IDS)('%s', (id) => {
     expect(facing.wrong).toBe(0);
   });
   test('les normales de la tôle sont celles de sa surface', () => {
-    const { kit } = DESIGNS[id].build(p, 1);
+    const { kit } = CLOSED_DESIGNS[id].build(p, 1);
     const s = kit.out.paint;
     const n: number[] = [0, 0, 0];
     let off = 0, count = 0;
@@ -167,14 +167,14 @@ describe.each(BODY_IDS)('%s', (id) => {
 
 test('les six silhouettes sont franchement différentes', () => {
   // La hauteur du profil médian, en vingt points de la longueur, rapportée à la longueur : deux voitures s'écartent d'au moins 3 %.
-  const profile = (id: (typeof BODY_IDS)[number]): number[] => {
+  const profile = (id: (typeof CLOSED_BODIES)[number]): number[] => {
     const p = physics[id];
-    const { kit } = DESIGNS[id].build(p, 3);
+    const { kit } = CLOSED_DESIGNS[id].build(p, 3);
     return Array.from({ length: 20 }, (_, k) => kit.onTop(p.rear + 0.12 + ((p.length - 0.24) * k) / 19, 0).p[2] / p.length);
   };
-  const all = BODY_IDS.map(profile);
+  const all = CLOSED_BODIES.map(profile);
   for (let a = 0; a < all.length; a++) for (let b = a + 1; b < all.length; b++) {
     const rms = Math.sqrt(all[a].reduce((s, v, k) => s + (v - all[b][k]) ** 2, 0) / 20);
-    expect(rms, `${BODY_IDS[a]} et ${BODY_IDS[b]}`).toBeGreaterThan(0.015);
+    expect(rms, `${CLOSED_BODIES[a]} et ${CLOSED_BODIES[b]}`).toBeGreaterThan(0.015);
   }
 });

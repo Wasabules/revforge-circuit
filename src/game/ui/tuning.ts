@@ -1,6 +1,6 @@
 // L'écran de réglages : la voiture choisie, réglée pièce par pièce comme sur le site de Revforge. Les réglages, leurs bornes et ce qui va ensemble sont
 // dans src/cars/tuning.ts ; ici, seulement la page. La voiture se voit à côté, et sa fiche se mesure à chaque réglage posé.
-import type { BodyId, CarPhysics } from '../../cars/physics.ts';
+import { isOpen, type BodyId, type CarPhysics } from '../../cars/physics.ts';
 import { presetOf } from '../../cars/library.ts';
 import {
   BOXES, BOX_KEYS, CHOICES, GEARS, NUMBERS, PISTON_LIMIT, RATIO, SECTIONS, SECTION_IDS, SWITCHES, baseOf, boundsOf, boxOf, changedIn, changesOf, configOf, cylindersOf, gearRatios, isChanged, isDiesel, isRotary, isTuned, isTwin, isTwoStroke,
@@ -50,14 +50,14 @@ function numberText(key: NumberKey | 'stroke', v: number): string {
     case 'boreMm': return `${fixed(v, 0)} mm`;
     case 'stroke': case 'camLiftMm': return `${fixed(v, 1)} mm`;
     case 'boxModule': return `${fixed(v, 2)} mm`;
-    case 'redlineRpm': case 'launchRpm': return `${fixed(v, 0)} ${t('hud.rpm')}`;
+    case 'redlineRpm': case 'launchRpm': case 'idleRpm': return `${fixed(v, 0)} ${t('hud.rpm')}`;
     case 'compressionRatio': return `${fixed(v, 1)}:1`;
     case 'camDurationDeg': case 'lobeSeparationDeg': case 'boxHelix': return `${fixed(v, 0)}°`;
     case 'ignitionOffsetDeg': return `${v > 0 ? '+' : ''}${fixed(v, 0)}°`;
     case 'boostBar': return `${fixed(v, 1)} bar`;
     case 'turboPipeMm': return `${fixed(v / 1000, 2)} m`;
-    case 'nitrousKw': return v === 0 ? t('tune.none') : `${fixed(v, 0)} kW`;
-    case 'mufflerPercent': return fill('unit.percent', { v: fixed(v, 0) });
+    case 'nitrousKw': case 'electricTurboKw': return v === 0 ? t('tune.none') : `${fixed(v, 0)} kW`;
+    case 'mufflerPercent': case 'flywheelPercent': return fill('unit.percent', { v: fixed(v, 0) });
     case 'boxLimit': return `${fixed(v, 0)} Nm`;
     case 'massKg': return `${fixed(v, 0)} kg`;
     case 'rimInch': return `${fixed(v, 0)} ${t('unit.inches')}`;
@@ -163,8 +163,8 @@ export class Tuner {
   // ── La page ──
 
   private draw(): void {
-    const { base, config: c } = this, { nav, body, state, all } = this.el;
-    const pages: [Page, string, number][] = SECTION_IDS.filter((id) => id === 'charging' || settingsOf(id, c).length > 0).map((id) => [id, t(`tune.section.${id}`), changedIn(id, c, base).length]);
+    const { base, config: c } = this, open = isOpen(this.d.body()), { nav, body, state, all } = this.el;
+    const pages: [Page, string, number][] = SECTION_IDS.filter((id) => id === 'charging' || settingsOf(id, c, open).length > 0).map((id) => [id, t(`tune.section.${id}`), changedIn(id, c, base, open).length]);
     const total = pages.reduce((sum, [, , n]) => sum + n, 0);
     pages.push(['mine', t('tune.section.mine'), 0]);
     if (!pages.some(([id]) => id === this.page)) this.page = 'block';
@@ -210,7 +210,7 @@ export class Tuner {
     else {
       make_('h3', '', body, t(`tune.section.${this.page}`));
       if (this.page === 'charging' && isTwoStroke(c)) make_('p', 'help', body, t('tune.charging.two_stroke'));
-      for (const key of settingsOf(this.page, c)) this.row(body, key, c, base);
+      for (const key of settingsOf(this.page, c, open)) this.row(body, key, c, base);
       if (this.page === 'ecu' && !isDiesel(c) && (c.fuelSystem === 'single' || c.fuelSystem === 'multi')) make_('p', 'help', body, t('tune.fullLoadLambda.carb'));
       if (this.page === 'exhaust' && isDiesel(c)) make_('p', 'help', body, t('tune.pops.diesel'));
     }

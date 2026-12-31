@@ -30,7 +30,46 @@ const SCRAPE = [0.4, 0.4, 0.4, 0.5, 0.55, 0.7, 0.4];
 /** Ce que la caisse a de plus bas (m au-dessus du sol) : jamais atteint sur un sol plat, butées comprimées. */
 export const clearance = (p: CarPhysics): number => Math.max(0.1, p.bump[0] + 0.04, p.bump[1] + 0.04);
 
+/**
+ * Une moto et son pilote : deux boîtes étroites, et les points qui raclent quand elle est couchée (repose-pieds, guidon, selle, coque), ceux de
+ * Revforge (`hull`, core/src/motorcycle.cpp). Debout, seul le bas du carénage est lu.
+ */
+function bikeShape(p: CarPhysics): Shape {
+  const off = p.offset;
+  const box = (x0: number, x1: number, y: number, z0: number, z1: number, r: number): RoundBox => ({ c: [0.5 * (x0 + x1) - off[0], 0, 0.5 * (z0 + z1) - off[2]], h: [0.5 * (x1 - x0), y, 0.5 * (z1 - z0)], r });
+  const at = (x: number, y: number, z: number, r: number): number[] => [x - off[0], y, z - off[2], r];
+  const low = [...at(0.2, 0, 0.2, 0.05), ...at(-0.15, 0, 0.2, 0.05)];
+  const high: number[] = [];
+  for (const y of [-1, 1]) high.push(...at(-0.05, y * 0.24, 0.4, 0.04), ...at(0.45, y * 0.31, 0.86, 0.05), ...at(-0.75, y * 0.09, 0.84, 0.05), ...at(-0.1, y * 0.2, 1.24, 0.1));
+  // Les roues par leurs bouts, pour les murs ; la coque, le dosseret et le casque.
+  high.push(...at(p.axleX[0] + p.tyreRadius[0] - 0.06, 0, p.wheelZ[0], 0.06), ...at(p.axleX[1] - p.tyreRadius[1] + 0.09, 0, p.wheelZ[1], 0.09));
+  high.push(...at(0.68, 0, 0.92, 0.08), ...at(-0.98, 0, 0.8, 0.05), ...at(0.12, 0, 1.42, 0.13));
+  const balls = Float64Array.from([...low, ...high]);
+  return { boxes: [box(-1.02, 1.02, 0.17, 0.22, 0.98, 0.12), box(-0.45, 0.25, 0.26, 0.8, 1.52, 0.16)], balls, count: balls.length / 4, lower: low.length / 4 };
+}
+
+/** Une monoplace : une coque basse et étroite entre ses roues, un nez, et ses deux ailerons. Son fond passe à trois centimètres de la route. */
+function formulaShape(p: CarPhysics): Shape {
+  const off = p.offset;
+  const box = (x0: number, x1: number, y: number, z0: number, z1: number, r: number): RoundBox => ({ c: [0.5 * (x0 + x1) - off[0], 0, 0.5 * (z0 + z1) - off[2]], h: [0.5 * (x1 - x0), y, 0.5 * (z1 - z0)], r });
+  const at = (x: number, y: number, z: number, r: number): number[] => [x - off[0], y, z - off[2], r];
+  const low: number[] = [], high: number[] = [];
+  for (const x of [-1.5, -0.6, 0.3, 1.1]) for (const y of [-0.45, 0.45]) low.push(...at(x, x > 1 ? 0.3 * Math.sign(y) : y, 0.1, 0.07));
+  low.push(...at(p.front - 0.12, 0, 0.16, 0.07));
+  for (const y of [-1, 1]) {
+    low.push(...at(p.front - 0.2, y * 0.86, 0.17, 0.07));
+    high.push(...at(p.rear + 0.15, y * 0.44, 0.86, 0.08), ...at(-0.1, y * 0.62, 0.4, 0.12));
+    // Les roues dépassent : ce sont elles qui touchent un mur.
+    for (const a of [0, 1] as const) high.push(...at(p.axleX[a] + 0.2, y * (p.width / 2 - 0.1), p.wheelZ[a] + 0.05, 0.1), ...at(p.axleX[a] - 0.2, y * (p.width / 2 - 0.1), p.wheelZ[a] + 0.05, 0.1));
+  }
+  high.push(...at(-0.3, 0, 0.84, 0.1), ...at(0.45, 0, 0.72, 0.1));
+  const balls = Float64Array.from([...low, ...high]);
+  return { boxes: [box(p.rear, p.front, 0.5 * p.width, 0.1, 0.55, 0.1), box(-1.4, 0.6, 0.35, 0.4, p.height, 0.12)], balls, count: balls.length / 4, lower: low.length / 4 };
+}
+
 export function carShape(p: CarPhysics): Shape {
+  if (p.body === 'motorcycle') return bikeShape(p);
+  if (p.body === 'formula') return formulaShape(p);
   const bottom = clearance(p);
   const tall = p.body === 'van';
   const belt = tall ? 0.6 * p.height : 0.62 * p.height;

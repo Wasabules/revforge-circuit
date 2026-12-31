@@ -24,10 +24,12 @@ import type { AudioDeps } from './ui/audio.ts';
 import { Home } from './ui/home.ts';
 import type { ImageDeps } from './ui/image.ts';
 import { fixed, initialLang, onLang, setLang, t } from './ui/i18n.ts';
+import { watchKeys } from './ui/keys.ts';
 import { Pause } from './ui/pause.ts';
 
 const params = new URLSearchParams(location.search);
 setLang(initialLang());
+watchKeys();
 const $ = (id: string): HTMLElement => document.getElementById(id)!;
 
 // ── Le dessin ──

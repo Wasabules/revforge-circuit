@@ -5,6 +5,7 @@ import type { GameMap, Pose } from '../../maps/types.ts';
 import { bodyCamber, unrotate, type V3 } from './visual.ts';
 import { vehicleOptions, type CarHost, type CarSetup } from '../physics/carHost.ts';
 import { clamp } from '../physics/linear.ts';
+import { groundSample } from '../physics/wheelGround.ts';
 import { STEP, World } from '../physics/world.ts';
 import { Chrono } from './chrono.ts';
 import { RouteDriver } from './driver.ts';
@@ -19,6 +20,9 @@ export { DEFAULT_SETTINGS } from './settings.ts';
 const PEDAL_UP = 5, PEDAL_DOWN = 8;
 /** Une voiture sur le toit ou sur le flanc, arrêtée : reposée au bout de ce temps (s). */
 const ROOF_SECONDS = 3;
+/** Une moto tombée, une fois arrêtée : son pilote la relève au bout de ce temps (s) ; et de celui-là quoi qu'il arrive. */
+const REMOUNT_SECONDS = 1.6;
+const REMOUNT_LATEST = 9;
 /** Ce que les adversaires prennent de l'adhérence qu'ajoute le style de conduite. */
 const PACE = 0.6;
 /** Au-delà de ce glissement, une roue qui tire patine : le pied du jeu se lève. */
@@ -37,6 +41,8 @@ interface Seat {
   /** Le côté « visuel » d'un coup : le plus fort depuis le dernier instantané. */
   impact: number;
   roof: number;
+  /** Depuis combien de temps une moto tombée ne bouge plus (s). */
+  still: number;
   rescues: number;
   driver: RouteDriver | null;
   reversing: boolean;
@@ -65,7 +71,7 @@ export class Simulation {
   route = 0;
   /** D'où l'on part : un indice dans `spawns`. */
   start = 0;
-  readonly input: PlayerInput = { keys: true, steer: 0, throttle: 0, brake: 0, handbrake: 0 };
+  readonly input: PlayerInput = { keys: true, steer: 0, throttle: 0, brake: 0, handbrake: 0, shift: 0 };
   settings: PlayerSettings;
   private lines: (RacingLine | null)[] = [];
   /** Le pilote automatique du joueur : pour regarder rouler sa voiture. */
@@ -73,6 +79,8 @@ export class Simulation {
   private throttle = 0;
   private brake = 0;
   private keySteer = 0;
+  /** Le corps du pilote d'une moto, qui se déplace en un tiers de seconde. */
+  private riderShift = 0;
   /** Ce que le virage laisse au frein et au moteur (0 à 1) : le pied du jeu, sur la pédale du joueur. */
   private brakeCap = 1;
   private driveCap = 1;
@@ -86,6 +94,7 @@ export class Simulation {
   /** Le rapport où l'on veut tomber, et combien de temps on y croit encore (s). */
   private wantedGear = 0;
   private patience = 0;
+  private readonly under = groundSample();
   private sparks = 0;
   private readonly spark = new Float64Array(MAX_SPARKS * SPARK_SIZE);
   private propCursor = 0;
@@ -109,7 +118,7 @@ export class Simulation {
       const car = this.world.add({ ...setup, tyre: k === 0 ? this.tyreOf(options.settings) : tyreFor('auto', map.id) });
       car.handling = options.settings.handling;
       const driver = k > 0 && line ? new RouteDriver(line, skill * (1 - 0.025 * ((k * 2) % 5))) : null;
-      this.seats.push({ car, impact: 0, roof: 0, rescues: 0, driver, reversing: false, forced: false, hold: 0, cranking: 0 });
+      this.seats.push({ car, impact: 0, roof: 0, still: 0, rescues: 0, driver, reversing: false, forced: false, hold: 0, cranking: 0 });
     });
     this.chronos = map.routes.map((r, k) => (r.line.length > 2 && r.gates.length ? new Chrono(r, options.best?.[k] ?? null) : null));
     this.restart();
@@ -274,6 +283,27 @@ export class Simulation {
     }
   }
 
+  /** Le pilote relève sa moto là où elle est couchée, dans le sens de la piste s'il est encore dessus ; ailleurs, le jeu le ramène. */
+  private remount(k: number): void {
+    const s = this.seats[k], b = s.car.body, p = b.position;
+    s.roof = s.still = 0;
+    const back = this.map.rescue(p[0], p[1]);
+    const far = Math.hypot(back.position[0] - p[0], back.position[1] - p[1]);
+    const g = this.map.ground(p[0], p[1], this.under);
+    if (this.map.routes.length > 0 && far > 14 || g.normal[2] < 0.9) {
+      this.rescue(k);
+      return;
+    }
+    // Couchée, l'axe de la caisse garde son cap ; sur le nez ou à l'envers, c'est celui du retour.
+    const a = b.axes, flat = Math.hypot(a[0], a[1]);
+    let heading = flat > 0.4 ? Math.atan2(a[1], a[0]) : back.heading;
+    const off = Math.atan2(Math.sin(back.heading - heading), Math.cos(back.heading - heading));
+    if (this.map.routes.length > 0 && Math.abs(off) > 1) heading = back.heading;
+    s.car.place(p[0], p[1], heading);
+    s.rescues++;
+    if (k === 0 && !this.settings.manual) this.setReverse(false);
+  }
+
   command(c: Command): void {
     switch (c.name) {
       case 'shift': this.shift(c.direction); break;
@@ -391,7 +421,7 @@ export class Simulation {
       this.brake += clamp(i.brake - this.brake, -PEDAL_DOWN * dt, PEDAL_UP * dt);
       // Sans l'aide, une touche va vers la butée ; avec elle, la touche brute (`assistKeys`).
       const rate = (Math.abs(i.steer) > 0 ? 2.5 : 4) * dt;
-      if (steeringAssist && HANDLING[handling].keyS > 0) {
+      if (steeringAssist && HANDLING[handling].keyS > 0 && !car.bike) {
         // Une touche vive : elle devient un stick qui va à fond, et lâchée, la touche de Revforge ramène la voiture droite.
         this.keySteer = keyStick(this.keySteer, Math.sign(i.steer), car.forwardSpeed, handling, dt);
         c.steeringWheelRad = this.keySteer !== 0 ? v.assistSteering(this.keySteer, dt) : v.assistKeys(0, dt);
@@ -406,6 +436,10 @@ export class Simulation {
       this.brake = i.brake;
       c.steeringWheelRad = v.assistSteering(i.steer, dt);
       turn = Math.abs(i.steer);
+    }
+    if (car.bike) {
+      this.riderShift += clamp(i.shift - this.riderShift, -3 * dt, 3 * dt);
+      v.setRiderShift(this.riderShift);
     }
     let throttle = this.throttle, brake = this.brake;
     if (!this.settings.manual && this.settings.autoReverse) {
@@ -424,8 +458,11 @@ export class Simulation {
       brake = swap;
     }
     if (this.steps % 4 === 0) this.tendGearbox(4 * dt);
-    this.release(car, throttle, brake, i, dt);
-    this.sharePedals(car, turn, dt);
+    if (car.bike) this.brakeCap = this.driveCap = 1;
+    else {
+      this.release(car, throttle, brake, i, dt);
+      this.sharePedals(car, turn, dt);
+    }
     c.throttle = Math.min(throttle, this.driveCap);
     c.brake = Math.min(brake, this.brakeCap);
     c.handbrake = i.handbrake;
@@ -509,10 +546,15 @@ export class Simulation {
       const s = seats[k], b = s.car.body, p = b.position;
       if (b.impact > s.impact) s.impact = b.impact;
       const speed = Math.hypot(b.velocity[0], b.velocity[1], b.velocity[2]);
-      s.roof = b.axes[8] < 0.35 && speed < 2 ? s.roof + dt : 0;
+      if (s.car.bike) {
+        // Tombée : le compte part de la chute, et le pilote remonte dès qu'elle ne glisse plus.
+        s.roof = s.car.fallen ? s.roof + dt : 0;
+        s.still = s.car.fallen && speed < 1 ? s.still + dt : 0;
+        if (s.still > REMOUNT_SECONDS || s.roof > REMOUNT_LATEST) this.remount(k);
+      } else s.roof = b.axes[8] < 0.35 && speed < 2 ? s.roof + dt : 0;
       const out = !(p[0] > bounds.x0 - 20 && p[0] < bounds.x1 + 20 && p[1] > bounds.y0 - 20 && p[1] < bounds.y1 + 20) || !Number.isFinite(p[2] + b.orientation[0] + b.velocity[0] + b.angular[0]);
       if (out) this.recover(k);
-      else if (s.roof > ROOF_SECONDS || (this.map.water !== undefined && p[2] < this.map.water)) this.rescue(k);
+      else if ((!s.car.bike && s.roof > ROOF_SECONDS) || (this.map.water !== undefined && p[2] < this.map.water)) this.rescue(k);
     }
     const p = this.player.body.position, v = this.player.body.velocity;
     this.chrono?.step(p[0], p[1], v[0], v[1], world.time, dt);
@@ -643,6 +685,20 @@ export class Simulation {
     into[o + CAR.turboRpm] = state.turboRpm;
     into[o + CAR.manual] = k === 0 && this.settings.manual ? 1 : 0;
     into[o + CAR.rescues] = s.rescues;
+    const r = out.rider;
+    if (r) {
+      into[o + CAR.lean] = r.lean;
+      into[o + CAR.pitch] = r.pitch;
+      into[o + CAR.barAngle] = r.barAngle;
+      into[o + CAR.lateral] = r.lateralM;
+      into[o + CAR.forward] = r.forwardM;
+      into[o + CAR.tuck] = r.tuck;
+      into[o + CAR.foot] = r.foot;
+      into[o + CAR.fallen] = r.fallen ? 1 : 0;
+      into[o + CAR.held] = r.wheelieHeld ? 1 : r.stoppieHeld ? -1 : 0;
+      into[o + CAR.leanLimit] = r.leanLimit;
+      into[o + CAR.shift] = k === 0 ? this.riderShift : 0;
+    } else for (let i = CAR.lean; i <= CAR.shift; i++) into[o + i] = 0;
     for (let i = 0; i < 4; i++) {
       const w = out.wheels[i], p = wheelAt(k, i);
       for (let q = 0; q < 3; q++) {

@@ -2,7 +2,7 @@
 // sans leur doublure (`toShadow`, src/cars/car.ts) le soleil passait par le capot, le toit et les vitres.
 import { describe, expect, test } from 'vitest';
 import type * as THREE from 'three';
-import { BODY_IDS } from '../src/cars/index.ts';
+import { BODY_IDS, isOpen } from '../src/cars/index.ts';
 import { Garage, shadowOf } from '../src/cars/car.ts';
 import type { CarPhysics } from '../src/cars/physics.ts';
 import { allPhysics } from './outils.ts';
@@ -51,8 +51,8 @@ describe('l’ombre d’une voiture', () => {
       for (let i = 0; i < full.length; i++) if (full[i] && !drawn[i]) light += CELL * CELL;
       // Un liseré de quelques centimètres, là où la doublure rentre.
       expect(light, `soleil à ${elevation}° : ${light.toFixed(2)} m² de jour sur ${dark(full).toFixed(1)}`).toBeLessThan(0.02 * dark(full));
-      // Et la doublure y est pour quelque chose : sans elle, le jour passe.
-      if (elevation === 50) expect(dark(full) - dark(bare)).toBeGreaterThan(0.05 * dark(full));
+      // Et la doublure y est pour quelque chose : sans elle, le jour passe. La moto et la monoplace, elles, sont faites de volumes pleins.
+      if (elevation === 50 && !isOpen(id)) expect(dark(full) - dark(bare)).toBeGreaterThan(0.05 * dark(full));
     }
   });
 });

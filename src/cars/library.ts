@@ -12,6 +12,8 @@ export const CAR_PRESETS: Readonly<Record<BodyId, string>> = {
   supercar: 'v12',
   van: 'diesel_four',
   retro: 'retro_coupe',
+  motorcycle: 'bike_four',
+  formula: 'formula_v6',
 };
 
 const ALL = presets as unknown as PresetCar[];

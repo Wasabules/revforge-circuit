@@ -2,7 +2,7 @@
 // entourent, et ce qu'on en dessine reste la voiture, à toutes les finesses.
 import { beforeAll, describe, expect, test } from 'vitest';
 import type { CarPhysics } from '../src/cars/physics.ts';
-import { BODY_IDS, type BodyId } from '../src/cars/physics.ts';
+import { CLOSED_BODIES, type BodyId } from '../src/cars/physics.ts';
 import { readAllPhysics } from '../src/cars/library.ts';
 import { DESIGNS } from '../src/cars/designs/index.ts';
 import { FOOTPRINTS, settle, wheelsOf, type ParkedCar } from '../src/maps/kit/parked.ts';
@@ -34,7 +34,7 @@ function wallOf(map: GameMap, c: ParkedCar): Wall | undefined {
 
 describe('les voitures garées', () => {
   test('la table d’encombrement est celle des montages', () => {
-    for (const b of BODY_IDS) {
+    for (const b of CLOSED_BODIES) {
       const p = physics[b], f = FOOTPRINTS[b];
       expect(f.length, b).toBeCloseTo(p.length, 2);
       expect(f.width, b).toBeCloseTo(p.width, 2);
@@ -124,7 +124,7 @@ const common = (a: Uint8Array, b: Uint8Array): number => {
 
 describe('leurs maillages', () => {
   test('de moins en moins de triangles, et toujours la même voiture', () => {
-    for (const b of BODY_IDS) {
+    for (const b of CLOSED_BODIES) {
       const levels = buildPlain(physics[b]);
       expect(levels.length).toBe(LEVELS - 1);
       expect(CLUSTERS.length).toBe(LEVELS - 2);

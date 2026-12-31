@@ -10,7 +10,7 @@ test('l’état montré suit la physique d’assez près, sans reculer', async (
   client.onsnapshot = (a) => times.push(a[HEAD.time]);
   await client.init({ type: 'init', wasm: null, map: 'secours', cars: [{ body: 'compact' }], settings: { ...DEFAULT_SETTINGS }, best: [], opponents: 0, skill: 0.9 });
   client.send({ type: 'pause', paused: false });
-  client.send({ type: 'input', input: { keys: true, steer: 0, throttle: 1, brake: 0, handbrake: 0 } });
+  client.send({ type: 'input', input: { keys: true, steer: 0, throttle: 1, brake: 0, handbrake: 0, shift: 0 } });
   let last = -1, x = -Infinity, spin = -Infinity, jump = 0;
   const started = performance.now();
   while (performance.now() - started < 1500) {

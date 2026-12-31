@@ -6,10 +6,11 @@ import type { Lod } from './body/kit.ts';
 import { buildCabin } from './cabin/cabin.ts';
 import { buildChassis, columnFrame, type Chassis } from './chassis/build.ts';
 import { buildPlatform } from './chassis/platform.ts';
-import { DESIGNS } from './designs/index.ts';
+import { CLOSED_DESIGNS, DESIGNS } from './designs/index.ts';
 import { GLOW, GLOWS, Soup } from './kit/soup.ts';
 import { blurMaterial, glassMaterial, lensMaterial, paintMaterial, universalMaterial, type PaintSpec } from './materials.ts';
-import type { CarPhysics } from './physics.ts';
+import { OPEN_DESIGNS } from './open/index.ts';
+import { isOpen, type CarPhysics } from './physics.ts';
 import { restState, type CarVisualState } from './state.ts';
 
 export const LODS: readonly Lod[] = [0, 1, 2, 3];
@@ -65,7 +66,8 @@ function toGeometry(s: Soup, skinned = false): THREE.BufferGeometry {
 
 /** Les soupes d'un niveau de détail, sans three.js : ce que les essais examinent. */
 export function buildSoups(p: CarPhysics, lod: Lod): { soups: Partial<Record<MeshName, Soup>>; chassis: Chassis } {
-  const d = DESIGNS[p.body].build(p, lod);
+  if (isOpen(p.body)) return OPEN_DESIGNS[p.body].build(p, lod);
+  const d = CLOSED_DESIGNS[p.body].build(p, lod);
   const chassis = buildChassis(p, d.chassis, lod);
   buildCabin(d.kit, d.cabin, chassis.rig.soup, chassis.steeringWheel, chassis.driver, columnFrame(d.chassis));
   const platform = buildPlatform(p, d.platform, lod);
@@ -305,6 +307,11 @@ export class CarModel {
     return this.current;
   }
 
+  /** Le rayon où tout ce qui bouge tient (m) : celui de la voiture ; le pilote d'une moto, tombé, peut rouler loin d'elle. */
+  private get reach(): number {
+    return this.physics.body === 'motorcycle' ? 40 : this.physics.length * 0.75;
+  }
+
   private buildLevel(lod: Lod): Level {
     const set = this.garage.lodSet(this.physics, lod);
     const groups = { shell: new THREE.Group(), cabin: new THREE.Group(), floor: new THREE.Group() };
@@ -321,7 +328,7 @@ export class CarModel {
         const s = new THREE.SkinnedMesh(g, material);
         s.bindMode = THREE.DetachedBindMode;
         s.bind(skeleton, new THREE.Matrix4());
-        s.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 0, 0.5), this.physics.length * 0.75);
+        s.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 0, 0.5), this.reach);
         mesh = s;
       } else mesh = new THREE.Mesh(g, material);
       mesh.name = `${this.physics.body}_${name}_lod${lod}`;
@@ -347,7 +354,7 @@ export class CarModel {
           const s = new THREE.SkinnedMesh(g, this.shadowOnly);
           s.bindMode = THREE.DetachedBindMode;
           s.bind(bones, new THREE.Matrix4());
-          s.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 0, 0.5), this.physics.length * 0.75);
+          s.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 0, 0.5), this.reach);
           m = s;
         } else m = new THREE.Mesh(g, this.shadowOnly);
         m.name = `${this.physics.body}_${name}_shadow`;

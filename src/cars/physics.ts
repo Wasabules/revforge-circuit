@@ -3,11 +3,19 @@
 import type { VehicleMount } from '#revforge';
 import type { V3 } from './kit/vec.ts';
 
-export type BodyId = 'city' | 'compact' | 'coupe' | 'supercar' | 'van' | 'retro';
-export const BODY_IDS: readonly BodyId[] = ['city', 'compact', 'coupe', 'supercar', 'van', 'retro'];
+/** Les voitures : une coque, des portes, un habitacle. */
+export const CLOSED_BODIES = ['city', 'compact', 'coupe', 'supercar', 'van', 'retro'] as const;
+/** Les engins à ciel ouvert : une moto et son pilote, une monoplace. */
+export const OPEN_BODIES = ['motorcycle', 'formula'] as const;
+export type ClosedBodyId = (typeof CLOSED_BODIES)[number];
+export type OpenBodyId = (typeof OPEN_BODIES)[number];
+export type BodyId = ClosedBodyId | OpenBodyId;
+/** Dans l'ordre des codes de la bibliothèque (`REVFORGE_BODY_*`). */
+export const BODY_IDS: readonly BodyId[] = [...CLOSED_BODIES, ...OPEN_BODIES];
+export const isOpen = (body: BodyId): body is OpenBodyId => (OPEN_BODIES as readonly string[]).includes(body);
 
 /** L'architecture d'un train, comme `Suspension` dans core/include/revforge/chassis.hpp. */
-export type SuspensionKind = 'macpherson' | 'doubleWishbone' | 'twistBeam' | 'multiLink' | 'rigidAxle';
+export type SuspensionKind = 'macpherson' | 'doubleWishbone' | 'twistBeam' | 'multiLink' | 'rigidAxle' | 'fork' | 'swingArm';
 /**
  * Les trains de chaque carrosserie, recopiés de `chassisChoiceOf` (core/src/chassis.cpp) : le montage ne les rend pas.
  * tests/dimensions.test.ts les compare à la source quand le dépôt de Revforge est à côté.
@@ -19,6 +27,8 @@ export const SUSPENSIONS: Readonly<Record<BodyId, readonly [SuspensionKind, Susp
   supercar: ['doubleWishbone', 'multiLink'],
   van: ['macpherson', 'twistBeam'],
   retro: ['macpherson', 'rigidAxle'],
+  motorcycle: ['fork', 'swingArm'],
+  formula: ['doubleWishbone', 'doubleWishbone'],
 };
 
 /** La largeur des pneus (m), celle des montes que nomme core/src/chassis.cpp, ramenée à ce que la voie et la largeur laissent de place. */
@@ -29,6 +39,8 @@ const TYRE_WIDTH: Readonly<Record<BodyId, readonly [number, number]>> = {
   supercar: [0.245, 0.305],
   van: [0.215, 0.215],
   retro: [0.195, 0.195],
+  motorcycle: [0.12, 0.19],
+  formula: [0.305, 0.405],
 };
 /** Ce que le flanc du pneu garde de retrait sous l'aile (m). */
 const TYRE_INSET = 0.006;
@@ -85,6 +97,8 @@ export interface CarPhysics {
 }
 
 const BODY_BY_CODE: readonly BodyId[] = BODY_IDS;
+/** Le rayon d'une sortie d'échappement que la bibliothèque ne place pas au ras d'un pare-chocs (m) : un silencieux de moto, un tube de monoplace. */
+const OPEN_OUTLET: Readonly<Record<OpenBodyId, number>> = { motorcycle: 0.028, formula: 0.06 };
 
 /** `exhaust` : les sources exhaustA et exhaustB de la voix de ce préréglage (repère de la voiture), de `sourcePosition`. */
 export function physicsOf(mount: VehicleMount, exhaust: readonly [V3, V3], preset: PresetCar): CarPhysics {
@@ -93,7 +107,10 @@ export function physicsOf(mount: VehicleMount, exhaust: readonly [V3, V3], prese
   const axleX: [number, number] = [mount.axleXM[0] + offset[0], mount.axleXM[1] + offset[0]];
   // Le point d'attache est à la pleine compression : la roue à l'équilibre est plus bas du débattement.
   const wheelZ: [number, number] = [mount.attachment[0][2] - mount.bumpTravelM[0] + offset[2], mount.attachment[2][2] - mount.bumpTravelM[1] + offset[2]];
+  const open = isOpen(body);
   const rimRadius = [0, 1].map((k) => {
+    // Un engin à ciel ouvert a des flancs de pneu à lui (`BodySpec::sidewallM`) : sa jante se lit dans le préréglage.
+    if (open) return ((preset.rimInch ?? 17) * 0.0254) / 2;
     // Le rayon de roulement est le rayon libre moins le tiers de l'écrasement (chassis.cpp) ; wheelRadiusM (powertrain.cpp) le tire de la jante.
     const rolling = mount.tyreRadiusM[k] - (mount.tyreRadiusM[k] - wheelZ[k]) / 3;
     const inch = Math.round((rolling - 0.123) / 0.0107);
@@ -102,6 +119,7 @@ export function physicsOf(mount: VehicleMount, exhaust: readonly [V3, V3], prese
   const rear = -mount.bodyLengthM / 2;
   // La source est à 0,61 rayon en aval de la bouche, elle-même 30 mm derrière la voiture (carAcousticsOf).
   const outlet = (p: V3): Outlet => {
+    if (open) return { at: [p[0], p[1], p[2]], radius: OPEN_OUTLET[body] };
     const radius = Math.max((rear - 0.03 - p[0]) / 0.61, 0.016);
     return { at: [p[0] + 0.61 * radius, p[1], p[2]], radius };
   };

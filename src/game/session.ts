@@ -20,11 +20,13 @@ import type { GameGarage } from './render/garage.ts';
 import type { Graphics } from './render/graphics.ts';
 import { DynamicScale, GpuTimes, RateLimit } from './render/pacer.ts';
 import type { Pipeline, RigidBox } from './render/pipeline.ts';
+import { Ragdoll } from './render/ragdoll.ts';
 import { SimClient } from './sim/client.ts';
 import type { CarSetup } from './physics/carHost.ts';
 import { CAR, HEAD, PROPS_AT, PROP_SIZE, WHEEL, carAt, wheelAt, type BestLap, type PlayerSettings } from './sim/protocol.ts';
 import { Hud } from './ui/hud.ts';
 import { t, type TextKey } from './ui/i18n.ts';
+import { keyName } from './ui/keys.ts';
 
 export type Quality = 'low' | 'medium' | 'high';
 
@@ -43,6 +45,8 @@ export interface RaceOptions {
   skill?: number;
 }
 
+/** Ce que montre la caméra du capot, sur ce qui n'a pas de capot. */
+const VIEW_LABEL: Partial<Record<BodyId, Partial<Record<CameraMode, TextKey>>>> = { motorcycle: { hood: 'cam.bars', cabin: 'cam.rider' }, formula: { hood: 'cam.airbox' } };
 const OTHERS: readonly BodyId[] = ['supercar', 'coupe', 'compact', 'retro', 'city', 'van'];
 /** `?fixe` : la résolution ne bouge pas (captures). */
 const FIXED = new URLSearchParams(location.search).has('fixe');
@@ -150,6 +154,7 @@ export class Session {
   private tick = 0;
   private time = 0;
   private rescues = -1;
+  private readonly stood = [0, 0];
   private readonly focus: [number, number, number] = [0, 0, 0];
   private readonly pose: [number, number, number] = [0, 0, 0];
   private readonly quat: [number, number, number, number] = [1, 0, 0, 0];
@@ -207,6 +212,7 @@ export class Session {
       const view = new CarView(this.physics[k], garage, paints[(c.paint ?? 0) % paints.length], k === 0 ? 0 : 1, 2);
       scene.add(view.model.root);
       this.cars.push(view);
+      if (c.body === 'motorcycle') view.ragdoll = new Ragdoll(this.map, statics);
       this.effects.addCar(k, this.physics[k], view.model.exhaustOutlets);
       const p = this.physics[k];
       // Un peu au-dessus du sol, pour que la route sous la voiture garde son propre mouvement.
@@ -250,6 +256,7 @@ export class Session {
     await nextFrame();
     step('ready', 1);
     if (this.physics[0].preset.launchRpm !== undefined) this.hud.say(t('hud.launch'), 7);
+    else if (this.physics[0].body === 'motorcycle' && this.controls.source !== 'touch') this.hud.say(t(this.controls.source === 'pad' ? 'hud.riderPad' : 'hud.rider').replace('{key}', keyName('KeyZ')), 9);
     this.client.send({ type: 'pause', paused: false });
     this.sound.setQuiet(false);
   }
@@ -304,7 +311,11 @@ export class Session {
     const impact = a[o + CAR.impact];
     if (impact > 0.4) this.rig?.hit(impact);
     const rescues = a[o + CAR.rescues];
-    if (this.rescues >= 0 && rescues !== this.rescues) {
+    const moved = Math.hypot(a[o] - this.stood[0], a[o + 1] - this.stood[1]) > 3;
+    this.stood[0] = a[o];
+    this.stood[1] = a[o + 1];
+    // Une moto relevée là où elle est tombée : la caméra n'a pas à sauter.
+    if (this.rescues >= 0 && rescues !== this.rescues && moved) {
       this.rig?.jump();
       this.hud.say(t('hud.reset'));
     }
@@ -347,6 +358,11 @@ export class Session {
   }
   nextCamera(step: 1 | -1): void {
     this.rig.next(step);
+  }
+
+  private cameraLabel(): TextKey {
+    const mode = this.rig.mode;
+    return VIEW_LABEL[this.physics[0].body]?.[mode] ?? (`cam.${mode}` as TextKey);
   }
 
   setPaused(paused: boolean): void {
@@ -410,7 +426,9 @@ export class Session {
     if (!this.client.sample()) return;
     const v = this.client.view;
     const simDt = this.paused ? 0 : dt * (this.slow ? 0.25 : 1);
+    this.cars[0].model.state.inside = this.rig.interior && v[carAt(0) + CAR.fallen] === 0;
     this.frameCars(simDt);
+    if (this.rig.mode === 'cabin') this.rig.eye = this.cars[0].eye();
     const cut = this.rig.update(v, 0, this.paused ? 0 : dt, this.controls.look);
     // La carrosserie en fantôme : la caméra de suspension, ou à la demande.
     const wantGhost = this.rig.mode === 'suspension' ? 0.9 : this.ghost ? 0.85 : 0;
@@ -436,7 +454,7 @@ export class Session {
     this.gpu.submitted();
     if (!this.paused) this.sound.listen(v, this.camera, dt, cut);
     this.vibrate(v, now);
-    this.hud.update(v, this.physics[0], { camera: `cam.${this.rig.mode}` as TextKey, wheel: this.rig.mode === 'suspension' ? this.rig.wheel : null, mode: `mode.${this.settings.shiftMode}` as TextKey, slow: this.slow, forces: this.forces, touch: this.controls.source === 'touch' }, now);
+    this.hud.update(v, this.physics[0], { camera: this.cameraLabel(), wheel: this.rig.mode === 'suspension' ? this.rig.wheel : null, bike: this.physics[0].body === 'motorcycle', mode: `mode.${this.settings.shiftMode}` as TextKey, slow: this.slow, forces: this.forces, touch: this.controls.source === 'touch' }, now);
     this.work.add(performance.now() - t0);
   }
 

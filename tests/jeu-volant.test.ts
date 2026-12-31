@@ -3,6 +3,7 @@
 import { expect, test } from 'vitest';
 import { BODY_IDS } from '../src/cars/physics.ts';
 import { racingLine } from '../src/game/sim/line.ts';
+import { GRAVITY } from '../src/game/physics/carHost.ts';
 import { DEFAULT_SETTINGS, Simulation } from '../src/game/sim/simulation.ts';
 import { STEP } from '../src/game/physics/world.ts';
 import { createTestMap } from '../src/game/testMap.ts';
@@ -13,6 +14,8 @@ const registry = import.meta.glob<{ MAPS?: { id: string; load(): Promise<GameMap
 const REACTION = 0.14;
 /** Le temps dont il regarde devant (s) : celui que met l’aide du clavier à inverser un virage. */
 const LOOK = 1;
+/** Une moto met plus de temps à se coucher qu'une voiture à braquer : on y regarde plus loin. */
+const LOOK_BIKE = 1.7;
 
 async function lap(map: GameMap, body: (typeof BODY_IDS)[number], pace: number): Promise<{ seconds: number; wide: number; rescues: number; slide: number; jerk: number }> {
   const s = new Simulation(await library(), map, { cars: [{ body }], settings: { ...DEFAULT_SETTINGS } });
@@ -41,15 +44,17 @@ async function lap(map: GameMap, body: (typeof BODY_IDS)[number], pace: number):
     wide = Math.max(wide, Math.hypot(p[0] - b.position[0], p[1] - b.position[1]) - route.halfWidth[near]);
     const v = c.forwardSpeed;
     // Le virage que demande le point qu’il regarde, en accélération latérale, face à celui que la voiture fait.
-    let ahead = Math.max(7, v * LOOK), k = near;
+    let ahead = Math.max(7, v * (c.bike ? LOOK_BIKE : LOOK)), k = near;
     while (ahead > 0) {
       ahead -= l.ds[k];
       k = at(k + 1);
     }
     const dx = l.x[k] - b.position[0], dy = l.y[k] - b.position[1];
-    const fx = dx * b.axes[0] + dy * b.axes[1], fy = dx * b.axes[3] + dy * b.axes[4];
+    // Une moto penche : son cap se lit à plat, et le virage qui vient, à l'inclinaison qu'il a demandée, qu'elle met un instant à prendre.
+    const flat = c.bike ? Math.hypot(b.axes[0], b.axes[1]) || 1 : 1;
+    const fx = (dx * b.axes[0] + dy * b.axes[1]) / flat, fy = c.bike ? (dy * b.axes[0] - dx * b.axes[1]) / flat : dx * b.axes[3] + dy * b.axes[4];
     const want = (2 * fy * v * v) / Math.max(fx * fx + fy * fy, 4);
-    const have = b.angular[2] * v;
+    const have = c.bike ? GRAVITY * Math.tan(c.out.rider!.leanTarget) : b.angular[2] * v;
     const e = want - have;
     const target = Math.min(l.speed[near], l.speed[at(near + 1)]) * pace;
     // Sur ce qui glisse (l.grip), il corrige plus tôt, et lève le pied dès que l'arrière part (dans une épingle au pas, la caisse est de travers sans glisser).
@@ -82,14 +87,15 @@ for (const entry of Object.values(registry).flatMap((m) => m.MAPS ?? [])) {
   test(`un tour de la carte « ${entry.id} » au clavier`, async () => {
     const map = await entry.load();
     if (!map.routes[0]?.closed) return;
-    for (const body of ['compact', 'supercar', 'retro'] as const) {
+    for (const body of ['compact', 'supercar', 'retro', 'motorcycle', 'formula'] as const) {
       // Sur la neige et la terre, on ne roule pas à la limite au clavier.
-      const r = await lap(map, body, LOOSE.has(entry.id) ? 0.6 : 0.74);
+      const r = await lap(map, body, (LOOSE.has(entry.id) ? 0.6 : 0.74) * (body === 'motorcycle' ? 0.9 : 1));
       console.log(entry.id, body.padEnd(9), `tour ${r.seconds.toFixed(1)} s, écart au bord ${r.wide.toFixed(1)} m, dérive ${r.slide.toFixed(0)}°, saut d'accélération verticale ${r.jerk.toFixed(0)} m/s²`);
       expect(r.seconds, body).toBeGreaterThan(20);
       // Sur la glace, le bord est un bourrelet de neige : on y mord sans s'y arrêter.
       expect(r.wide, body).toBeLessThan(entry.id === 'lac' ? 5 : 3);
-      expect(r.rescues).toBe(0);
+      // Une moto qui touche un trottoir de la ville peut tomber, une fois.
+      expect(r.rescues, body).toBeLessThanOrEqual(body === 'motorcycle' && entry.id === 'ville' ? 1 : 0);
     }
   }, 240_000);
 }

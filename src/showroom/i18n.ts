@@ -3,7 +3,7 @@ export const TEXTS = {
   fr: {
     title: 'Revforge — le garage',
     tagline: 'Six voitures dessinées par le code, posées sur la physique de Revforge',
-    'car.city': 'Citadine', 'car.compact': 'Compacte sportive', 'car.coupe': 'Coupé', 'car.supercar': 'Supercar', 'car.van': 'Fourgon', 'car.retro': 'Coupé rétro',
+    'car.city': 'Citadine', 'car.compact': 'Compacte sportive', 'car.coupe': 'Coupé', 'car.supercar': 'Supercar', 'car.van': 'Fourgon', 'car.retro': 'Coupé rétro', 'car.motorcycle': 'Moto sportive', 'car.formula': 'Formule 1',
     paint: 'Teinte', view: 'Vue',
     'view.threeQuarter': 'Trois quarts avant', 'view.rear': 'Trois quarts arrière', 'view.side': 'Profil', 'view.top': 'Dessus', 'view.wheel': 'Roue', 'view.frontAxle': 'Train avant', 'view.rearAxle': 'Train arrière', 'view.cabin': 'Conducteur',
     body: 'Carrosserie', 'body.solid': 'Pleine', 'body.ghost': 'Transparente', 'body.exploded': 'Châssis éclaté',
@@ -14,13 +14,13 @@ export const TEXTS = {
     load: 'Charge', travel: 'Débattement', 'wheel.0': 'AV G', 'wheel.1': 'AV D', 'wheel.2': 'AR G', 'wheel.3': 'AR D',
     detail: 'Niveau de détail', triangles: 'triangles', calls: 'appels de dessin', loading: 'Construction de la voiture…', language: 'English',
     'spec.suspension': 'Trains', 'spec.size': 'Dimensions', 'spec.mass': 'Masse', 'spec.engine': 'Moteur', cylinders: 'cylindres',
-    'susp.macpherson': 'MacPherson', 'susp.doubleWishbone': 'double triangle', 'susp.twistBeam': 'traverse de torsion', 'susp.multiLink': 'multibras', 'susp.rigidAxle': 'essieu rigide',
+    'susp.macpherson': 'MacPherson', 'susp.doubleWishbone': 'double triangle', 'susp.twistBeam': 'traverse de torsion', 'susp.multiLink': 'multibras', 'susp.rigidAxle': 'essieu rigide', 'susp.fork': 'fourche inversée', 'susp.swingArm': 'bras oscillant',
     'drive.front': 'traction', 'drive.rear': 'propulsion', 'drive.all': 'quatre roues motrices',
   },
   en: {
     title: 'Revforge — the garage',
     tagline: 'Six cars drawn by code, sitting on Revforge physics',
-    'car.city': 'City car', 'car.compact': 'Hot hatch', 'car.coupe': 'Coupe', 'car.supercar': 'Supercar', 'car.van': 'Van', 'car.retro': 'Retro coupe',
+    'car.city': 'City car', 'car.compact': 'Hot hatch', 'car.coupe': 'Coupe', 'car.supercar': 'Supercar', 'car.van': 'Van', 'car.retro': 'Retro coupe', 'car.motorcycle': 'Sport bike', 'car.formula': 'Formula 1',
     paint: 'Paint', view: 'View',
     'view.threeQuarter': 'Front three-quarter', 'view.rear': 'Rear three-quarter', 'view.side': 'Side', 'view.top': 'Top', 'view.wheel': 'Wheel', 'view.frontAxle': 'Front axle', 'view.rearAxle': 'Rear axle', 'view.cabin': 'Driver',
     body: 'Bodywork', 'body.solid': 'Solid', 'body.ghost': 'See-through', 'body.exploded': 'Exploded chassis',
@@ -31,7 +31,7 @@ export const TEXTS = {
     load: 'Load', travel: 'Travel', 'wheel.0': 'FL', 'wheel.1': 'FR', 'wheel.2': 'RL', 'wheel.3': 'RR',
     detail: 'Level of detail', triangles: 'triangles', calls: 'draw calls', loading: 'Building the car…', language: 'Français',
     'spec.suspension': 'Axles', 'spec.size': 'Size', 'spec.mass': 'Mass', 'spec.engine': 'Engine', cylinders: 'cylinders',
-    'susp.macpherson': 'MacPherson', 'susp.doubleWishbone': 'double wishbone', 'susp.twistBeam': 'twist beam', 'susp.multiLink': 'multi-link', 'susp.rigidAxle': 'live axle',
+    'susp.macpherson': 'MacPherson', 'susp.doubleWishbone': 'double wishbone', 'susp.twistBeam': 'twist beam', 'susp.multiLink': 'multi-link', 'susp.rigidAxle': 'live axle', 'susp.fork': 'inverted fork', 'susp.swingArm': 'swing arm',
     'drive.front': 'front-wheel drive', 'drive.rear': 'rear-wheel drive', 'drive.all': 'all-wheel drive',
   },
 } as const;

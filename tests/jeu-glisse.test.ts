@@ -10,7 +10,7 @@ const DEG = 180 / Math.PI;
 
 function play(s: Simulation, seconds: number, drive: (t: number) => Partial<PlayerInput>, each?: (t: number) => void): void {
   for (let k = 0; k * STEP < seconds; k++) {
-    Object.assign(s.input, { keys: true, steer: 0, throttle: 0, brake: 0, handbrake: 0 }, drive(k * STEP));
+    Object.assign(s.input, { keys: true, steer: 0, throttle: 0, brake: 0, handbrake: 0, shift: 0 }, drive(k * STEP));
     s.step(STEP);
     each?.((k + 1) * STEP);
   }

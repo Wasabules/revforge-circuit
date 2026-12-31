@@ -1,6 +1,7 @@
 // Ce que la voiture dessinée lit à chaque image, et comment le tirer des sorties de la brique véhicule (RevforgeVehicle.output).
 import type { VehicleOutput } from '#revforge';
 import type { CarPhysics, SuspensionKind } from './physics.ts';
+import { restRider, type RiderVisual } from './open/rider.ts';
 import type { V3 } from './kit/vec.ts';
 
 /** Une roue, dans le repère de la voiture (au sol, au milieu de la longueur ; x avant, y gauche, z haut). */
@@ -34,6 +35,10 @@ export interface CarVisualState {
   lights: boolean;
   indicatorLeft: boolean;
   indicatorRight: boolean;
+  /** Vue par les yeux de qui conduit : sa tête ne se dessine pas. */
+  inside?: boolean;
+  /** Le pilote d'une moto, ce qu'on voit de lui. */
+  rider?: RiderVisual;
 }
 
 /** La voiture posée, à l'arrêt. */
@@ -42,7 +47,7 @@ export function restState(p: CarPhysics): CarVisualState {
     const a = i < 2 ? 0 : 1;
     return { center: [p.axleX[a], (i % 2 === 0 ? 1 : -1) * p.halfTrack[a], p.wheelZ[a]], steer: 0, camber: 0, spin: 0, omega: 0, travel: 0, load: 0, brake: 0, brakeNm: 0, driveNm: 0, contact: true, heat: 0 };
   };
-  return { wheels: [wheel(0), wheel(1), wheel(2), wheel(3)], steeringWheel: 0, throttle: 0, brake: 0, reverse: false, lights: true, indicatorLeft: false, indicatorRight: false };
+  return { wheels: [wheel(0), wheel(1), wheel(2), wheel(3)], steeringWheel: 0, throttle: 0, brake: 0, reverse: false, lights: true, indicatorLeft: false, indicatorRight: false, ...(p.body === 'motorcycle' ? { rider: restRider() } : {}) };
 }
 
 /** Fait tourner un vecteur du monde dans le repère de la caisse (quaternion w, x, y, z). */
@@ -108,7 +113,7 @@ export function heatDiscs(s: CarVisualState, dt: number): void {
 }
 
 /** La part du roulis de la caisse que la roue garde par rapport au sol, par architecture (`axleKinematics`, core/src/chassis.cpp). */
-const ROLL_CAMBER: Readonly<Record<SuspensionKind, number>> = { macpherson: 0.85, doubleWishbone: 0.8, multiLink: 0.8, twistBeam: 0.55, rigidAxle: 0 };
+const ROLL_CAMBER: Readonly<Record<SuspensionKind, number>> = { macpherson: 0.85, doubleWishbone: 0.8, multiLink: 0.8, twistBeam: 0.55, rigidAxle: 0, fork: 1, swingArm: 1 };
 
 /**
  * Une pose choisie à la main (le banc sans physique) : la caisse s'enfonce, roule et tangue, les roues restent au sol. Écrit l'état des
@@ -126,7 +131,7 @@ export function poseState(p: CarPhysics, s: CarVisualState, o: { heave: number; 
     w.center[2] = p.wheelZ[a] + w.travel;
   }
   for (const a of [0, 1] as const) {
-    const roll = (s.wheels[2 * a].travel - s.wheels[2 * a + 1].travel) / (2 * p.halfTrack[a]);
+    const roll = p.halfTrack[a] > 0 ? (s.wheels[2 * a].travel - s.wheels[2 * a + 1].travel) / (2 * p.halfTrack[a]) : 0;
     for (const k of [0, 1]) s.wheels[2 * a + k].camber = -(1 - ROLL_CAMBER[p.suspension[a]]) * roll;
   }
   // La direction, sur la loi de la brique : la roue intérieure braque plus.

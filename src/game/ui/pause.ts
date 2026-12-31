@@ -1,6 +1,7 @@
 // La pause : reprendre, recommencer, régler les aides et la boîte, revoir les commandes.
 import type { PlayerSettings } from '../sim/protocol.ts';
 import { onLang, t, type TextKey } from './i18n.ts';
+import { keyName } from './keys.ts';
 import type { MapKey } from '../maps.ts';
 import { GAME_TYRES, HANDLINGS, tyreFor } from '../sim/handling.ts';
 import { audioSettings, type AudioDeps } from './audio.ts';
@@ -25,23 +26,16 @@ interface PauseDeps {
 
 /** Les touches, par leur place : la lettre que porte le clavier de qui joue. */
 const KEYS: readonly [TextKey, readonly string[]][] = [
-  ['key.throttle', ['ArrowUp', 'KeyW']], ['key.brake', ['ArrowDown', 'KeyS']], ['key.steer', ['ArrowLeft', 'ArrowRight', 'KeyA', 'KeyD']], ['key.handbrake', ['Space']],
+  ['key.throttle', ['ArrowUp', 'KeyW']], ['key.brake', ['ArrowDown', 'KeyS']], ['key.steer', ['ArrowLeft', 'ArrowRight', 'KeyA', 'KeyD']], ['key.handbrake', ['Space']], ['key.weight', ['ShiftLeft', 'KeyZ']],
   ['key.shift', ['KeyQ', 'KeyE']], ['key.reverse', ['KeyX']], ['key.gearbox', ['KeyG']], ['key.mode', ['KeyM']], ['key.camera', ['KeyC', 'KeyV']], ['key.physics', ['KeyF']],
   ['key.rescue', ['KeyR']], ['key.restart', ['Backspace']], ['key.slow', ['KeyT']], ['key.lights', ['KeyL']], ['key.ghost', ['KeyB']], ['key.mute', ['KeyN']], ['key.crank', ['KeyI']], ['key.auto', ['KeyY']], ['key.pause', ['Escape', 'KeyP']],
 ];
-const NAMES: Readonly<Record<string, string>> = { ArrowUp: '↑', ArrowDown: '↓', ArrowLeft: '←', ArrowRight: '→', Escape: 'Esc' };
 
 export class Pause {
-  private layout: { get(code: string): string | undefined } | null = null;
   isOpen = false;
   private tab: 'drive' | 'audio' | 'image' = 'drive';
 
   constructor(private readonly root: HTMLElement, private readonly d: PauseDeps) {
-    // Le nom des touches suit le clavier quand le navigateur le dit (Chromium) ; sinon, la disposition américaine.
-    const kb = (navigator as Navigator & { keyboard?: { getLayoutMap?: () => Promise<{ get(code: string): string | undefined }> } }).keyboard;
-    kb?.getLayoutMap?.().then((m) => {
-      this.layout = m;
-    }).catch(() => undefined);
     onLang(() => {
       if (this.isOpen) this.build();
     });
@@ -51,13 +45,6 @@ export class Pause {
       e.preventDefault();
       this.d.resume();
     });
-  }
-
-  private key(code: string): string {
-    if (NAMES[code]) return NAMES[code];
-    if (code === 'Space') return t('space');
-    if (code === 'Backspace') return t('backspace');
-    return (this.layout?.get(code) ?? code.replace('Key', '')).toUpperCase();
   }
 
   open(): void {
@@ -149,7 +136,7 @@ export class Pause {
     const list = add('dl', '', keys);
     for (const [label, codes] of KEYS) {
       const dt = add('dt', '', list);
-      for (const c of codes) add('kbd', '', dt, this.key(c));
+      for (const c of codes) add('kbd', '', dt, keyName(c));
       add('dd', '', list, t(label));
     }
     add('p', 'note', keys, t('pad.note'));

@@ -4,10 +4,14 @@ import type { Lod } from '../../cars/body/kit.ts';
 import { CarModel } from '../../cars/car.ts';
 import { DESIGNS } from '../../cars/designs/index.ts';
 import type { PaintSpec } from '../../cars/materials.ts';
+import { bikeFrame } from '../../cars/open/bike.ts';
+import { seated, type Perch } from '../../cars/open/rider.ts';
 import type { CarPhysics } from '../../cars/physics.ts';
+import { clamp } from '../physics/linear.ts';
 import { heatDiscs } from '../../cars/state.ts';
 import { CAR, WHEEL, carAt, wheelAt } from '../sim/protocol.ts';
 import type { GameGarage } from './garage.ts';
+import type { Ragdoll } from './ragdoll.ts';
 
 /** La hauteur à l'écran (pixels) qui demande chaque niveau, comme `CarModel.selectLod`. */
 const BOUNDS = [210, 85, 30];
@@ -23,6 +27,10 @@ export class CarView {
   lights = false;
   private readonly position = [0, 0, 0];
   private readonly orientation = [1, 0, 0, 0];
+  /** Le pilote d'une moto une fois tombé, et ce qu'elle faisait juste avant : c'est de là qu'il part. */
+  ragdoll: Ragdoll | null = null;
+  private readonly perch: Perch | null;
+  private readonly before = { velocity: [0, 0, 0], angular: [0, 0, 0] };
 
   constructor(
     readonly physics: CarPhysics,
@@ -32,6 +40,7 @@ export class CarView {
     lod: Lod = 2,
   ) {
     this.model = new CarModel(physics, garage, { paint, lod });
+    this.perch = physics.body === 'motorcycle' ? bikeFrame(physics).perch : null;
   }
 
   /** Les niveaux dont une voiture a besoin pour paraître (le 2 porte son ombre), puis les autres. */
@@ -71,8 +80,40 @@ export class CarView {
     s.brake = Math.max(a[o + CAR.brake], 0);
     s.reverse = a[o + CAR.reversing] > 0;
     s.lights = this.lights;
+    if (this.perch) this.ride(a, o, dt);
     heatDiscs(s, dt);
     this.model.setPose(this.position, this.orientation);
+  }
+
+  /** Le pilote d'une moto : ce que la physique dit de lui ; tombé, un pantin. */
+  private ride(a: Float64Array, o: number, dt: number): void {
+    const r = this.model.state.rider!, foot = a[o + CAR.foot], fallen = a[o + CAR.fallen] > 0;
+    r.lean = a[o + CAR.lean];
+    r.pitch = a[o + CAR.pitch];
+    r.lateral = a[o + CAR.lateral];
+    r.forward = a[o + CAR.forward];
+    r.tuck = a[o + CAR.tuck];
+    r.shift = a[o + CAR.shift];
+    // Le pied quitte son repose-pied en un quart de seconde, et le retrouve.
+    for (const k of [0, 1]) r.feet[k] += clamp((foot * (k ? -1 : 1) > 0 ? 1 : 0) - r.feet[k], -4 * dt, 4 * dt);
+    const doll = this.ragdoll;
+    if (!doll) return;
+    const offset = this.physics.offset;
+    if (fallen && !doll.active) doll.launch(seated(this.perch!, { ...r, lean: 0, pitch: 0 }, a[o + CAR.barAngle]), this.position, this.orientation, offset, this.before.velocity, this.before.angular);
+    else if (!fallen) {
+      doll.stop();
+      for (let i = 0; i < 3; i++) {
+        this.before.velocity[i] = a[o + CAR.velocity + i];
+        this.before.angular[i] = a[o + CAR.angular + i];
+      }
+    }
+    if (doll.active) doll.update(dt, this.position, this.orientation, offset);
+    r.joints = doll.active ? doll.joints : null;
+  }
+
+  /** Les yeux du pilote d'une moto (repère de la voiture). */
+  eye(): readonly number[] | null {
+    return this.perch ? seated(this.perch, this.model.state.rider!, 0).head : null;
   }
 
   /** Le niveau de détail : celui que la taille à l'écran demande, parmi ceux qui sont arrivés. */

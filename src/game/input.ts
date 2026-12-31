@@ -5,7 +5,7 @@ import type { PlayerInput } from './sim/protocol.ts';
 export type Action = 'shiftUp' | 'shiftDown' | 'reverse' | 'camera' | 'cameraBack' | 'physics' | 'rescue' | 'restart' | 'pause' | 'lights' | 'slow' | 'gearbox' | 'mode' | 'crank' | 'help' | 'ghost' | 'mute' | 'auto';
 
 /** Les codes des touches : leur place sur le clavier, pas leur lettre (ZQSD et WASD sont les mêmes touches). */
-const HELD = { throttle: ['ArrowUp', 'KeyW'], brake: ['ArrowDown', 'KeyS'], left: ['ArrowLeft', 'KeyA'], right: ['ArrowRight', 'KeyD'], handbrake: ['Space'] } as const;
+const HELD = { throttle: ['ArrowUp', 'KeyW'], brake: ['ArrowDown', 'KeyS'], left: ['ArrowLeft', 'KeyA'], right: ['ArrowRight', 'KeyD'], handbrake: ['Space'], leanBack: ['ShiftLeft', 'ShiftRight'], leanForward: ['KeyZ', 'IntlBackslash', 'Period'] } as const;
 const PRESSED: Readonly<Record<string, Action>> = {
   KeyE: 'shiftUp', KeyQ: 'shiftDown', KeyX: 'reverse', KeyC: 'camera', KeyV: 'cameraBack', KeyF: 'physics', KeyR: 'rescue', Backspace: 'restart', Escape: 'pause', KeyP: 'pause',
   KeyL: 'lights', KeyT: 'slow', KeyG: 'gearbox', KeyM: 'mode', KeyI: 'crank', KeyH: 'help', KeyB: 'ghost', KeyN: 'mute', KeyY: 'auto',
@@ -14,7 +14,7 @@ const PRESSED: Readonly<Record<string, Action>> = {
 const PAD: Readonly<Record<number, Action>> = { 5: 'shiftUp', 4: 'shiftDown', 1: 'reverse', 3: 'camera', 2: 'rescue', 9: 'pause', 8: 'restart', 12: 'lights', 13: 'slow', 14: 'mode', 15: 'physics' };
 
 export class Controls {
-  readonly input: PlayerInput = { keys: true, steer: 0, throttle: 0, brake: 0, handbrake: 0 };
+  readonly input: PlayerInput = { keys: true, steer: 0, throttle: 0, brake: 0, handbrake: 0, shift: 0 };
   /** Le stick droit, pour regarder autour. */
   readonly look = { x: 0, y: 0 };
   source: 'keys' | 'pad' | 'touch' = 'keys';
@@ -64,7 +64,7 @@ export class Controls {
   release(): void {
     this.held.clear();
     this.touches.clear();
-    Object.assign(this.input, { steer: 0, throttle: 0, brake: 0, handbrake: 0 });
+    Object.assign(this.input, { steer: 0, throttle: 0, brake: 0, handbrake: 0, shift: 0 });
     this.changed();
   }
 
@@ -130,7 +130,7 @@ export class Controls {
     const pad = this.pollPad();
     this.look.x = this.look.y = 0;
     if (this.script) {
-      Object.assign(i, { keys: true, steer: 0, throttle: 0, brake: 0, handbrake: 0 }, this.script(seconds));
+      Object.assign(i, { keys: true, steer: 0, throttle: 0, brake: 0, handbrake: 0, shift: 0 }, this.script(seconds));
       return i;
     }
     if (this.source === 'pad' && pad) {
@@ -140,13 +140,16 @@ export class Controls {
       i.brake = pad.buttons[6]?.value ?? 0;
       i.handbrake = pad.buttons[0]?.value ?? 0;
       const dead = (v: number): number => (Math.abs(v) < 0.15 ? 0 : v);
+      // Le stick tiré vers soi met le poids en arrière ; franchement, pour qu'un virage ne le fasse pas.
+      const pull = pad.axes[1] ?? 0;
+      i.shift = Math.abs(pull) < 0.4 ? 0 : (Math.sign(pull) * (Math.abs(pull) - 0.4)) / 0.6;
       this.look.x = dead(pad.axes[2] ?? 0);
       this.look.y = dead(pad.axes[3] ?? 0);
       return i;
     }
     if (this.source === 'touch') {
       i.keys = false;
-      i.steer = i.throttle = i.brake = i.handbrake = 0;
+      i.steer = i.throttle = i.brake = i.handbrake = i.shift = 0;
       for (const t of this.touches.values()) {
         if (t.kind === 'steer') i.steer = Math.max(-1, Math.min(1, -(t.x - t.x0) / 90));
         else if (t.kind === 'throttle') i.throttle = 1;
@@ -159,6 +162,7 @@ export class Controls {
     i.throttle = this.down(HELD.throttle) ? 1 : 0;
     i.brake = this.down(HELD.brake) ? 1 : 0;
     i.handbrake = this.down(HELD.handbrake) ? 1 : 0;
+    i.shift = (this.down(HELD.leanBack) ? 1 : 0) - (this.down(HELD.leanForward) ? 1 : 0);
     return i;
   }
 

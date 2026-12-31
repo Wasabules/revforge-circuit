@@ -10,7 +10,7 @@ export const CHOICES = {
   fuelGrade: ['ron95', 'ron98', 'race102', 'e85', 'methanol'],
   camshaft: ['dohc', 'sohc', 'ohv'],
   valveTiming: ['fixed', 'phased', 'two_step', 'phased_two_step'],
-  valveSprings: ['stock', 'stiff'],
+  valveSprings: ['stock', 'stiff', 'pneumatic'],
   fuelSystem: ['injection', 'single', 'multi', 'direct'],
   dieselInjection: ['mechanical', 'common_rail'],
   airFilter: ['stock', 'panel', 'cone', 'stacks'],
@@ -40,7 +40,7 @@ export const CHOICES = {
   oilGrade: ['5w30', '0w20', '10w40', '15w40', '20w50', 'sae30'],
 } as const;
 
-export const SWITCHES = ['sharedPins', 'egr', 'particulateFilter', 'variableGeometry', 'twinScroll', 'openWastegate', 'waterInjection', 'flatShift'] as const;
+export const SWITCHES = ['sharedPins', 'crossPins', 'egr', 'particulateFilter', 'variableGeometry', 'twinScroll', 'openWastegate', 'waterInjection', 'flatShift'] as const;
 
 export interface Bounds {
   min: number;
@@ -55,24 +55,27 @@ export const NUMBERS = {
   cylinders: { min: 2, max: 16, step: 1, whole: true },
   displacementCc: { min: 600, max: 8000, step: 50, whole: true },
   boreMm: { min: 60, max: 110, step: 1, whole: true },
-  redlineRpm: { min: 3000, max: 12000, step: 100, whole: true },
+  redlineRpm: { min: 3000, max: 20000, step: 100, whole: true },
+  idleRpm: { min: 500, max: 5000, step: 50, whole: true, zero: 'auto' },
+  flywheelPercent: { min: 15, max: 200, step: 5, whole: true },
   compressionRatio: { min: 4, max: 24, step: 0.1, zero: 'auto' },
   camDurationDeg: { min: 180, max: 320, step: 2, whole: true, zero: 'auto' },
   camLiftMm: { min: 5, max: 16, step: 0.1, zero: 'auto' },
   lobeSeparationDeg: { min: 100, max: 120, step: 1, whole: true, zero: 'auto' },
   boostBar: { min: 0.3, max: 3.5, step: 0.1 },
   turboPipeMm: { min: 150, max: 3000, step: 50, whole: true },
+  electricTurboKw: { min: 0, max: 100, step: 5, whole: true },
   nitrousKw: { min: 0, max: 150, step: 5, whole: true },
   ignitionOffsetDeg: { min: -10, max: 10, step: 1, whole: true },
   fullLoadLambda: { min: 0.7, max: 1.1, step: 0.01, zero: 'auto' },
-  launchRpm: { min: 2000, max: 7000, step: 100, whole: true, zero: 'none' },
+  launchRpm: { min: 2000, max: 12000, step: 100, whole: true, zero: 'none' },
   mufflerPercent: { min: 30, max: 200, step: 5, whole: true },
   boxGears: { min: 2, max: 8, step: 1, whole: true, zero: 'auto' },
   boxFinal: { min: 1.5, max: 7, step: 0.01, zero: 'auto' },
   boxHelix: { min: 5, max: 40, step: 1, zero: 'auto' },
   boxModule: { min: 1.25, max: 5, step: 0.05, zero: 'auto' },
   boxLimit: { min: 100, max: 1200, step: 10, zero: 'auto' },
-  massKg: { min: 700, max: 3000, step: 25, whole: true },
+  massKg: { min: 150, max: 3000, step: 25, whole: true },
   rimInch: { min: 14, max: 22, step: 1, whole: true },
   ambientC: { min: -30, max: 50, step: 1 },
   altitudeM: { min: 0, max: 4500, step: 100, whole: true },
@@ -95,12 +98,12 @@ export type Changes = Partial<CarConfig>;
 
 /** Ce que prend un champ absent d'un préréglage : les défauts du lecteur de la bibliothèque. */
 export const DEFAULTS: CarConfig = {
-  cylinders: 4, layout: 'inline', displacementCc: 2000, boreMm: 84, redlineRpm: 6800, cycle: 'four_stroke', sharedPins: false,
+  cylinders: 4, layout: 'inline', displacementCc: 2000, boreMm: 84, redlineRpm: 6800, cycle: 'four_stroke', sharedPins: false, crossPins: false, idleRpm: 0, flywheelPercent: 100,
   fuel: 'petrol', compressionRatio: 0, fuelGrade: 'ron95',
   camshaft: 'dohc', camDurationDeg: 0, camLiftMm: 0, lobeSeparationDeg: 0, valveTiming: 'fixed', valveSprings: 'stock',
   fuelSystem: 'injection', dieselInjection: 'mechanical', egr: false, particulateFilter: false, airFilter: 'stock',
   aspiration: 'natural', boostBar: 1, turboSize: 'medium', turboRelease: 'dump_valve', turboPipeMm: 400, antiLag: 'off', turboLayout: 'single', superchargerKind: 'roots',
-  variableGeometry: false, twinScroll: false, openWastegate: false, boostControl: 'spring', intercooler: 'air_to_air', waterInjection: false, nitrousKw: 0,
+  variableGeometry: false, twinScroll: false, openWastegate: false, boostControl: 'spring', intercooler: 'air_to_air', waterInjection: false, nitrousKw: 0, electricTurboKw: 0,
   ignitionOffsetDeg: 0, fullLoadLambda: 0, revLimiter: 'stock', launchRpm: 0, flatShift: false, tractionControl: 'off',
   exhaust: 'stock', mufflerPercent: 100, headers: 'stock', routing: 'single', pops: 'off',
   boxKind: 'synchro', boxGears: 0, boxFamily: 'matched', boxRatios: '', boxFinal: 0, boxTeeth: 'helical', boxHelix: 0, boxModule: 0, boxLimit: 0, boxFlywheel: 'single',
@@ -265,7 +268,8 @@ export const SECTIONS: Readonly<Record<SectionId, readonly (readonly [SettingKey
   block: [
     ['cylinders', always], ['layout', always],
     ['sharedPins', (c) => c.layout === 'v' && !isTwoStroke(c) && [2, 6, 10].includes(c.cylinders)],
-    ['displacementCc', always], ['boreMm', piston], ['stroke', piston], ['redlineRpm', always], ['cycle', piston],
+    ['crossPins', (c) => c.layout === 'inline' && !isTwoStroke(c) && (c.cylinders === 2 || c.cylinders === 4)],
+    ['displacementCc', always], ['boreMm', piston], ['stroke', piston], ['redlineRpm', always], ['cycle', piston], ['idleRpm', always], ['flywheelPercent', always],
   ],
   combustion: [['fuel', valves], ['compressionRatio', always], ['fuelGrade', spark]],
   valvetrain: [['camshaft', valves], ['camDurationDeg', valves], ['camLiftMm', valves], ['lobeSeparationDeg', valves], ['valveTiming', valves], ['valveSprings', valves]],
@@ -279,6 +283,7 @@ export const SECTIONS: Readonly<Record<SectionId, readonly (readonly [SettingKey
     ['superchargerKind', (c) => c.aspiration === 'supercharger' || (turbo(c) && c.turboLayout === 'twincharger')], ['variableGeometry', turbo],
     // Il faut deux cylindres par turbine pour remplir deux entrées.
     ['twinScroll', (c) => turbo(c) && c.cylinders >= (c.turboLayout === 'twin_parallel' || c.turboLayout === 'twin_sequential' ? 4 : 2)],
+    ['electricTurboKw', (c) => turbo(c) && !isTwin(c)],
     ['openWastegate', (c) => turbo(c) && !c.variableGeometry], ['boostControl', turbo],
     ['intercooler', charged], ['waterInjection', spark], ['nitrousKw', spark],
   ],
@@ -295,8 +300,10 @@ export const SECTIONS: Readonly<Record<SectionId, readonly (readonly [SettingKey
   conditions: [['ambientC', always], ['altitudeM', always], ['startTemp', always], ['oilGrade', always]],
 };
 export const SECTION_IDS = Object.keys(SECTIONS) as SectionId[];
-/** Les réglages d'une section qui ont un objet sur cette voiture. */
-export const settingsOf = (section: SectionId, c: CarConfig): SettingKey[] => SECTIONS[section].filter(([, when]) => when(c)).map(([key]) => key);
+/** Sur une moto ou une monoplace, il n'y a qu'une place pour le moteur, la roue arrière pousse, la tête est dehors, et les jantes sont les siennes. */
+const CLOSED_ONLY: ReadonlySet<SettingKey> = new Set<SettingKey>(['drive', 'placement', 'insulation', 'rimInch']);
+/** Les réglages d'une section qui ont un objet sur cette voiture ; `open`, une carrosserie à ciel ouvert. */
+export const settingsOf = (section: SectionId, c: CarConfig, open = false): SettingKey[] => SECTIONS[section].filter(([key, when]) => when(c) && !(open && CLOSED_ONLY.has(key))).map(([key]) => key);
 
 /** Les valeurs qu'un choix propose sur cette voiture. */
 export function valuesOf(key: ChoiceKey, c: CarConfig): readonly string[] {
@@ -332,6 +339,7 @@ export function startOf(key: NumberKey, c: CarConfig, known: Known): number {
     compressionRatio: isDiesel(c) ? 18 : isTwoStroke(c) ? 7.5 : isRotary(c) ? (natural ? 9.4 : 8.5) : natural ? 10.5 : 9.5,
     camDurationDeg: 250, camLiftMm: 10, lobeSeparationDeg: 112,
     fullLoadLambda: natural ? 0.88 : 0.82,
+    idleRpm: c.redlineRpm > 10000 ? 1300 : 800,
     launchRpm: Math.min(4000, Math.round((0.6 * c.redlineRpm) / 100) * 100),
     boxFinal: known.finalDrive ?? 3.9,
     boxHelix: 28,
@@ -387,7 +395,7 @@ export function isChanged(c: CarConfig, base: CarConfig, key: SettingKey): boole
   return c[key] !== base[key] || (key === 'boxFamily' && c.boxRatios !== base.boxRatios);
 }
 /** Les réglages changés qui ont un objet, section par section. */
-export const changedIn = (section: SectionId, c: CarConfig, base: CarConfig): SettingKey[] => settingsOf(section, c).filter((key) => isChanged(c, base, key));
+export const changedIn = (section: SectionId, c: CarConfig, base: CarConfig, open = false): SettingKey[] => settingsOf(section, c, open).filter((key) => isChanged(c, base, key));
 
 // ── Du préréglage à la voiture ──
 

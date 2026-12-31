@@ -3,9 +3,9 @@
 import * as THREE from 'three';
 import type { Lod } from '../../cars/body/kit.ts';
 import { Garage, LODS, disposeSet, type LodSet } from '../../cars/car.ts';
-import { buildChassis, type Chassis } from '../../cars/chassis/build.ts';
+import type { Chassis } from '../../cars/chassis/build.ts';
 import type { CarPhysics } from '../../cars/physics.ts';
-import type { PackedLod, PackedMesh } from './geometry.ts';
+import { rigLevel, rigOf, type PackedLod, type PackedMesh } from './geometry.ts';
 
 /** Deux workers : la voiture choisie d'abord, les autres ensuite. */
 const WORKERS = 2;
@@ -131,12 +131,11 @@ export class GameGarage extends Garage {
       geometry[name as keyof LodSet['geometry']] = geometryOf(m);
       triangles[name as keyof LodSet['triangles']] = m.triangles;
     }
-    // Le squelette des niveaux 0 et 1 est le même, celui des niveaux 2 et 3 aussi : seuls leurs os servent ici.
-    const full = job.lod <= 1;
-    const rigKey = `${full}|${drawnKey(job.physics)}`;
+    // Seuls ses os servent ici ; plusieurs niveaux partagent le même.
+    const rigKey = `${rigLevel(job.physics, job.lod)}|${drawnKey(job.physics)}`;
     let chassis = this.rigs.get(rigKey);
     if (!chassis) {
-      chassis = buildChassis(job.physics, packed.spec, full ? 1 : 3);
+      chassis = rigOf(job.physics, packed.spec, job.lod);
       const s = chassis.rig.soup;
       for (const a of [s.pos, s.nor, s.col, s.srf, s.skinI, s.skinW, s.idx]) a.length = 0;
       this.rigs.set(rigKey, chassis);
