@@ -16,6 +16,7 @@ import { drawPhysics, keepPhysics, knownPhysics, type RaceOptions } from '../ses
 import type { SimClient } from '../sim/client.ts';
 import type { MapInfo } from '../sim/protocol.ts';
 import { GAME_TYRES, HANDLINGS, tyreFor } from '../sim/handling.ts';
+import { REPOSITORY } from '../../links.ts';
 import { audioSettings, type AudioDeps } from './audio.ts';
 import { imageSettings, type ImageDeps } from './image.ts';
 import { currentLang, fixed, onLang, setLang, t, type TextKey } from './i18n.ts';
@@ -361,7 +362,13 @@ export class Home {
     const head = add('header', 'head', root);
     add('h1', '', head, t('title'));
     add('p', '', head, t('tagline'));
-    const lang = add('button', 'lang', root, t('language'));
+    const links = add('div', 'links', root);
+    const source = add('a', 'source', links, t('source'));
+    source.href = REPOSITORY;
+    source.target = '_blank';
+    source.rel = 'noopener';
+    source.title = t('source.title');
+    const lang = add('button', 'lang', links, t('language'));
     lang.addEventListener('click', () => setLang(currentLang() === 'fr' ? 'en' : 'fr'));
 
     const maps = add('section', 'maps', root);
