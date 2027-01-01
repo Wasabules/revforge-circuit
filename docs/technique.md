@@ -4,8 +4,8 @@
 
 Le jeu, les voitures et les cartes, du côté du code. Pour jouer, voir le [README](../README.fr.md).
 
-Six voitures, une moto, un scooter et une monoplace, une par carrosserie de Revforge, entièrement générées par du code (aucun fichier de modèle, aucune texture, aucune image) : des
-dessins originaux, sans marque ni modèle existant. Dimensions, voies, empattement, roues, garde au sol, débattements, sorties
+Sept voitures, une moto, un scooter et une monoplace, une par carrosserie de Revforge, entièrement générées par du code (aucun fichier de modèle, aucune texture, aucune image) : des
+dessins faits pour le jeu, sans marque ; la berline a les proportions d'une familiale des années 90. Dimensions, voies, empattement, roues, garde au sol, débattements, sorties
 d'échappement et place du conducteur viennent de la bibliothèque (`RevforgeVehicle.mount`, les sources du son, le préréglage).
 
 ## Lancer
@@ -37,7 +37,9 @@ reconstruire depuis le dépôt d'à côté, dans une copie (rien n'est écrit ch
   tendues (`sheets.ts`), puis découpées par des fonctions de l'espace (`panel.ts`) : portes, vitres, optiques, passages de roue. Les
   normales viennent de F : les reflets passent d'une tôle à l'autre. `arch.ts` tire le passage de roue de la physique (le plus petit qui
   laisse passer la roue sur tout son débattement et tout son braquage). `details.ts` : optiques, calandres, rétroviseurs, poignées…
-- `src/cars/designs` : les six dessins, un fichier chacun.
+- `src/cars/designs` : les sept dessins, un fichier chacun. Un dessin peut avoir plusieurs présentations (`styles`) : la berline en a trois, la normale, la
+  sport et celle de record (`sedan-record.ts`), que son préréglage impose (`ownStyle`, `physics.ts`) avec ses propres teintes et un toit plus bas
+  (`LOWERED`). `kit.refine` resserre le maillage là où passe une découpe, et seulement là.
 - `src/cars/open` : la moto, le scooter, leur pilote et la monoplace, sans tôlerie à découper : des volumes assemblés autour du montage. Le pilote est un squelette de
   plus, posé sur ce que la physique dit de lui (buste, pied à terre, guidon) ; ses coudes et ses genoux se calculent. Après une chute, un pantin le remplace.
   Les deux-roues partagent leurs os (`bikeBones`) et leur pilote ; `Perch` dit où il est assis, combien il se tient droit. `isTwoWheeler`
@@ -133,6 +135,10 @@ ou quatre) :
 | Rétro | 1 | 66 704 | 7 | 6928 | 17288 | 31782 | 1598 | 9108 | 60738 | 2.7 Mo |
 | Rétro | 2 | 23 850 | 4 | 2264 | 9036 | 12124 | 426 | 0 | 21467 | 1.0 Mo |
 | Rétro | 3 | 6 776 | 4 | 980 | 4460 | 1136 | 200 | 0 | 7223 | 0.3 Mo |
+| Berline | 0 | 317 806 | 7 | 76950 | 85804 | 120324 | 11750 | 22978 | 255970 | 12.5 Mo |
+| Berline | 1 | 78 116 | 7 | 11400 | 26868 | 26570 | 3288 | 9990 | 70101 | 3.0 Mo |
+| Berline | 2 | 25 862 | 4 | 5192 | 10174 | 9984 | 512 | 0 | 22266 | 1.0 Mo |
+| Berline | 3 | 6 742 | 4 | 2516 | 2862 | 1136 | 228 | 0 | 6823 | 0.3 Mo |
 | Moto | 0 | 71 454 | 5 | 7352 | 22492 | 40840 | 770 | 0 | 52712 | 2.5 Mo |
 | Moto | 1 | 26 309 | 5 | 2594 | 7764 | 15678 | 273 | 0 | 22517 | 1.0 Mo |
 | Moto | 2 | 12 631 | 5 | 916 | 4488 | 7150 | 77 | 0 | 12927 | 0.6 Mo |
