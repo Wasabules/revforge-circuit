@@ -20,7 +20,8 @@ function watch(page: Page): string[] {
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(`page : ${e.message}`));
   page.on('console', (m) => {
-    if (m.type() === 'error') errors.push(`console : ${m.text()}`);
+    // « juggler » est l'outil qui pilote Firefox : une page quittée pendant qu'un worker se charge l'y fait protester, pas le jeu.
+    if (m.type() === 'error' && !m.text().includes('chrome://juggler/')) errors.push(`console : ${m.text()}`);
   });
   return errors;
 }
