@@ -2,7 +2,7 @@
 import { MIX_PARTS, type GameMix } from '../audio/mix.ts';
 import { SOUND_MODES, type SoundMode, type Tier } from '../audio/quality.ts';
 import { add, button } from './dom.ts';
-import { field, segments } from './fields.ts';
+import { field, segments, toggle } from './fields.ts';
 import { fixed, t } from './i18n.ts';
 
 export interface AudioDeps {
@@ -10,11 +10,16 @@ export interface AudioDeps {
   setVolume: (v: number) => void;
   mix: () => GameMix;
   setMix: (m: GameMix) => void;
+  music: () => MusicSettings;
+  setMusic: (m: MusicSettings) => void;
   mode: () => SoundMode;
   setMode: (m: SoundMode) => void;
   /** Le mode à l'œuvre : ce que l'automatique a choisi. */
   tier: () => Tier;
 }
+
+/** La musique : son niveau (0 à 1), et si elle joue aussi en piste. */
+export interface MusicSettings { volume: number; race: boolean }
 
 /** Au plus deux fois l'amplitude calculée (+6 dB) : de quoi faire ressortir un son, sans l'écraser au limiteur. */
 const TOP = 2;
@@ -49,6 +54,8 @@ export function audioSettings(root: HTMLElement, d: AudioDeps): void {
   };
   say();
   level('main', t('mix.main'), 1, d.volume, d.setVolume, t('mix.note'));
+  level('music', t('music'), 1, () => d.music().volume, (volume) => d.setMusic({ ...d.music(), volume }), t('music.note'));
+  field(root, 'music-race', t('music.race'), toggle(() => d.music().race, (race) => d.setMusic({ ...d.music(), race })), '', true);
   for (const part of MIX_PARTS) level(part, t(`mix.${part}`), TOP, () => d.mix()[part], (v) => d.setMix({ ...d.mix(), [part]: v }));
   button('reset', root, t('mix.reset'), () => {
     d.setMix(Object.fromEntries(MIX_PARTS.map((p) => [p, 1])) as GameMix);

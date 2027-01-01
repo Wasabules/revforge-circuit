@@ -174,7 +174,7 @@ npx playwright test -c playwright.jeu.config.ts    # la fumée sous Chromium et 
   impulsions (`solver.ts`, `shapes.ts`, `boxes.ts`, `statics.ts`), les objets renversables (`props.ts`), le monde (`world.ts`).
 - `sim/` : une partie (joueur, adversaires, chronomètre par portes), son instantané, et le worker où elle tourne ; `client.ts` interpole pour l'image.
 - `audio/` : un worklet de la bibliothèque par voiture écoutée (la sienne et les trois plus proches), nourri droit par le worker ; l'auditeur est la
-  caméra. Les flammes s'allument aux détonations que la bibliothèque signale. Aucun fichier de son. `echo.ts` est ce que renvoie un tunnel (à l'accueil, et
+  caméra. Les flammes s'allument aux détonations que la bibliothèque signale. Aucun bruit de voiture ne vient d'un fichier. `echo.ts` est ce que renvoie un tunnel (à l'accueil, et
   sur les cartes qui en ont un) : la voiture vue dans ses parois comme dans des miroirs, des dizaines de milliers de fois, chaque image affaiblie par ses
   rebonds et par l'air. Il reçoit ce que la voiture rayonne tout autour d'elle (`renderAround`), et non ce qui arrive à l'oreille : les parois
   entendent aussi le côté où l'on n'est pas. Le niveau vient de la même somme, réduit pour ne pas couvrir le moteur et ses détonations ; le navigateur
@@ -183,7 +183,23 @@ npx playwright test -c playwright.jeu.config.ts    # la fumée sous Chromium et 
   l'appareil, et `Pace` choisit ; il descend quand le son manque (l'horloge du son prend du retard), et ne remonte qu'après un long calme. Le coût que le
   worklet dit de lui-même ne sert pas : son horloge compte en millisecondes, et un processeur peu chargé ralentit. Le jeu prend `revforge-simd.wasm` là où
   le navigateur sait le lire : le même son, au bit près, pour un tiers de calcul en moins.
+- `music/` : le seul enregistrement du jeu, un morceau de 172 temps à la minute, en quatre couches (batterie, basse, clavier, nappe) coupées en tranches de
+  quatre mesures par `scripts/musique.py`. `audio/score.ts` est la partition, sans son ni page : ce qui suit chaque tranche (le morceau tourne sans sa fin :
+  la mesure 140 et la mesure 32 sont sur le même accord), et ce qu'on entend selon l'écran, l'allure et la dérive. `audio/music.ts` décode les tranches deux
+  secondes et demie d'avance et les pose à l'échantillon près sur l'horloge du son ; on ne saute d'un endroit à l'autre que sur une barre de mesure.
 - `render/` : les voitures (maillages calculés dans des workers), caméras, fumée, poussière, marques, flammes, phares. `ui/` : les écrans, décrits plus bas, et les textes.
+
+### L'ouverture, et la musique à l'image
+
+`ui/gate.ts` est le rideau, à l'ouverture comme à l'entrée en piste. Derrière lui se préparent la bibliothèque, la voiture au plus fin, les polices, le son et
+ses voix, le début de la musique, la carte choisie et ses programmes de dessin ; puis des images se dessinent sans se montrer, jusqu'à vingt de suite sans
+à-coup (trois secondes au plus). Rien ne bouge ni ne joue avant. Le navigateur n'ouvre le son que sur un geste : c'est celui qui lève le rideau, et la musique
+et la route partent ensemble, sur le premier temps. En piste, le rideau se lève sur une barre de mesure. Un son qui ne s'ouvre pas ne retient personne ; et
+chaque étape a son délai (trente à soixante secondes) : ce qui échoue ou ne répond pas arrive ensuite, quand il peut.
+
+Le tunnel a un arceau tous les neuf mètres, et la croisière en passe un par temps (`CRUISE`, 93 km/h) : moins de trois par seconde, au-delà un clignotement
+peut gêner. `Parade.dance` rattrape l'écart en douceur, après un coup de gaz par exemple, et fait battre les lampes avec la batterie, d'un dixième. Qui
+demande moins de mouvement à son système n'a rien de tout cela. `?music=0` coupe la musique, pour les essais.
 
 ### L'interface
 

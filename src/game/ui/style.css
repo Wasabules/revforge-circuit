@@ -32,7 +32,6 @@ ul { list-style: none; }
 .num { font-variant-numeric: tabular-nums; }
 #stage { position: fixed; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; }
 #ui { position: fixed; inset: 0; pointer-events: none; }
-#boot { position: fixed; inset: 0; display: grid; place-items: center; background: var(--bg); color: var(--dim); z-index: 9; }
 
 /* Une plaque : deux coins coupés. */
 .plate { position: relative; isolation: isolate; --plate: var(--raised); }
@@ -46,6 +45,9 @@ button.plate:hover { --plate: var(--high); }
 
 /* ── L'accueil : le tunnel dessous, les écrans dessus ── */
 #home { position: fixed; inset: 0; }
+/* Une fois le rideau levé, le tunnel d'abord ; puis ce qu'on y choisit. */
+#home .screen { transition: opacity .9s .9s; }
+#home[data-veiled] .screen { opacity: 0; transition: none; }
 #home .stage { position: absolute; inset: 0; touch-action: pan-y; cursor: grab; }
 #home .stage:active { cursor: grabbing; }
 #home .stage::after { content: ''; position: absolute; inset: 0; pointer-events: none;
@@ -196,6 +198,9 @@ button.plate:hover { --plate: var(--high); }
 .styles span { color: var(--dim); line-height: 1.35; }
 .styles [aria-pressed='true'], .styles [aria-pressed='true']:hover { --plate: var(--control); color: var(--on-control); }
 .styles [aria-pressed='true'] span { color: inherit; }
+.sources { display: flex; flex-wrap: wrap; gap: 4px 14px; flex: none; margin-top: 16px; color: var(--quiet); font-size: 13px; }
+.sources a { color: var(--dim); text-underline-offset: 3px; }
+.sources a:hover { color: var(--text); }
 .field { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 24px; align-items: center; padding: 12px 0; border-top: 1px solid var(--line); }
 .field:first-child, .styles + .field { border-top: 0; }
 .field b { font-weight: 600; font-size: 15px; }
@@ -229,11 +234,30 @@ kbd { font: 600 12px/1 var(--body); padding: 4px 7px; background: var(--high); c
 .keysheet .field { border: 0; }
 
 /* ── Le chargement, le son, les pouces ── */
-#loading { position: fixed; inset: 0; z-index: 6; display: grid; align-content: end; gap: 16px; padding: 64px; background: var(--bg); }
-#loading p { font: 800 clamp(34px, 5vw, 72px)/.95 var(--display); text-transform: uppercase; text-wrap: balance; }
-#loading div { height: 5px; background: var(--high); overflow: hidden; }
-#loading i { display: block; height: 100%; background: var(--heat); transform: scaleX(0); transform-origin: 0 50%; transition: transform .25s; }
-#loading.failed p { font-size: 27px; color: #ff8f8c; }
+/* Le rideau : les arceaux du tunnel s'allument du fond vers soi, puis on y entre. */
+#gate { position: fixed; inset: 0; z-index: 9; overflow: hidden; background: var(--bg); transition: opacity .8s ease-in; }
+#gate svg { position: absolute; inset: 0; width: 100%; height: 100%; transition: transform .9s cubic-bezier(.6, 0, .9, .5); }
+#gate path { fill: none; stroke: var(--high); stroke-linecap: butt; }
+#gate .road { stroke: var(--surface); stroke-width: .006; }
+#gate .halo { opacity: 0; transition: opacity .5s; }
+#gate .lamp { transition: stroke .35s; }
+#gate .on .halo { stroke: var(--heat); opacity: .07; }
+#gate .on .lamp { stroke: var(--heat); }
+#gate::after { content: ''; position: absolute; inset: 0; background: linear-gradient(0deg, rgb(12 10 9 / 94%) 0, rgb(12 10 9 / 62%) 26%, rgb(12 10 9 / 0) 58%); }
+#gate .words { position: absolute; inset: auto 0 0; z-index: 1; display: grid; gap: 14px; justify-items: start; padding: 56px 64px; transition: opacity .25s; }
+#gate h1 { font-size: clamp(56px, 11vw, 168px); }
+#gate .line { display: flex; gap: 14px; align-items: baseline; min-height: 20px; color: var(--dim); font-size: 16px; }
+#gate .line .num { color: var(--heat-text); }
+#gate .cta { width: auto; margin: 0; padding: 15px 30px; }
+#gate .note { color: var(--quiet); }
+#gate[data-state='ready'] { cursor: pointer; }
+#gate[data-state='ready'] .line { display: none; }
+#gate[data-state='failed'] .line { color: #ff8f8c; }
+#gate[data-state='failed'] .num { display: none; }
+#gate[data-state='open'] { opacity: 0; pointer-events: none; }
+#gate[data-state='open'] svg { transform: scale(2.6); }
+#gate[data-state='open'] .words { opacity: 0; }
+@media (prefers-reduced-motion: reduce) { #gate[data-state='open'] svg { transform: none; } }
 #sound { position: fixed; left: 50%; top: 16px; transform: translateX(-50%); background: var(--control); color: var(--on-control); padding: 9px 16px; z-index: 5; max-width: min(560px, 86vw); }
 #sound[data-state='failed'] { background: #7a1f1c; color: var(--text); }
 #counter { position: fixed; left: 50%; top: 10px; transform: translateX(-50%); font-size: 13px; font-variant-numeric: tabular-nums; background: rgb(12 10 9 / 74%); padding: 3px 10px; pointer-events: none; z-index: 5; }
@@ -299,7 +323,7 @@ kbd { font: 600 12px/1 var(--body); padding: 4px 7px; background: var(--high); c
 }
 @media (max-width: 860px) {
   .top { padding: 12px 16px; gap: 14px; } .brand, .top h1 { font-size: 27px; }
-  .top nav { gap: 0; } .top nav > * { padding: 8px 7px; white-space: nowrap; } .top nav [data-open='keys'] { display: none; } .speaker span { display: none; }
+  .top nav { gap: 0; } .top nav > * { padding: 8px 7px; white-space: nowrap; } .top nav :is([data-open='keys'], .source) { display: none; } .speaker span { display: none; }
   #home .stage::after { background: linear-gradient(0deg, var(--bg) 0, var(--bg) 42%, rgb(12 10 9 / 0) 66%), linear-gradient(180deg, rgb(12 10 9 / 72%) 0, rgb(12 10 9 / 0) 14%); }
   .screen.home { display: flex; flex-direction: column; justify-content: flex-end; overflow-y: auto; }
   .home .clear { inset: 54px 0 auto; height: 36vh; }
@@ -322,7 +346,7 @@ kbd { font: 600 12px/1 var(--body); padding: 4px 7px; background: var(--high); c
   .acts { flex: none; flex-direction: row; flex-wrap: wrap; gap: 4px 18px; } .acts h1 { font-size: 42px; margin: 0; width: 100%; } .acts .go { padding: 14px; margin: 4px 0; } .acts .go.plate { font-size: 26px; } .acts > button:not(.go) { font-size: 19px; padding: 6px 0; } .acts .where { display: none; } .acts .from { margin-top: 6px; width: 100%; }
   .panel { min-height: auto; } .pane { overflow: visible; padding-right: 3px; } .tabs { gap: 2px 16px; margin-bottom: 14px; } .tabs button { font-size: 21px; }
   .field { grid-template-columns: 1fr; } .field.on { grid-template-columns: 1fr auto; } .level { grid-template-columns: 1fr 50px; }
-  #loading { padding: 32px 20px; }
+  #gate .words { padding: 32px 20px; }
 }
 @media (max-width: 860px), (max-height: 520px) {
   .lap { left: 16px; top: 12px; } .lap .time { font-size: 40px; } .lap .delta { font-size: 23px; } .deltabar { width: 150px; }

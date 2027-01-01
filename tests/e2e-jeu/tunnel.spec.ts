@@ -1,5 +1,6 @@
 // Le tunnel de l'accueil : la voiture qu'on y voit s'entend, accélère quand on le lui demande, et laisse sa place à une autre.
 import { expect, test, type Page } from '@playwright/test';
+import { openGame } from './aide.ts';
 
 interface Global { game: { home: { settled: boolean; parade: { time: number; here: object | null; gas: { v: number; lift: number }; blast: { light: number }; actors: { x: number; leaving: boolean; flames: { group: { visible: boolean } }[] }[] } }; sound: { state: string; rms: number } } }
 const read = <T>(page: Page, f: (g: Global['game']) => T): Promise<T> => page.evaluate(`(${f.toString()})(globalThis.game)`) as Promise<T>;
@@ -40,7 +41,7 @@ test('le moteur du tunnel s\'entend, se coupe, rugit au bouton et au clavier ; u
     // « juggler » est l'outil qui pilote Firefox : une page quittée pendant qu'un worker se charge l'y fait protester, pas le jeu.
     if (m.type() === 'error' && !m.text().includes('chrome://juggler/')) errors.push(m.text());
   });
-  await page.goto('jeu.html?quality=low');
+  await openGame(page, 'jeu.html?secours&map=secours&quality=low');
   await expect(page.locator('.dock .go')).toBeVisible({ timeout: 90_000 });
   expect(await read(page, (g) => g.sound.rms)).toBe(0);
   // Le premier geste ouvre le son.
@@ -75,7 +76,7 @@ test('le moteur du tunnel s\'entend, se coupe, rugit au bouton et au clavier ; u
 });
 
 test('changer de voiture en plein coup de gaz : l’ancienne file devant, la nouvelle ne la traverse pas', async ({ page }) => {
-  await page.goto('jeu.html?quality=low');
+  await openGame(page, 'jeu.html?secours&map=secours&quality=low');
   await expect(page.locator('.dock .go')).toBeVisible({ timeout: 90_000 });
   await page.locator('.to-cars').click();
   await page.locator('[data-car="hot_hatch_na"]').click();
@@ -113,7 +114,7 @@ test('changer de voiture en plein coup de gaz : l’ancienne file devant, la nou
 });
 
 test('les gaz lâchés, un échappement libre pétarade : une flamme à ses sorties, et sa lumière dans le tunnel', async ({ page }) => {
-  await page.goto('jeu.html?quality=low');
+  await openGame(page, 'jeu.html?secours&map=secours&quality=low');
   await expect(page.locator('.dock .go')).toBeVisible({ timeout: 90_000 });
   await page.locator('.to-cars').click();
   await page.locator('[data-car="v10_open"]').click();

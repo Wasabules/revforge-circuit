@@ -1,13 +1,9 @@
 // La fumée du jeu : l'accueil, une partie au clavier, les caméras, la pause, une autre voiture, une autre carte, sans erreur de console.
 import { expect, test, type Page } from '@playwright/test';
+import { enter, openGame, racing } from './aide.ts';
 
 interface Report { speedKmh: number; time: number; camera: string; body: string; engine: string; map: string; position: number[]; frames: number; cars: number; rescues: number }
 const report = (page: Page): Promise<Report> => page.evaluate(() => (globalThis as unknown as { game: { report(): unknown } }).game.report()) as Promise<Report>;
-const ready = (page: Page): Promise<unknown> => page.waitForFunction(() => (globalThis as unknown as { game?: unknown }).game, null, { timeout: 90_000 });
-const racing = (page: Page): Promise<unknown> => page.waitForFunction(() => {
-  const g = (globalThis as unknown as { game: { session: unknown; report(): { frames: number } } }).game;
-  return g.session && !(document.getElementById('loading')!.hidden === false) && g.report().frames > 2;
-}, null, { timeout: 120_000 });
 
 /** Ouvre un écran de l'accueil, y choisit, et revient. */
 async function choose(page: Page, kind: 'car' | 'map', id: string): Promise<void> {
@@ -31,8 +27,7 @@ function watch(page: Page): string[] {
 
 test('choisir, rouler dix secondes au clavier, changer de caméra, de voiture et de carte, sans erreur', async ({ page }) => {
   const errors = watch(page);
-  await page.goto('jeu.html?secours&nopause=1&quality=low');
-  await ready(page);
+  await openGame(page, 'jeu.html?secours&nopause=1&quality=low');
   await page.locator('.to-cars').click();
   await expect(page.locator('.card')).toHaveCount(31);
   // Une famille, puis le suivant au clavier : la fiche suit.
@@ -103,12 +98,12 @@ test('choisir, rouler dix secondes au clavier, changer de caméra, de voiture et
   await page.locator('#pause [data-act="changeCar"]').click();
   await expect(page.locator('#home')).toHaveAttribute('data-screen', 'cars');
   await page.locator('[data-car="v12"]').click();
-  await page.locator('.cta').click();
+  await page.locator('.screen .cta').click();
   // Une autre carte, s'il y en a une.
   await page.locator('.to-maps').click();
   const others = page.locator('.route:not([data-map="secours"])');
   if (await others.count()) await others.first().click();
-  await page.locator('.cta').click();
+  await page.locator('.screen .cta').click();
   await page.locator('.dock .go').click();
   await racing(page);
   await page.keyboard.down('ArrowUp');
@@ -129,8 +124,7 @@ test('choisir, rouler dix secondes au clavier, changer de caméra, de voiture et
 test('quatre voitures, en anglais puis en français, sans erreur', async ({ page, browserName }) => {
   test.skip(browserName === 'firefox' && process.env.CI !== undefined, 'rendu logiciel');
   const errors = watch(page);
-  await page.goto('jeu.html?secours&map=secours&car=city&opponents=3&nopause=1&quality=low&lang=en');
-  await ready(page);
+  await openGame(page, 'jeu.html?secours&map=secours&car=city&opponents=3&nopause=1&quality=low&lang=en');
   await expect(page.locator('.dock .go')).toHaveText('Drive');
   await page.locator('.lang').click();
   await expect(page.locator('.dock .go')).toHaveText('Rouler');
@@ -151,8 +145,7 @@ test('la manette et l’écran tactile conduisent', async ({ page }) => {
     (globalThis as unknown as { pad: unknown }).pad = pad;
     Object.defineProperty(navigator, 'getGamepads', { value: () => [pad] });
   });
-  await page.goto('jeu.html?secours&map=secours&car=compact&opponents=0&nopause=1&quality=low');
-  await ready(page);
+  await openGame(page, 'jeu.html?secours&map=secours&car=compact&opponents=0&nopause=1&quality=low');
   await page.locator('.dock .go').click();
   await racing(page);
   await page.evaluate(() => {
@@ -200,8 +193,7 @@ test('la manette et l’écran tactile conduisent', async ({ page }) => {
 
 test('chaque anticrénelage rend la même image, en plus ou moins lisse, sans erreur ; le modèle de la voiture ne change pas avec la vitesse', async ({ page }) => {
   const errors = watch(page);
-  await page.goto('jeu.html?secours&nopause=1&quality=low&map=secours&car=compact&opponents=0&shot=1&fixe&image.car=fine&image.scale=1&image.sharpness=0');
-  await ready(page);
+  await openGame(page, 'jeu.html?secours&nopause=1&quality=low&map=secours&car=compact&opponents=0&shot=1&fixe&image.car=fine&image.scale=1&image.sharpness=0');
   await page.evaluate(() => (globalThis as unknown as { game: { start(): void } }).game.start());
   await racing(page);
   // Le modèle fin arrive de son worker.
@@ -246,8 +238,7 @@ test('chaque anticrénelage rend la même image, en plus ou moins lisse, sans er
 
 test('un autre véhicule : la fiche, la teinte de chacun, d’une visite à l’autre, et l’aide au départ arrêté', async ({ page }) => {
   const errors = watch(page);
-  await page.goto('jeu.html?secours&nopause=1&quality=low');
-  await ready(page);
+  await openGame(page, 'jeu.html?secours&nopause=1&quality=low');
   await choose(page, 'map', 'secours');
   const spec = page.locator('.sheet .facts'), paints = page.locator('.colours button');
   const before = await spec.textContent();
@@ -260,7 +251,7 @@ test('un autre véhicule : la fiche, la teinte de chacun, d’une visite à l’
   await choose(page, 'car', 'iron_six_warhorse');
   await expect(paints.nth(1)).toHaveAttribute('aria-pressed', 'true');
   await page.reload();
-  await ready(page);
+  await enter(page);
   await expect(paints.nth(1)).toHaveAttribute('aria-pressed', 'true');
   await page.locator('.dock .go').click();
   await racing(page);
@@ -280,8 +271,7 @@ test('un autre véhicule : la fiche, la teinte de chacun, d’une visite à l’
 
 test('les réglages : chaque volet dans les deux langues, à toutes les tailles, et la pause qui les partage', async ({ page }) => {
   const errors = watch(page);
-  await page.goto('jeu.html?secours&map=secours&nopause=1&quality=low&lang=en');
-  await ready(page);
+  await openGame(page, 'jeu.html?secours&map=secours&nopause=1&quality=low&lang=en');
   for (const [width, height] of [[1280, 640], [390, 844]]) {
     await page.setViewportSize({ width, height });
     for (let k = 0; k < 2; k++) {

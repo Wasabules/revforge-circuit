@@ -1,5 +1,6 @@
 // L'écran de réglages : ouvrir, régler, lire la fiche, revenir à l'origine, garder d'une visite à l'autre, et conduire la voiture réglée.
 import { expect, test, type Page } from '@playwright/test';
+import { enter, openGame, racing } from './aide.ts';
 
 interface Game {
   start(): void;
@@ -10,11 +11,6 @@ interface Game {
 }
 type Global = { game: Game };
 const PAGE = 'jeu.html?secours&map=secours&car=compact&opponents=0&nopause=1&quality=low';
-const ready = (page: Page): Promise<unknown> => page.waitForFunction(() => (globalThis as unknown as Partial<Global>).game, null, { timeout: 90_000 });
-const racing = (page: Page): Promise<unknown> => page.waitForFunction(() => {
-  const g = (globalThis as unknown as Global).game;
-  return g.session && document.getElementById('loading')!.hidden && g.report().frames > 2;
-}, null, { timeout: 120_000 });
 
 function watch(page: Page): string[] {
   const errors: string[] = [];
@@ -39,8 +35,7 @@ const kept = (page: Page): Promise<Record<string, unknown> | undefined> => page.
 
 test('régler la voiture, lire sa fiche, revenir à l’origine, la garder, la conduire', async ({ page }) => {
   const errors = watch(page);
-  await page.goto(`${PAGE}&lang=fr`);
-  await ready(page);
+  await openGame(page, `${PAGE}&lang=fr`);
   await expect(page.locator('.sheet .facts')).toContainText(' ch', { timeout: 30_000 });
   const before = await page.locator('.sheet .facts').textContent();
   await page.locator('.tune-open').click();
@@ -103,7 +98,7 @@ test('régler la voiture, lire sa fiche, revenir à l’origine, la garder, la c
 
   // D'une visite à l'autre.
   await page.reload();
-  await ready(page);
+  await enter(page);
   await expect(page.locator('.tune-open .count')).toHaveText('5');
   // Un régime maximal de 3000 tr/min se verra en roulant ; on part des réglages mêmes.
   await page.locator('.tune-open').click();
@@ -140,12 +135,11 @@ test('régler la voiture, lire sa fiche, revenir à l’origine, la garder, la c
 test('un état gardé abîmé n’empêche rien : le jeu démarre, la voiture est d’origine', async ({ page }) => {
   const errors = watch(page);
   const texts = ['{"version":1,"changes":', '{"version":9,"changes":{"hot_hatch_na":{"massKg":900}}}', '{"version":1,"changes":{"hot_hatch_na":{"massKg":"x","layout":7,"cylinders":null}},"saved":[{"name":{}},null]}'];
-  await page.goto(PAGE);
-  await ready(page);
+  await openGame(page, PAGE);
   for (const text of texts) {
     await page.evaluate((s) => localStorage.setItem('revforge-circuit.tuning', s), text);
     await page.reload();
-    await ready(page);
+    await enter(page);
     await expect(page.locator('.tune-open')).toBeVisible();
     await expect(page.locator('.tune-open .count')).toHaveCount(0);
   }
@@ -155,8 +149,7 @@ test('un état gardé abîmé n’empêche rien : le jeu démarre, la voiture es
 test('au téléphone et en anglais, rien ne déborde', async ({ page }) => {
   const errors = watch(page);
   await page.setViewportSize({ width: 390, height: 844 });
-  await page.goto(`${PAGE}&engine=hot_hatch_turbo&lang=en`);
-  await ready(page);
+  await openGame(page, `${PAGE}&engine=hot_hatch_turbo&lang=en`);
   await page.locator('.tune-open').click();
   await expect(page.locator('.tune-state')).toHaveText('As it left the factory');
   for (const id of await page.locator('.tune-nav button').evaluateAll((all) => all.map((b) => (b as HTMLElement).dataset.page!))) {

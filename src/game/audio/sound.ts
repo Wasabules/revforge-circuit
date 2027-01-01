@@ -1,6 +1,6 @@
 // Le son : un worklet de la bibliothèque par voiture écoutée (la jouée, et jusqu'à trois autres, les plus proches), nourri droit par la physique ;
 // l'auditeur est la caméra. À l'accueil, la voiture du tunnel et celle qui s'en va, chacune roulant dans son worker (sim/rolling.ts). Dans un tunnel, ce
-// que ses parois renvoient (echo.ts). Rien d'autre ne sonne.
+// que ses parois renvoient (echo.ts). La musique (music.ts) ne passe par rien de tout cela. Rien d'autre ne sonne.
 import { createRevforgeNode, type DetailName, type RenderStats, type RevforgeNode } from '#revforge';
 import extendUrl from './extend.js?url';
 import workletUrl from '#revforge/worklet.js?url';
@@ -12,6 +12,7 @@ import type { SimClient } from '../sim/client.ts';
 import type { FromRolling, ToRolling } from '../sim/rolling.worker.ts';
 import type { GameMap } from '../../maps/types.ts';
 import { boreOf, sends, type Bore, type EchoPlan } from './echo.ts';
+import { Music } from './music.ts';
 import { PLANS, Pace, otherDetail, type Plan, type SoundMode, type Tier } from './quality.ts';
 import { CAR, HEAD, carAt } from '../sim/protocol.ts';
 import { VAULT, arrivalTime } from '../sim/convoy.ts';
@@ -132,6 +133,11 @@ export class GameSound {
   private heard: { bore: Bore; plan: EchoPlan } | null = null;
   /** Tout ce que rendent les tunnels : il se tait le temps d'en changer. */
   private wet: GainNode | null = null;
+  /** Les voitures et leurs échos ; et la musique, à côté. */
+  private cast: GainNode | null = null;
+  music: Music | null = null;
+  private musicVolume = 1;
+  private making: Promise<void> | null = null;
   private tunnel: GameMap['tunnel'];
 
   private home = false;
@@ -168,49 +174,77 @@ export class GameSound {
     this.onstate?.(state);
   }
 
+  /** Ouvre la sortie, sans rien jouer : avant un geste, le navigateur la garde arrêtée. */
+  private open(): AudioContext {
+    if (this.context) return this.context;
+    const latencyHint = this.mode === 'light' || (this.mode === 'auto' && touch()) ? RESERVE.phone : RESERVE.computer;
+    let context: AudioContext;
+    try {
+      context = new AudioContext({ latencyHint, sampleRate: RATE });
+    } catch {
+      context = new AudioContext({ latencyHint });
+    }
+    this.context = context;
+    this.master = context.createGain();
+    this.master.gain.value = 0;
+    this.analyser = context.createAnalyser();
+    this.analyser.fftSize = 2048;
+    // Une détonation et son écho s'ajoutent au moteur : la somme peut dépasser la pleine échelle, et s'arrondit au lieu de s'écrêter.
+    const half = context.createGain(), round = context.createWaveShaper();
+    half.gain.value = 1 / ROOM;
+    round.curve = rounded();
+    this.master.connect(half).connect(round).connect(this.analyser);
+    this.analyser.connect(context.destination);
+    // Les voitures se taisent sous un menu ou dans la pause ; la musique, elle, continue.
+    this.cast = context.createGain();
+    this.cast.gain.value = this.quiet ? 0 : 1;
+    this.cast.connect(this.master);
+    this.music = new Music(context, this.master);
+    this.music.setVolume(this.musicVolume);
+    this.wet = context.createGain();
+    this.wet.connect(this.cast);
+    this.echoes = [context.createConvolver(), context.createConvolver()];
+    for (const c of this.echoes) {
+      // Le niveau vient du calcul.
+      c.normalize = false;
+      c.connect(this.wet);
+    }
+    if (this.bore) this.carve(this.bore);
+    return context;
+  }
+
+  /**
+   * Tout ce qui peut se faire avant le premier geste : la sortie, les voix et leur module, l'écho, les premières tranches de la musique. Le geste n'a plus
+   * qu'à la mettre en marche, en moins d'un dixième de seconde.
+   */
+  async prepare(bars: readonly number[]): Promise<void> {
+    const context = this.open();
+    this.goHome();
+    await Promise.all([this.voicesReady(context), this.music!.hold(...bars)]);
+  }
+  private voicesReady(context: AudioContext): Promise<void> {
+    return this.making ??= (async () => {
+      await inTime(context.audioWorklet.addModule(extendUrl));
+      // Chacune compile son module dans le fil du son : une par une.
+      await this.fill();
+    })().catch((error: unknown) => {
+      this.making = null;
+      throw error;
+    });
+  }
+
   /** Au premier geste. Un échec se dit, et un nouveau geste peut réessayer. */
   async start(): Promise<void> {
     if (this.state === 'starting' || this.state === 'on') return;
     this.set('starting');
     try {
-      if (!this.context) {
-        const latencyHint = this.mode === 'light' || (this.mode === 'auto' && touch()) ? RESERVE.phone : RESERVE.computer;
-        try {
-          this.context = new AudioContext({ latencyHint, sampleRate: RATE });
-        } catch {
-          this.context = new AudioContext({ latencyHint });
-        }
-        this.master = this.context.createGain();
-        this.master.gain.value = 0;
-        this.analyser = this.context.createAnalyser();
-        this.analyser.fftSize = 2048;
-        // Une détonation et son écho s'ajoutent au moteur : la somme peut dépasser la pleine échelle, et s'arrondit au lieu de s'écrêter.
-        const half = this.context.createGain(), round = this.context.createWaveShaper();
-        half.gain.value = 1 / ROOM;
-        round.curve = rounded();
-        this.master.connect(half).connect(round).connect(this.analyser);
-        this.analyser.connect(this.context.destination);
-        this.wet = this.context.createGain();
-        this.wet.connect(this.master);
-        this.echoes = [this.context.createConvolver(), this.context.createConvolver()];
-        for (const c of this.echoes) {
-          // Le niveau vient du calcul.
-          c.normalize = false;
-          c.connect(this.wet);
-        }
-        if (this.bore) this.carve(this.bore);
-      }
-      const { context } = this;
+      const context = this.open();
       await inTime(context.resume());
-      if (this.slots.length === 0) {
-        await inTime(context.audioWorklet.addModule(extendUrl));
-        await this.add();
-      }
+      await this.voicesReady(context);
       this.set('on');
       this.applyGain();
       if (!this.home) this.follow();
       this.guests.forEach((_, k) => this.cue(k));
-      // Les autres voix ensuite : chacune compile son module dans le fil du son, une par une, avant qu'il ne joue fort.
       await this.fill();
     } catch (error) {
       console.warn('audio', error instanceof Error ? error.message : error);
@@ -298,7 +332,7 @@ export class GameSound {
     node.setMix(engineMix(this.mix));
     node.setPerspective(PERSPECTIVE);
     node.connect(gain);
-    gain.connect(this.master!);
+    gain.connect(this.cast!);
     node.node.connect(walls, 1);
     walls.connect(cabin);
     const echo = this.echoes!.map((c) => {
@@ -395,17 +429,19 @@ export class GameSound {
 
   // ── L'accueil ──
 
+  private goHome(): void {
+    if (this.home) return;
+    this.home = true;
+    this.cars = 0;
+    this.physics = [];
+    for (const s of this.slots) this.ramp(s, 0, 0.02);
+    this.carve(HOME);
+    if (this.state === 'on') void this.fill().catch(() => undefined);
+  }
   /** Une voiture entre dans le tunnel, ou y est déjà. Sa voix attend le premier geste s'il le faut. */
   roll(setup: CarSetup, entry: { from?: number; still: boolean }): Guest {
     const guest: Guest = { setup, ...entry, at: epoch(), leaving: false, ready: false };
-    if (!this.home) {
-      this.home = true;
-      this.cars = 0;
-      this.physics = [];
-      for (const s of this.slots) this.ramp(s, 0, 0.02);
-      this.carve(HOME);
-      if (this.state === 'on') void this.fill().catch(() => undefined);
-    }
+    this.goHome();
     // Une voix libre, sinon celle qui est partie depuis le plus longtemps.
     let k = this.guests.findIndex((g) => !g);
     if (k < 0) k = this.guests.reduce((best, g, i) => {
@@ -455,6 +491,7 @@ export class GameSound {
   }
   /** La page ne se voit plus : les voitures s'arrêtent avec elle. */
   rest(resting: boolean): void {
+    this.music?.rest(resting);
     if (!this.home) return;
     this.setQuiet(resting);
     for (const w of this.rollers) w?.postMessage({ type: 'pause', paused: resting } satisfies ToRolling);
@@ -542,6 +579,10 @@ export class GameSound {
     this.volume = volume;
     this.applyGain();
   }
+  setMusic(volume: number): void {
+    this.musicVolume = volume;
+    this.music?.setVolume(volume);
+  }
   /** Le mélange du joueur, pour toutes les voix ; les autres voitures ont leur gain en plus. */
   setMix(mix: GameMix): void {
     this.mix = mix;
@@ -550,7 +591,7 @@ export class GameSound {
       if (i > 0 && !this.home && this.context) s.level.setTargetAtTime(mix.others, this.context.currentTime, 0.05);
     });
   }
-  /** Le silence des menus et de la pause : un fondu, pas une coupure. */
+  /** Le silence des voitures, dans les menus et la pause : un fondu, pas une coupure. */
   setQuiet(quiet: boolean): void {
     this.quiet = quiet;
     this.applyGain();
@@ -566,7 +607,9 @@ export class GameSound {
   }
   private applyGain(): void {
     if (!this.master || !this.context) return;
-    this.master.gain.setTargetAtTime(this.quiet || this.off ? 0 : this.volume, this.context.currentTime, this.quiet ? 0.06 : 0.12);
+    const now = this.context.currentTime;
+    this.master.gain.setTargetAtTime(this.off ? 0 : this.volume, now, 0.12);
+    this.cast!.gain.setTargetAtTime(this.quiet ? 0 : 1, now, this.quiet ? 0.06 : 0.12);
   }
 
   /** Les trois autres voitures les plus proches : une voix n'en change que si une autre est nettement plus près. */

@@ -8,7 +8,7 @@
 
 ![Une compacte rouge dans la spéciale en forêt](docs/images/forest.jpg)
 
-C'est la démo jouable de la bibliothèque Revforge. Il n'y a ni échantillon sonore, ni fichier de modèle, de texture ou d'image (seulement les deux polices de l'interface) : les voitures, les routes, les arbres et le ciel sont faits de code, et le son vient, échantillon par échantillon, du modèle qui fait avancer la voiture.
+C'est la démo jouable de la bibliothèque Revforge. Il n'y a ni fichier de modèle, ni texture, ni image : les voitures, les routes, les arbres et le ciel sont faits de code. Aucun bruit de moteur ou de pneu n'est enregistré non plus : il vient, échantillon par échantillon, du modèle qui fait avancer la voiture. Seules la musique et les deux polices de l'interface sont des fichiers.
 
 ## Ce qu'on peut faire
 
@@ -83,6 +83,6 @@ Voir [CONTRIBUTING.md](CONTRIBUTING.md) (en anglais).
 
 ## Licence
 
-[MIT](LICENSE). [three.js](https://threejs.org) (MIT) dessine ; `vendor/revforge` est le paquet Revforge construit, sous sa propre licence MIT. L'interface est composée en [Big Shoulders Display](https://fontsource.org/fonts/big-shoulders-display) et [Inter Tight](https://fontsource.org/fonts/inter-tight) (SIL Open Font License). Rien d'autre n'est embarqué.
+[MIT](LICENSE). [three.js](https://threejs.org) (MIT) dessine ; `vendor/revforge` est le paquet Revforge construit, sous sa propre licence MIT. L'interface est composée en [Big Shoulders Display](https://fontsource.org/fonts/big-shoulders-display) et [Inter Tight](https://fontsource.org/fonts/inter-tight) (SIL Open Font License). La musique, dans `src/game/music`, n'est pas sous licence MIT : [tous droits réservés](src/game/music/LICENSE). Rien d'autre n'est embarqué.
 
 Les voitures citées après « Inspiré de » appartiennent à leurs constructeurs. Revforge n'est lié à aucun d'eux.

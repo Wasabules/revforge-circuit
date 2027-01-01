@@ -3,6 +3,7 @@ import type { PlayerSettings } from '../sim/protocol.ts';
 import { GAME_TYRES, HANDLINGS, tyreFor } from '../sim/handling.ts';
 import type { MapKey } from '../maps.ts';
 import { audioSettings, type AudioDeps } from './audio.ts';
+import { SOURCES } from '../../links.ts';
 import { add, button } from './dom.ts';
 import { field, picker, segments, toggle } from './fields.ts';
 import { imageSettings, type ImageDeps } from './image.ts';
@@ -57,6 +58,8 @@ export class SettingsPanel {
     tabs.setAttribute('aria-label', t('settings'));
     for (const tab of TABS) button('', tabs, t(`settings.${tab}`), () => this.show(tab)).dataset.tab = tab;
     add('div', 'pane', panel);
+    const code = add('p', 'sources', panel, `${t('source')}${t('colon')}`);
+    for (const s of SOURCES) Object.assign(add('a', '', code, t(s.short)), { href: s.href, target: '_blank', rel: 'noopener', title: t(s.title) }).dataset.source = s.id;
     this.show(this.tab);
   }
 
