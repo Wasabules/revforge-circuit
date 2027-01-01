@@ -83,7 +83,8 @@ Une carrosserie a un dessin, et autant de moteurs que Revforge a de préréglage
 `presets.json`, celui d'origine (`CAR_PRESETS`) d'abord. Un préréglage est une voiture entière : `physicsFor` en donne les jantes, les pneus, la
 transmission et les sorties d'échappement, et `Garage` fait un maillage par `CarPhysics` différent. Le moteur dessiné sous la carrosserie
 transparente suit l'architecture et le nombre de cylindres du préréglage. L'électrique manque, chaque dessin ayant un moteur et une ligne
-d'échappement. Un préréglage de plus ne demande que ses deux textes `engine.<id>` (`src/game/ui/i18n.ts`) ; `tests/jeu-moteurs.test.ts` fait
+d'échappement. Un préréglage de plus demande ses deux textes `engine.<id>` (`src/game/ui/i18n.ts`), son nom français (`src/game/garage/fleet.ts`),
+sa fiche et son montage mesurés d'avance (`FICHES=1 npx vitest run tests/parc.test.ts`) ; `tests/jeu-moteurs.test.ts` fait
 faire à chacun le tour de l'anneau d'essai. Dans une adresse : `jeu.html?car=coupe&engine=iron_six_warhorse`. Un meilleur tour se garde par
 carte, par carrosserie et par moteur, à part pour une voiture réglée.
 
@@ -173,8 +174,26 @@ npx playwright test -c playwright.jeu.config.ts    # la fumée sous Chromium et 
   impulsions (`solver.ts`, `shapes.ts`, `boxes.ts`, `statics.ts`), les objets renversables (`props.ts`), le monde (`world.ts`).
 - `sim/` : une partie (joueur, adversaires, chronomètre par portes), son instantané, et le worker où elle tourne ; `client.ts` interpole pour l'image.
 - `audio/` : un worklet de la bibliothèque par voiture écoutée (la sienne et les trois plus proches), nourri droit par le worker ; l'auditeur est la
-  caméra. Les flammes s'allument aux détonations que la bibliothèque signale. Aucun fichier de son.
-- `render/` : les voitures (maillages calculés dans des workers), caméras, fumée, poussière, marques, flammes, phares. `ui/` : accueil, tableau de bord, pause, textes.
+  caméra. Les flammes s'allument aux détonations que la bibliothèque signale. Aucun fichier de son. `echo.ts` est ce que renvoie un tunnel (à l'accueil, et
+  sur les cartes qui en ont un) : la voiture vue dans ses parois comme dans des miroirs, des dizaines de milliers de fois, chaque image affaiblie par ses
+  rebonds et par l'air. Il reçoit ce que la voiture rayonne tout autour d'elle (`renderAround`), et non ce qui arrive à l'oreille : les parois
+  entendent aussi le côté où l'on n'est pas. Le niveau vient de la même somme, réduit pour ne pas couvrir le moteur et ses détonations ; le navigateur
+  l'applique (`ConvolverNode`), et la sortie arrondit un coup qui s'écrêterait.
+- `render/` : les voitures (maillages calculés dans des workers), caméras, fumée, poussière, marques, flammes, phares. `ui/` : les écrans, décrits plus bas, et les textes.
+
+### L'interface
+
+`src/game/ui` n'a pas de framework : `dom.ts` fait les éléments, `fields.ts` les lignes de réglages, et `style.css` tient toutes les couleurs et les
+polices (celles de Revforge). `home.ts` a quatre écrans (accueil, véhicules, cartes, réglages) sur un seul tunnel sans fin, `render/parade.ts` : la voiture
+choisie roule, celle qu'on quitte s'en va, la suivante sort de la brume, 150 m derrière, à des allures de route et sur la même voie. L'accélérateur tenu (ou la
+flèche du haut), elle bondit, une moto sur sa roue arrière, et la caméra la rattrape. `sim/convoy.ts` tient ce mouvement, pour l'image et pour le son : chaque
+voiture qu'on y entend est un vrai véhicule de Revforge, conduit dans son worker (`sim/rolling.ts`). `sim/ride.ts` lève la moto : un pendule à
+l'envers, qui quitte le sol quand la poussée l'emporte sur la charge de la roue avant, un pilote qui tient l'angle, une fourche qui encaisse le retour. Chaque
+détonation que signale la bibliothèque allume une flamme aux sorties de la voiture (`render/flame.ts`, la même qu'en course), et jette sa lumière sur la route et les murs. Le tunnel (`render/tunnel.ts`) est un seul nuanceur, éclairé
+par les phares des voitures et par ses anneaux, sur un enrobé sec ; il se calcule à une échelle réduite quand la carte graphique ne tient pas 60 images par seconde. `settings.ts` est le même panneau à
+l'accueil et dans la pause. `routes.ts` dessine les cartes des tracés mêmes que lit la physique. `hud.ts` a trois niveaux (H) : essentiel, complet, aucun ; les
+messages passent toujours. Les fiches et les montages d'origine viennent de `garage/stock.json` et `garage/drawn.json`, pour que choisir une voiture n'en
+construise jamais une dans la page ; `tests/parc.test.ts` compare les deux à la bibliothèque.
 
 Les ombres d'une carte (`src/maps/scene/cascades.ts`, `sunShadows.ts`, `sunChunks.ts`) : trois boîtes emboîtées autour de l'œil et de la voiture, calées sur
 leurs pixels, choisies et fondues dans les nuanceurs de three (remplacés une fois ; une scène à une seule lumière portant ombre n'y change pas). Le décor
@@ -182,8 +201,8 @@ fixe y est dessiné par tranches, dans une carte de rechange, quand la boîte do
 copie. `MapScene.setShadows` change de niveau (`off`, `low`, `medium`, `high`) sans recompiler ni reconstruire. Les passages de finesse se fondent
 (`fade.ts`) : les panneaux d'un arbre se rétractent un à un, le bâti se trame, les rochers rentrent en terre, l'herbe lève.
 
-Deux champs facultatifs d'une carte : `water`, la hauteur sous laquelle une voiture est à l'eau (le jeu la repose), et `ceiling`, la voûte au-dessus d'un
-point (les caméras restent dessous). Le sol est une seule hauteur : sous un pont c'est le tablier, dans un tunnel la chaussée ; le décor dessine le reste
+Trois champs facultatifs d'une carte : `water`, la hauteur sous laquelle une voiture est à l'eau (le jeu la repose), `ceiling`, la voûte au-dessus d'un
+point (les caméras restent dessous), et `tunnel`, la voûte qui résonne et de combien un point est dedans. Le sol est une seule hauteur : sous un pont c'est le tablier, dans un tunnel la chaussée ; le décor dessine le reste
 (`src/maps/corniche`). La mer (`src/maps/scene/sea.ts`) est un plan jusqu'à l'horizon ; ce qui va plus loin que le plan du jeu passe par
 `src/maps/scene/deep.ts`, qui resserre sa profondeur devant celle du ciel.
 

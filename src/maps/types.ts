@@ -77,6 +77,9 @@ export interface GameMap {
   water?: number;
   /** La hauteur de la voûte au-dessus d'un point (m, celle de la carte) ; Infinity à ciel ouvert. Les caméras restent dessous. Absent : rien de couvert. */
   ceiling?(x: number, y: number): number;
+  /** Ses tunnels, pour ce que leurs parois renvoient du son : la voûte (demi-largeur et hauteur, m), et de combien un point est dedans (0 : dehors, 1 : au
+   *  cœur). Une carte n'a qu'une voûte. Absent : rien ne résonne. */
+  tunnel?: { half: number; rise: number; inside(x: number, y: number): number };
 }
 
 /** Ce que soulèvent les pneus à un endroit, et la trace qu'ils y laissent (couleurs linéaires, 0 à 1). */

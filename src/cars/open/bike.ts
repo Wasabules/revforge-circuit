@@ -12,7 +12,7 @@ import type { PaintSpec } from '../materials.ts';
 import type { CarPhysics } from '../physics.ts';
 import type { CarVisualState } from '../state.ts';
 import { around, buildRider, type Perch } from './rider.ts';
-import { cut, disc, hull, patch, raised, roundTyre, sheet, skin, spokes, strap, type Surf } from './shape.ts';
+import { TREAD, cut, disc, hull, patch, raised, roundTyre, sheet, skin, spokes, strap, treads, type Surf } from './shape.ts';
 
 /** L'angle de chasse (rad) et le déport des tés (m) : ceux de core/src/motorcycle.cpp (`motorcycleSpecOf`). */
 export const RAKE = 0.4189;
@@ -60,7 +60,11 @@ export function armTurn(arm: V3, axle: V3, rise: number): number {
 
 function buildWheel(soup: Soup, lod: Lod, at: V3, bone: number, o: { radius: number; width: number; rim: number; front: boolean }): void {
   const m = translation(at), s: SoupOptions = { m, bone };
-  soup.add(revolve(roundTyre(o.radius, o.width, o.rim, cut(lod, 14, 5)), cut(lod, 72, 14), { crease: 2 }), LOOK.rubber, s);
+  soup.add(revolve(roundTyre(o.radius, o.width, o.rim, cut(lod, 14, 5)), cut(lod, 72, 14), { crease: 2 }), TREAD.rubber, s);
+  if (lod <= 1) {
+    const { floor, edges } = treads(o.radius, o.width, { count: 9, steps: lod === 0 ? 14 : 8, segments: cut(lod, 72, 14), points: cut(lod, 14, 5), way: o.front ? 1 : -1 });
+    soup.add(floor, TREAD.floor, s).add(edges, TREAD.edges, s);
+  }
   const r = o.rim, w = 0.72 * (o.width / 2), n = cut(lod, 56, 12);
   soup.add(revolve([[r + 0.006, -w - 0.003], [r + 0.007, -w + 0.006], [r - 0.012, -w + 0.012], [r - 0.02, -0.4 * w], [r - 0.02, 0.4 * w], [r - 0.012, w - 0.012], [r + 0.007, w - 0.006], [r + 0.006, w + 0.003]], n, { crease: 0.6, flip: true }), RIM, s);
   soup.add(revolve([[r + 0.005, -w - 0.003], [r + 0.013, -w + 0.002]], n, { crease: 1 }), RIM, s);

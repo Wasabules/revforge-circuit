@@ -11,7 +11,7 @@ import type { PaintSpec } from '../materials.ts';
 import type { CarPhysics } from '../physics.ts';
 import { bikeBones, type BikeFrame } from './bike.ts';
 import { buildRider } from './rider.ts';
-import { cut, disc, hull, onSection, patch, raised, roundTyre, sectionsAt, sheet, skin, spokes, strap, type Section, type Surf } from './shape.ts';
+import { TREAD, cut, disc, hull, onSection, patch, raised, roundTyre, sectionsAt, sheet, skin, spokes, strap, treads, type Section, type Surf } from './shape.ts';
 
 /** L'angle de chasse (rad) et le déport de l'axe (m) : ceux de core/src/chassis.cpp (`motorcycleSpecOf`, le scooter). */
 export const SCOOTER_RAKE = 0.4625;
@@ -44,7 +44,11 @@ export function scooterFrame(p: CarPhysics): BikeFrame {
 
 function buildWheel(soup: Soup, lod: Lod, at: V3, bone: number, radius: number, width: number, r: number, front: boolean): void {
   const o = { m: translation(at), bone }, w = 0.72 * (width / 2), n = cut(lod, 48, 12);
-  soup.add(revolve(roundTyre(radius, width, r, cut(lod, 12, 5)), cut(lod, 60, 14), { crease: 2 }), LOOK.rubber, o);
+  soup.add(revolve(roundTyre(radius, width, r, cut(lod, 12, 5)), cut(lod, 60, 14), { crease: 2 }), TREAD.rubber, o);
+  if (lod <= 1) {
+    const { floor, edges } = treads(radius, width, { count: 11, steps: lod === 0 ? 10 : 6, segments: cut(lod, 60, 14), points: cut(lod, 12, 5), way: front ? 1 : -1 });
+    soup.add(floor, TREAD.floor, o).add(edges, TREAD.edges, o);
+  }
   // Une jante coulée à cinq branches, et son tambour.
   soup.add(revolve([[r + 0.005, -w - 0.003], [r + 0.007, -w + 0.005], [r - 0.012, -w + 0.01], [r - 0.016, 0], [r - 0.012, w - 0.01], [r + 0.007, w - 0.005], [r + 0.005, w + 0.003]], n, { crease: 0.6, flip: true }), RIM, o);
   soup.add(spokes(5, 0.045, r - 0.01, [0.014, 0.011], [0.017, 0.013], { steps: lod === 0 ? 3 : 1 }), RIM, o);

@@ -7,9 +7,10 @@ import {
   pistonSpeed, put, putBack, putRatio, ratioBounds, ratiosOf, settingsOf, startOf, strokeBounds, strokeNotch, strokeOf, valuesOf, withStroke,
   type Bounds, type CarConfig, type Changes, type ChoiceKey, type Known, type NumberKey, type SectionId, type SettingKey, type SwitchKey,
 } from '../../cars/tuning.ts';
+import { vehicleName } from '../garage/fleet.ts';
 import { finalDriveOf, type Figures } from '../garage/measure.ts';
 import { NAME_MOST, cleanName, save, type SavedCar } from '../garage/store.ts';
-import { TEXTS, fixed, t, type TextKey } from './i18n.ts';
+import { TEXTS, currentLang, fixed, t, type TextKey } from './i18n.ts';
 
 export interface TunerDeps {
   body: () => BodyId;
@@ -121,7 +122,7 @@ export class Tuner {
     const body = make('div', 'tune-body', root);
     const view = make('div', 'tune-view', root);
     const sheet = make('div', 'tune-sheet', root);
-    const go = make('button', 'go', root, t('drive'));
+    const go = make('button', 'plate go', root, t('drive'));
     go.addEventListener('click', () => this.d.go());
     root.addEventListener('keydown', (e) => {
       if (e.key !== 'Escape') return;
@@ -171,7 +172,7 @@ export class Tuner {
     const total = pages.reduce((sum, [, , n]) => sum + n, 0);
     pages.push(['mine', t('tune.section.mine'), 0]);
     if (!pages.some(([id]) => id === this.page)) this.page = 'block';
-    this.el.title.textContent = `${t(`car.${this.d.body()}` as TextKey)}, ${t(`engine.${this.d.engine()}` as TextKey)}`;
+    this.el.title.textContent = vehicleName(this.d.engine(), currentLang());
     state.textContent = total === 0 ? t('tune.stock') : count(total);
     all.hidden = !isTuned(this.d.changes());
 
@@ -449,7 +450,7 @@ export class Tuner {
       const about = make_('div', 'about', li);
       make_('strong', '', about, s.name);
       const n = SECTION_IDS.flatMap((id) => changedIn(id, configOf(presetOf(s.engine), s.changes), baseOf(presetOf(s.engine)))).length;
-      make_('span', 'help', about, `${t(`car.${s.body}` as TextKey)} · ${t(`engine.${s.engine}` as TextKey)} · ${n ? count(n) : t('tune.stock').toLowerCase()}`);
+      make_('span', 'help', about, `${vehicleName(s.engine, currentLang())}, ${n ? count(n) : t('tune.stock').toLowerCase()}`);
       const load = make_('button', 'load', li, t('tune.mine.load'));
       load.dataset.f = `load:${s.name}`;
       load.addEventListener('click', () => {

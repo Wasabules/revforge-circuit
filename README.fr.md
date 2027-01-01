@@ -8,7 +8,7 @@
 
 ![Une compacte rouge dans la spéciale en forêt](docs/images/forest.jpg)
 
-C'est la démo jouable de la bibliothèque Revforge. Il n'y a ni échantillon sonore, ni fichier de modèle, de texture ou d'image : les voitures, les routes, les arbres et le ciel sont faits de code, et le son vient, échantillon par échantillon, du modèle qui fait avancer la voiture.
+C'est la démo jouable de la bibliothèque Revforge. Il n'y a ni échantillon sonore, ni fichier de modèle, de texture ou d'image (seulement les deux polices de l'interface) : les voitures, les routes, les arbres et le ciel sont faits de code, et le son vient, échantillon par échantillon, du modèle qui fait avancer la voiture.
 
 ## Ce qu'on peut faire
 
@@ -50,6 +50,7 @@ Sur un portable à deux cartes graphiques, les navigateurs prennent souvent la p
 | G, M | Automatique ou manuelle, mode de boîte |
 | C, V | Caméra suivante, précédente |
 | F, B | Forces des pneus, carrosserie transparente |
+| H | Affichage : essentiel, complet, aucun |
 | T, L, N | Ralenti, phares, couper le son |
 | R, Retour arrière | Retour sur la piste, recommencer |
 | Y | Pilote automatique |
@@ -70,7 +71,7 @@ Une manette standard marche (gâchettes progressives, stick gauche, tiré ou pou
 
 - Les murs et les voitures ne se déforment pas. Les adversaires sont prudents.
 - À moto, un trottoir ou une bordure prise penché peut faire tomber. Les valeurs de la moto et de la monoplace viennent d'ordres de grandeur, pas d'une machine mesurée.
-- Les tunnels ne résonnent pas : la bibliothèque simule le son dehors et dans l'habitacle.
+- Seuls les tunnels résonnent : les façades, les parois rocheuses et le hangar du port ne renvoient rien.
 - La première ouverture d'une carte prend 3 à 10 secondes, et le tactile est sommaire.
 - L'adhérence sur neige et glace suit des mesures publiées quand il y en a, et se suppose ailleurs ; les adversaires y sont lents.
 - Le bruit du gravier tient lieu de celui de la neige : la bibliothèque n'a pas encore de neige.
@@ -82,4 +83,6 @@ Voir [CONTRIBUTING.md](CONTRIBUTING.md) (en anglais).
 
 ## Licence
 
-[MIT](LICENSE). [three.js](https://threejs.org) (MIT) dessine ; `vendor/revforge` est le paquet Revforge construit, sous sa propre licence MIT. Rien d'autre n'est embarqué.
+[MIT](LICENSE). [three.js](https://threejs.org) (MIT) dessine ; `vendor/revforge` est le paquet Revforge construit, sous sa propre licence MIT. L'interface est composée en [Big Shoulders Display](https://fontsource.org/fonts/big-shoulders-display) et [Inter Tight](https://fontsource.org/fonts/inter-tight) (SIL Open Font License). Rien d'autre n'est embarqué.
+
+Les voitures citées après « Inspiré de » appartiennent à leurs constructeurs. Revforge n'est lié à aucun d'eux.

@@ -617,6 +617,20 @@ export function buildCorniche(): CornicheMap {
       }
       return Infinity;
     },
+    tunnel: {
+      half: VAULTS[0].half,
+      rise: VAULTS[0].top,
+      // La galerie est ouverte d'un côté : elle ne renvoie presque rien.
+      inside: (x, y) => {
+        let t = 0;
+        for (const b of ground.branches(x, y)) {
+          if (b.road !== 0) continue;
+          const s = b.u * main.ds;
+          for (const v of VAULTS) if (Math.abs(b.d) < v.half + 0.6) t = Math.max(t, (v.name === 'tunnel' ? 1 : 0.2) * Math.min(smooth(v.s0 - 8, v.s0 + 22, s), smooth(v.s1 + 8, v.s1 - 22, s)));
+        }
+        return t;
+      },
+    },
   });
   return { ...built, main, cape, relief, leave, join, guards, blocks, plants, rocks, faces, turn, straight, free, shore };
 }

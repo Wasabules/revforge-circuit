@@ -225,7 +225,7 @@ export class CarModel {
   readonly frame = new THREE.Group();
   /** Un point d'ancrage par sortie d'échappement, `exhaust_outlet_0`… : à la bouche, +x vers l'arrière de la voiture (le sens du jet). */
   readonly exhaustOutlets: THREE.Object3D[] = [];
-  /** Les phares (`headlight_0`…) : +x vers l'avant ; pour les projecteurs du jeu. */
+  /** Les phares (`headlight_0`…), un de chaque côté, ou un seul au milieu : au centre de ce qui s'y allume, +x vers l'avant. Une monoplace n'en a pas. */
   readonly headlights: THREE.Object3D[] = [];
   readonly state: CarVisualState;
   private readonly levels = new Map<Lod, Level>();
@@ -274,6 +274,13 @@ export class CarModel {
     });
     this.current = options.lod ?? 0;
     this.setLod(this.current);
+    headlightSpots(this.frame, this.materials.blur).forEach((at, k) => {
+      const a = new THREE.Object3D();
+      a.name = `headlight_${k}`;
+      a.position.copy(at);
+      this.frame.add(a);
+      this.headlights.push(a);
+    });
   }
 
   /** Pose la caisse : position et quaternion (w, x, y, z) du monde de Revforge. */
@@ -367,6 +374,11 @@ export class CarModel {
     return { set, groups, meshes, skeleton, shadow };
   }
 
+  /** Chaque matériau que la lumière touche : une scène à elle (un tunnel) y ajoute la sienne. `inside` : l'habitacle. */
+  eachMaterial(f: (m: THREE.Material, inside: boolean) => void): void {
+    for (const [name, m] of Object.entries(this.materials)) f(m, name === 'inner');
+  }
+
   setPaint(p: PaintSpec): void {
     const { paint, accent } = this.materials;
     for (const [m, c, metal, flake] of [[paint, p.color, p.metal, p.flake], [accent, p.accent ?? p.color, p.accent === undefined ? p.metal : 0.1, p.accent === undefined ? p.flake : 0]] as const) {
@@ -458,6 +470,25 @@ export class CarModel {
       l.shadow?.skeleton.dispose();
     }
   }
+}
+
+/** Où sont les phares : le centre des sommets qui s'allument devant, côté gauche, côté droit, ou au milieu. Le disque d'une jante qui tourne n'en est
+ *  pas : là où les autres maillages ont leur voyant, il a le numéro de sa roue. */
+function headlightSpots(frame: THREE.Object3D, blur: THREE.Material): THREE.Vector3[] {
+  const sums = [GLOW.head, GLOW.farHead].map(() => [new THREE.Vector4(0, 0, 0, 0), new THREE.Vector4(0, 0, 0, 0)]);
+  frame.traverse((o) => {
+    const surf = o instanceof THREE.Mesh && o.material !== blur && o.geometry.getAttribute('surf');
+    if (!surf || surf.itemSize < 4) return;
+    const at = (o as THREE.Mesh).geometry.getAttribute('position');
+    for (let i = 0; i < at.count; i++) {
+      const look = Math.round(surf.getW(i) * 255);
+      const sum = look === GLOW.head ? sums[0] : look === GLOW.farHead ? sums[1] : null;
+      if (sum && at.getX(i) > 0) sum[at.getY(i) > 0 ? 0 : 1].add(new THREE.Vector4(at.getX(i), at.getY(i), at.getZ(i), 1));
+    }
+  });
+  const [left, right] = sums.find((s) => s.some((v) => v.w > 0)) ?? sums[0];
+  const spots = [left, right].filter((v) => v.w > 0).map((v) => new THREE.Vector3(v.x, v.y, v.z).divideScalar(v.w));
+  return spots.length === 2 && spots[0].y - spots[1].y < 0.24 ? [spots[0].add(spots[1]).multiplyScalar(0.5)] : spots;
 }
 
 /** Le montage d'un véhicule déjà lu : pour le jeu, qui garde sa poignée. */

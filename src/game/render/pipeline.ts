@@ -340,15 +340,15 @@ export class Pipeline {
     this.fresh = true;
   }
 
-  /** Ce qui se dessine tout seul (l'accueil) : dans une cible lissée, puis à l'écran. */
-  page(draw: () => void): void {
+  /** Ce qui se dessine tout seul (l'accueil) : dans une cible lissée, à cette part de la taille de l'écran, puis à l'écran. */
+  page(draw: () => void, share = 1): void {
     const { renderer, inside, out } = this;
     this.resize();
-    inside.copy(out);
+    inside.copy(out).multiplyScalar(share).round();
     const target = this.target(4, false);
     renderer.setRenderTarget(target);
     draw();
-    this.present(target.texture, out, 0);
+    this.present(target.texture, inside, 0);
     this.fresh = true;
     this.resize();
   }

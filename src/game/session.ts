@@ -24,7 +24,8 @@ import { Ragdoll } from './render/ragdoll.ts';
 import { SimClient } from './sim/client.ts';
 import type { CarSetup } from './physics/carHost.ts';
 import { CAR, HEAD, PROPS_AT, PROP_SIZE, WHEEL, carAt, wheelAt, type BestLap, type PlayerSettings } from './sim/protocol.ts';
-import { Hud } from './ui/hud.ts';
+import { drawnStock } from './garage/fleet.ts';
+import { Hud, type HudLevel } from './ui/hud.ts';
 import { t, type TextKey } from './ui/i18n.ts';
 import { keyName } from './ui/keys.ts';
 
@@ -38,10 +39,14 @@ export interface RaceOptions {
   /** Ce qui est changé au préréglage de la voiture du joueur ; absent, rien. */
   tuning?: Changes;
   paint: number;
+  /** La teinte choisie de chaque véhicule, par son préréglage ; absente, la sienne. */
+  paints: Partial<Record<string, number>>;
   opponents: number;
   pops: 'preset' | 'off' | 'light' | 'strong';
   settings: PlayerSettings;
   quality: Quality;
+  /** Ce que montre l'affichage en course. */
+  hud: HudLevel;
   skill?: number;
 }
 
@@ -59,9 +64,12 @@ export function drawPhysics(library: Revforge, body: BodyId, engine?: string, tu
   const preset = engineFor(body, engine), key = carKey(preset, tuning);
   let p = physicsCache.get(key);
   if (!p) {
-    const { physics, vehicle } = readPhysics(library, body, preset, tuning);
-    vehicle.destroy();
-    p = physics;
+    p = key === carKey(preset) ? drawnStock(preset) : undefined;
+    if (!p) {
+      const read = readPhysics(library, body, preset, tuning);
+      read.vehicle.destroy();
+      p = read.physics;
+    }
     physicsCache.set(key, p);
   }
   return p;
@@ -172,7 +180,7 @@ export class Session {
     ui: HTMLElement,
   ) {
     this.settings = options.settings;
-    this.hud = new Hud(ui);
+    this.hud = new Hud(ui, options.hud);
     this.gpu = new GpuTimes(renderer.getContext() as WebGL2RenderingContext);
   }
 
@@ -231,7 +239,7 @@ export class Session {
     this.client.onsnapshot = (a) => this.receive(a);
     this.client.onbest = (best, route) => saveBest(this.options, route, best);
     this.applyGraphics(this.graphics);
-    this.sound.attach(this.physics);
+    this.sound.attach(this.physics, this.map);
     // Une flamme pour chaque détonation partie dans le son, de sa force.
     this.sound.onpop = (car, force) => this.effects.pop(car, clamp(force, 0.3, 1));
     this.client.sample();
@@ -453,7 +461,7 @@ export class Session {
     if (cut) this.pipeline.cut();
     this.pipeline.render(this.scene, this.camera, this.boxes);
     this.gpu.submitted();
-    if (!this.paused) this.sound.listen(v, this.camera, dt, cut);
+    if (!this.paused) this.sound.listen(v, this.camera, dt, cut, this.rig.interior);
     this.vibrate(v, now);
     this.hud.update(v, this.physics[0], { camera: this.cameraLabel(), wheel: this.rig.mode === 'suspension' ? this.rig.wheel : null, bike: isTwoWheeler(this.physics[0].body), mode: `mode.${this.settings.shiftMode}` as TextKey, slow: this.slow, forces: this.forces, touch: this.controls.source === 'touch' }, now);
     this.work.add(performance.now() - t0);
@@ -503,7 +511,7 @@ export class Session {
     this.pipeline.forget();
     // Le décor reste en réserve (mapCache) : une autre partie sur la même carte part tout de suite.
     this.mapScene?.root.removeFromParent();
-    this.hud.root.remove();
+    this.hud.dispose();
     this.scene.clear();
   }
 }

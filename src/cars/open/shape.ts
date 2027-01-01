@@ -139,6 +139,49 @@ export function roundTyre(radius: number, width: number, rim: number, points: nu
   return [...half.slice(1).reverse().map(([a, b]) => [a, -b] as [number, number]), ...half];
 }
 
+/**
+ * Les sculptures d'un pneu rond, gravées dans sa bande : de longues rainures qui partent près du milieu, presque dans le sens de la marche, et s'ouvrent vers
+ * l'épaule ; une courte entre deux. Un côté répond à l'autre, décalé d'un demi-pas. Chacune est un ruban de trois bandes posé à fleur de gomme : un fond
+ * noir entre deux bords, dont la lumière rase dit le creux. `segments` : ceux du pneu, dont les facettes passent sous l'arc ; `way` : le sens (1, −1).
+ */
+export function treads(radius: number, width: number, o: { count: number; steps: number; segments: number; points: number; way: number }): { floor: Geo; edges: Geo } {
+  const c = width / 2, core = radius - c, floor: Geo = { p: [], n: [], i: [] }, edges: Geo = { p: [], n: [], i: [] };
+  // Au-dessus de la plus haute facette, d'un cheveu.
+  const over = radius * (1 - Math.cos(Math.PI / o.segments)) + c * (1 - Math.cos(0.825 / o.points)) + 0.0003;
+  const at = (turn: number, tilt: number): { p: V3; n: V3 } => {
+    const n: V3 = [Math.cos(tilt) * Math.sin(turn), Math.sin(tilt), Math.cos(tilt) * Math.cos(turn)];
+    return { p: [core * Math.sin(turn) + (c + over) * n[0], (c + over) * n[1], core * Math.cos(turn) + (c + over) * n[2]], n };
+  };
+  const groove = (start: number, side: number, from: number, to: number, span: number, bend: number, half: number): void => {
+    const place = (t: number): { p: V3; n: V3 } => at(start + o.way * span * t, side * (from + (to - from) * t ** bend));
+    const first = floor.p.length / 3, edge = edges.p.length / 3;
+    for (let k = 0; k <= o.steps; k++) {
+      const t = k / o.steps, { p, n } = place(t), q = place(Math.min(1, t + 0.02)).p, b = place(Math.max(0, t - 0.02)).p;
+      const across = norm(cross(n, sub(q, b))), w = half * Math.min(1, 0.25 + 5 * t, 0.15 + 4 * (1 - t));
+      for (const s of [-1, 1]) {
+        const lip = add(p, scale(across, s * w)), rim = add(p, scale(across, s * (w + 0.0011))), lean = norm(add(n, scale(across, -s * 1.3)));
+        floor.p.push(...lip); floor.n.push(...n);
+        edges.p.push(...lip, ...rim); edges.n.push(...lean, ...lean);
+      }
+      if (k === o.steps) break;
+      const f = first + 2 * k, e = edge + 4 * k;
+      // Dans le sens direct vu du dehors : la marche, `across`, la normale.
+      floor.i.push(f, f + 3, f + 1, f, f + 2, f + 3);
+      edges.i.push(e + 1, e + 4, e, e + 1, e + 5, e + 4, e + 2, e + 7, e + 3, e + 2, e + 6, e + 7);
+    }
+  };
+  const step = (2 * Math.PI) / o.count;
+  for (let k = 0; k < o.count; k++) for (const side of [1, -1]) {
+    const start = step * (k + (side < 0 ? 0.5 : 0));
+    groove(start, side, 0.1, 1.08, 0.92 * step, 1.9, 0.0024);
+    groove(start + 0.3 * o.way * step, side, 0.62, 1.2, 0.42 * step, 1.3, 0.0018);
+  }
+  return { floor, edges };
+}
+
+/** Le fond d'une rainure, ses bords, et la gomme roulée d'un pneu rond, un peu plus claire que ses flancs. */
+export const TREAD = { floor: { color: 0x020202, rough: 1, metal: 0, ao: 0.1 }, edges: { color: 0x3a3a3c, rough: 0.55, metal: 0 }, rubber: { color: 0x171718, rough: 0.74, metal: 0 } } as const;
+
 /** Un disque de frein : ses deux faces, sa tranche, et son alésage. */
 export function disc(y: number, inner: number, outer: number, t: number, n: number): Geo {
   const h = t / 2;
