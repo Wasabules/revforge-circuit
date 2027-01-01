@@ -12,6 +12,11 @@ export interface SheetLines {
   rearEdge: Fn;
   /** Où le flanc laisse la place à l'avant et à l'arrière (x des coins du dessus). */
   frontCorner: number;
+  /**
+   * De combien la jonction du flanc et des bouts avance sur le flanc (m). Sous un coin qui tourne court, la tôle est presque parallèle à cette
+   * jonction : de grosses mailles ne s'y rejoindraient pas. Plus loin, elle regarde franchement de côté.
+   */
+  cornerInset?: number;
   rearCorner: number;
   /** Le bas de la tôle. */
   bottom: Fn;
@@ -203,7 +208,7 @@ export function endSheet(f: Field, l: SheetLines, sign: 1 | -1): Panel {
       for (let k = 0; k < 50; k++) {
         const r = 0.5 * (lo + hi);
         const x = xc + sign * r * Math.cos(a), y = r * Math.sin(a);
-        if (sign * (cross(y) - x) > 0 && y <= yc * 1.0001) lo = r;
+        if (sign * (cross(y) - x) > 0 && y <= (l.cornerInset ? l.edge(x) : yc * 1.0001)) lo = r;
         else hi = r;
       }
     }

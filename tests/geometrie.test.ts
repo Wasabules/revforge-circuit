@@ -1,6 +1,6 @@
 // Les maillages : sains, orientés, aux dimensions de la physique, et les roues libres dans leurs passages.
 import { describe, expect, test } from 'vitest';
-import { gradient } from '../src/cars/body/panel.ts';
+import { gradient, hit } from '../src/cars/body/panel.ts';
 import { CLOSED_BODIES, CLOSED_DESIGNS, buildSoups, styled } from '../src/cars/index.ts';
 import type { Lod } from '../src/cars/body/kit.ts';
 import type { Soup } from '../src/cars/kit/soup.ts';
@@ -9,6 +9,17 @@ import { allPhysics } from './outils.ts';
 
 const physics = await allPhysics();
 const LODS: Lod[] = [0, 1, 2, 3];
+
+/** La droite qui passe par `o`, le long de `d`, traverse ce triangle à moins de `reach`. */
+function crosses(t: number[], o: number[], d: number[], reach: number): boolean {
+  const e = [t[3] - t[0], t[4] - t[1], t[5] - t[2]], f = [t[6] - t[0], t[7] - t[1], t[8] - t[2]], w = [o[0] - t[0], o[1] - t[1], o[2] - t[2]];
+  const h = [d[1] * f[2] - d[2] * f[1], d[2] * f[0] - d[0] * f[2], d[0] * f[1] - d[1] * f[0]], det = e[0] * h[0] + e[1] * h[1] + e[2] * h[2];
+  if (Math.abs(det) < 1e-12) return false;
+  const u = (w[0] * h[0] + w[1] * h[1] + w[2] * h[2]) / det;
+  if (u < -1e-4 || u > 1.0001) return false;
+  const q = [w[1] * e[2] - w[2] * e[1], w[2] * e[0] - w[0] * e[2], w[0] * e[1] - w[1] * e[0]], v = (d[0] * q[0] + d[1] * q[1] + d[2] * q[2]) / det;
+  return v >= -1e-4 && u + v <= 1.0001 && Math.abs((f[0] * q[0] + f[1] * q[1] + f[2] * q[2]) / det) < reach;
+}
 
 /** Chaque carrosserie, dans chacune de ses versions. */
 const SHELLS = CLOSED_BODIES.flatMap((id) => (CLOSED_DESIGNS[id].styles ?? ['plain']).map((name, style) => [style === 0 ? id : `${id} ${name}`, id, style] as const));
@@ -45,16 +56,40 @@ describe.each(SHELLS)('%s', (_name, id, style) => {
     }
   });
 
-  test('chaque point des nappes est posé sur la surface', () => {
+  // La berline seule : d'autres dessins n'emploient pas ces nappes jusqu'au bord.
+  test.runIf(id === 'sedan').each(LODS)('niveau %i : les nappes sont posées sur la surface, et se recouvrent aux coins', (lod) => {
     // Un rayon qui manque la carrosserie laisse son point en l'air : une dentelure sous un pare-chocs.
-    const { kit } = CLOSED_DESIGNS[id].build(p, 1, style);
-    for (const [name, g] of [['avant', kit.nose()], ['arrière', kit.tail()], ['flanc', kit.side()]] as const) {
+    const { kit } = CLOSED_DESIGNS[id].build(p, lod, style);
+    const sheets = [kit.nose(), kit.tail(), kit.side()];
+    for (const [k, g] of sheets.entries()) {
       let worst = 0, where = '';
       for (let i = 0; i < g.p.length; i += 3) {
         const f = Math.abs(kit.F(g.p[i], g.p[i + 1], g.p[i + 2]));
         if (f > worst) { worst = f; where = g.p.slice(i, i + 3).map((v) => v.toFixed(3)).join(' '); }
       }
-      expect(worst, `${name}, ${where}`).toBeLessThan(0.002);
+      // De loin, l'arête d'un passage de roue tombe entre deux mailles.
+      expect(worst, `${['avant', 'arrière', 'flanc'][k]}, ${where}`).toBeLessThan(lod <= 1 ? 0.002 : 0.015);
+    }
+    // Aux coins, un trait vers la tôle la rencontre toujours, sur l'une des deux nappes ; des facettes de 30 cm s'en écartent davantage.
+    for (const [end, x] of [[sheets[0], kit.lines.frontCorner], [sheets[1], kit.lines.rearCorner]] as const) {
+      const near = [end, sheets[2]].map((g) => {
+        const t: number[][] = [];
+        for (let k = 0; k < g.t.length; k += 3) {
+          const v = [0, 1, 2].map((q) => 3 * g.t[k + q]);
+          if (Math.min(...v.map((a) => Math.abs(g.p[a] - x))) < 0.15) t.push(v.flatMap((a) => g.p.slice(a, a + 3)));
+        }
+        return t;
+      }).flat();
+      const low = kit.lines.bottom(x) + 0.03, high = kit.edgeZ(x) - 0.03, n: number[] = [];
+      let missed = 0, where = '';
+      for (let z = low; z < high; z += 0.008) for (const dx of [-0.018, -0.012, -0.006, -0.002, 0.002, 0.006, 0.012, 0.018]) {
+        const s = hit(kit.F, { o: [x + dx, 0.45, z], d: [0, 1, 0], s1: 1.1 });
+        const at = [x + dx, 0.45 + s, z];
+        if (s === 0) continue;
+        gradient(kit.F, at[0], at[1], at[2], n, 0);
+        if (!near.some((t) => crosses(t, at, n, [0.03, 0.03, 0.03, 0.08][lod]))) { missed++; where ||= at.map((v) => v.toFixed(3)).join(' '); }
+      }
+      expect(missed, `trous au coin ${x.toFixed(2)} : ${where}`).toBe(0);
     }
   });
 

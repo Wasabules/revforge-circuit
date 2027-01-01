@@ -70,7 +70,11 @@ export class BodyKit {
     const step = STEPS[lod] * (lod <= 1 ? stepScale : 1);
     // De loin, les rangées n'ont plus à suivre les arêtes : les normales suffisent.
     const thin = (r: Fn[]): Fn[] => (lod <= 0 ? r : lod === 1 ? r.filter((_, k) => k % 2 === 0) : lod === 2 ? r.filter((_, k) => k % 4 === 0) : []);
-    this.lines = { ...lines, rows: thin(lines.rows), frontRows: thin(lines.frontRows), rearRows: thin(lines.rearRows), step, frontCorner: corner(lines.edge, lines.frontEdge, physics.axleX[0] + 0.5), rearCorner: corner(lines.edge, lines.rearEdge, physics.axleX[1] - 0.2) };
+    const inset = lines.cornerInset ?? 0;
+    this.lines = {
+      ...lines, rows: thin(lines.rows), frontRows: thin(lines.frontRows), rearRows: thin(lines.rearRows), step,
+      frontCorner: corner(lines.edge, lines.frontEdge, physics.axleX[0] + 0.5) - inset, rearCorner: corner(lines.edge, lines.rearEdge, physics.axleX[1] - 0.2) + inset,
+    };
     this.arches = [archOf(physics, 0, archRoom[0]), archOf(physics, 1, archRoom[1])];
     this.archDist = [archDistance(this.arches[0]), archDistance(this.arches[1])];
     this.fine = lod <= 1;
@@ -115,8 +119,8 @@ export class BodyKit {
   }
   /** Resserre le maillage le long de ces découpes, pour que leurs coins restent nets. */
   refine(g: Panel, ...knives: Field[]): Panel {
-    if (this.lod >= 2) return g;
-    const size = this.lod === 0 ? 0.009 : 0.02, reach = size * 1.3;
+    // De loin aussi : une découpe plus petite qu'une maille, sans aucun point dedans, passerait inaperçue, et la voiture perdrait ses feux.
+    const size = [0.009, 0.02, 0.05, 0.08][this.lod], reach = size * 1.3;
     return refine(g, this.F, (x, y, z) => knives.some((k) => Math.abs(k(x, y, z)) < reach), size);
   }
   keep(g: Panel, knife: Field): Panel {

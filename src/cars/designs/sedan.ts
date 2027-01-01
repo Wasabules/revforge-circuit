@@ -171,6 +171,7 @@ function build(p: CarPhysics, lod: Lod, style = 0): BuiltDesign {
       frontRows: [constant(0.33), constant(lowF - 0.011), constant(lowF + 0.004), constant(0.475), constant(0.545), constant(topF - 0.024), constant(topF - 0.003), constant(topF + 0.006), constant(0.625), constant(0.7)],
       rearRows: [constant(0.33), constant(lowR - 0.011), constant(lowR + 0.004), constant(0.49), constant(0.575), constant(topR - 0.026), constant(topR - 0.003), constant(topR + 0.006), constant(0.656), constant(0.797)],
       fan: 0.1,
+      cornerInset: lod <= 2 ? 0.08 : 0.12,
     },
     lod,
     1,
@@ -332,10 +333,11 @@ function build(p: CarPhysics, lod: Lod, style = 0): BuiltDesign {
   kit.pocket(skin, (_x, y, z) => niche(y, z), 0.022, rubber);
   skin = t1;
   plate(kit, [T(0, 0.765).p[0] + 0.012, 0, 0.765], [-1, 0, 0.03], 0.5, 0.108);
-  const [hatchBack, corners] = kit.split(skin, hatch, 0.002);
+  const [back, corners] = kit.split(skin, hatch, 0.002);
   // Le troisième feu de stop de la version sport : une barre rouge sur le hayon, sous la lame.
   const bar = box2(0, 0.926, 0.14, 0.0095, 0.006);
-  const lid = sport ? lamp(kit, kit.refine(hatchBack, (_x, y, z) => bar(y, z)), (_x, y, z) => bar(y, z), { depth: 0.012, rim: 0.002, bezel: { color: 0x1d0a0a, rough: 0.35, metal: 0.2 }, lens: redGlass, far: redFar }) : hatchBack;
+  const hatchBack = sport ? kit.refine(back, (_x, y, z) => bar(y, z)) : back;
+  const lid = sport ? lamp(kit, hatchBack, (_x, y, z) => bar(y, z), { depth: 0.012, rim: 0.002, bezel: { color: 0x1d0a0a, rough: 0.35, metal: 0.2 }, lens: redGlass, far: redFar }) : hatchBack;
   if (sport && lod <= 1) lightPanel(kit, kit.keep(hatchBack, (_x, y, z) => bar(y, z) + 0.002), 0.008, 0xc8090f, GLOW.stop);
   for (const g of [lid, corners, wings]) kit.paint(g);
 
