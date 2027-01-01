@@ -1,7 +1,7 @@
 // Le tunnel de l'accueil : la voiture qu'on y voit s'entend, accélère quand on le lui demande, et laisse sa place à une autre.
 import { expect, test, type Page } from '@playwright/test';
 
-interface Global { game: { home: { settled: boolean; parade: { gas: { v: number; lift: number }; actors: { x: number }[] } }; sound: { state: string; rms: number } } }
+interface Global { game: { home: { settled: boolean; parade: { gas: { v: number; lift: number }; actors: { x: number; leaving: boolean }[] } }; sound: { state: string; rms: number } } }
 const read = <T>(page: Page, f: (g: Global['game']) => T): Promise<T> => page.evaluate(`(${f.toString()})(globalThis.game)`) as Promise<T>;
 const settled = (page: Page): Promise<void> => expect.poll(() => read(page, (g) => g.home.settled), { timeout: 60_000 }).toBe(true);
 /** Le plus fort niveau d'une seconde. */
@@ -52,4 +52,33 @@ test('le moteur du tunnel s\'entend, se coupe, rugit au bouton et au clavier ; u
   await page.keyboard.press('KeyN');
   await expect.poll(() => read(page, (g) => g.sound.rms), { timeout: 15_000 }).toBeGreaterThan(0.002);
   expect(errors).toEqual([]);
+});
+
+test('changer de voiture en plein coup de gaz : l’ancienne file devant, la nouvelle ne la traverse pas', async ({ page }) => {
+  await page.goto('jeu.html?quality=low');
+  await expect(page.locator('.dock .go')).toBeVisible({ timeout: 90_000 });
+  await page.locator('.to-cars').click();
+  await page.locator('[data-car="hot_hatch_na"]').click();
+  await page.waitForTimeout(500);
+  await settled(page);
+  await page.keyboard.down('ArrowUp');
+  await expect.poll(() => read(page, (g) => g.home.parade.gas.v), { timeout: 20_000 }).toBeGreaterThan(8);
+  await page.locator('[data-car="hot_hatch_turbo"]').click();
+  await page.keyboard.up('ArrowUp');
+  let top = -Infinity, seen = 0;
+  for (let k = 0; k < 60 && !(await read(page, (g) => g.home.settled)); k++) {
+    const cars = await read(page, (g) => g.home.parade.actors.map((a) => ({ x: a.x, leaving: a.leaving })));
+    const gone = cars.find((c) => c.leaving), next = cars.find((c) => !c.leaving);
+    if (gone) {
+      // Elle reculait, et croisait celle qui arrive.
+      expect(gone.x).toBeGreaterThan(top - 0.5);
+      top = Math.max(top, gone.x);
+      if (next) {
+        seen++;
+        expect(gone.x - next.x).toBeGreaterThan(8);
+      }
+    }
+    await page.waitForTimeout(150);
+  }
+  expect(seen).toBeGreaterThan(2);
 });

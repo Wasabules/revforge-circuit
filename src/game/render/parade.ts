@@ -7,17 +7,15 @@ import { isTwoWheeler, type CarPhysics } from '../../cars/physics.ts';
 import { poseState } from '../../cars/state.ts';
 import type { GameSound, Guest } from '../audio/sound.ts';
 import type { CarSetup } from '../physics/carHost.ts';
-import { CRUISE, FROM, TAP, arrivalAt, arrivalTime, coasting, departure } from '../sim/convoy.ts';
+import { CRUISE, FAR, FROM, GAP, TAP, arrivalAt, arrivalTime, behind, clear, coasting, departure, partWays } from '../sim/convoy.ts';
 import { Ride } from '../sim/ride.ts';
 import { drawnKey, type GameGarage } from './garage.ts';
 import { HeadlightFlare, Tunnel, tunnelEnvironment } from './tunnel.ts';
 
-/** Où celle qui part s'est perdue (m) : dans la brume et hors de portée d'oreille. L'écart que garde celle qui la suit, et d'où elle peut venir. */
-const GONE = 130, GAP = 13, MOST = 165;
+/** Où celle qui part s'est perdue (m) : dans la brume et hors de portée d'oreille. Et d'où une autre peut venir, au plus. */
+const GONE = 130, MOST = 165;
 /** On l'entend encore bien après l'avoir perdue de vue : les parois portent le son. Là, il n'en reste rien (m). */
 const SILENT = 440;
-/** Encore plus loin que cela (m), une voiture n'est que deux lueurs : elle ne traverse pas l'image pour s'en aller, la suivante prend sa place. */
-const FAR = -95;
 /** Le temps que mettent ses phares à percer la brume (s). */
 const DAWN = 1.4;
 /** Un coup de gaz : ce que la voiture prend d'avance sur la caméra par m/s² (m), et au plus. */
@@ -47,6 +45,8 @@ interface Actor {
   ride: Ride | null;
   sway: number;
   leaving: boolean;
+  /** Elle doit s'en aller, mais une autre est encore devant : elle finit d'arriver en attendant que la voie se libère. */
+  waiting: boolean;
   /** Depuis l'arrivée ou le départ (s) ; où elle en est le long de la route (m), sa vitesse face à la caméra (m/s), son accélération. */
   age: number;
   x: number;
@@ -99,7 +99,7 @@ export class Parade {
   }
   /** Plus rien n'arrive ni ne part. */
   get still(): boolean {
-    return this.here !== null && this.here.x > -0.3 && !this.actors.some((a) => a.leaving && a.x < 20);
+    return this.here !== null && this.here.x > -0.3 && !this.actors.some((a) => a.waiting || (a.leaving && a.x < 20));
   }
 
   /** Une autre voiture : celle d'avant s'en va, celle-ci arrive dès que son dessin est prêt. */
@@ -109,7 +109,6 @@ export class Parade {
     const far = was !== null && was.x < FAR;
     this.surge(false);
     this.gas.asked = false;
-    this.gas.age = -1;
     if (was && !far) {
       this.leave(was);
       this.here = null;
@@ -188,7 +187,7 @@ export class Parade {
     g.lift = ride?.angle ?? 0;
     g.v = Math.max(0, g.v + g.a * dt);
     // Un ressort, sans dépassement.
-    const lead = car ? Math.max(-0.5, Math.min(LEAD_MAX, g.a * LEAD)) : 0;
+    const lead = ready ? Math.max(-0.5, Math.min(LEAD_MAX, g.a * LEAD)) : 0;
     g.leadV += (12 * (lead - g.lead) - 6.9 * g.leadV) * dt;
     g.lead += g.leadV * dt;
   }
@@ -264,7 +263,7 @@ export class Parade {
       return f;
     });
     this.scene.add(holder);
-    const a: Actor = { physics: p, setup, pull, voice: voice ?? this.sound.roll(setup, { from: from || undefined, still: this.calm.matches }), from, model, holder, flares, slot, ride: rideOf(p), sway: 0, leaving: false, age: 0, x: -from, v: from ? arrivalAt(0, from).v : 0, a: 0, phase: Math.random() * 20 };
+    const a: Actor = { physics: p, setup, pull, voice: voice ?? this.sound.roll(setup, { from: from || undefined, still: this.calm.matches }), from, model, holder, flares, slot, ride: rideOf(p), sway: 0, leaving: false, waiting: false, age: 0, x: -from, v: from ? arrivalAt(0, from).v : 0, a: 0, phase: Math.random() * 20 };
     this.actors.push(a);
     this.pose(a, 0);
     return a;
@@ -275,9 +274,27 @@ export class Parade {
       this.remove(a);
       return;
     }
+    if (!this.free(a)) {
+      a.waiting = true;
+      return;
+    }
+    // Le regard garde l'avance qu'elle avait, et la suit un instant.
+    this.gaze += 0.65 * this.gas.lead;
+    partWays(a, this.gas);
+    this.go(a);
+  }
+  private go(a: Actor): void {
+    a.waiting = false;
     a.leaving = true;
-    a.age = 0;
     if (a.voice) this.sound.away(a.voice);
+  }
+  /** Celle de devant, entrée juste avant elle. */
+  private ahead(a: Actor): Actor | undefined {
+    return this.actors[this.actors.indexOf(a) - 1];
+  }
+  private free(a: Actor): boolean {
+    const b = this.ahead(a);
+    return !b || (b.leaving && clear({ x: a.x, v: a.v + this.gas.v }, b));
   }
 
   private remove(a: Actor): void {
@@ -295,7 +312,12 @@ export class Parade {
     const before = a.v;
     a.age += dt;
     if (a.leaving) {
-      a.v += departure(a.age, a.v, a.pull) * dt;
+      // Une moto sur sa roue arrière s'en va dessus.
+      if (a.ride && a.ride.angle > 0) for (let k = 0, n = Math.max(1, Math.ceil(dt / 0.004)); k < n; k++) a.v += (a.ride.lift(dt / n, true, a.v, 0) * dt) / n;
+      else {
+        const b = this.ahead(a), own = departure(a.age, a.v, a.pull);
+        a.v += (b ? Math.min(own, behind(a, b)) : own) * dt;
+      }
       a.x += a.v * dt;
     } else if (a.from) Object.assign(a, arrivalAt(a.age, a.from));
     const mine = a === this.here ? this.gas : null;
@@ -398,6 +420,10 @@ export class Parade {
     this.rush(Math.min(dt, 0.05));
     this.tunnel.update(dt, this.calm.matches ? 0 : CRUISE + this.gas.v);
     for (const a of [...this.actors]) {
+      if (a.waiting && this.free(a)) {
+        partWays(a, { age: -1, v: this.gas.v, lead: 0, leadV: 0 });
+        this.go(a);
+      }
       this.pose(a, dt);
       if (a.leaving && a.x > GONE) this.remove(a);
     }

@@ -8,6 +8,10 @@ export const VAULT = { half: 7.4, rise: 5.5 };
 export const CRUISE = 23;
 /** D'où vient une voiture (m derrière) : du fond de la brume, où l'on ne voit que ses phares ; et en combien de temps elle prend sa place (s). */
 export const FROM = 150, ARRIVAL = 7;
+/** Encore plus loin que cela (m), une voiture n'est que deux lueurs : elle ne traverse pas l'image pour s'en aller, la suivante prend sa place. */
+export const FAR = -95;
+/** L'écart que garde celle qui en suit une autre (m, d'un milieu à l'autre). */
+export const GAP = 13;
 /** L'allongement de la fin : la distance fond en (temps qui reste)^2,5, et le freinage s'efface avant l'arrêt au lieu de cesser d'un coup. */
 const EASE = 2.5;
 
@@ -29,6 +33,31 @@ export function departure(age: number, v: number, pull: number): number {
   const k = Math.min(age / 0.45, 1);
   return k * k * (3 - 2 * k) * pull * Math.max(0, 1 - (v / 48) ** 2);
 }
+
+/** Ce que la caméra a pris avec la voiture qu'elle suit, pendant un coup de gaz : depuis quand il agit (s ; négatif, plus), leur vitesse en plus de la route
+ *  (m/s), et l'avance de la voiture sur la caméra (m), avec sa vitesse. */
+export interface Rush { age: number; v: number; lead: number; leadV: number }
+
+/**
+ * Elle quitte sa place. Tant qu'on la suivait, son élan était celui de la caméra : il devient le sien, et elle continue de pousser là où elle en était,
+ * pendant que la caméra revient seule à l'allure de la route. Sans cela elle repartait de l'allure, reculait, et celle qui arrive la traversait.
+ */
+export function partWays(car: { age: number; x: number; v: number }, rush: Rush): void {
+  car.age = Math.max(0, rush.age);
+  car.x += rush.lead;
+  car.v += rush.v + rush.leadV;
+  rush.age = -1;
+  rush.lead = rush.leadV = 0;
+}
+
+/** Une voiture sur la voie : où elle en est (m), et de combien elle roule plus vite que la route (m/s). */
+export interface OnRoad { x: number; v: number }
+
+/** La voie est libre pour repartir : celle de devant est assez loin, et va au moins aussi vite. Sinon on finit d'arriver, comme prévu. */
+export const clear = (car: OnRoad, ahead: OnRoad): boolean => ahead.x - car.x >= GAP && car.v <= ahead.v;
+
+/** Repartie derrière une plus lente, elle la suit au lieu de la rattraper : au plus cette accélération (m/s²). */
+export const behind = (car: OnRoad, ahead: OnRoad): number => 1.5 * (ahead.v - car.v) + 0.5 * (ahead.x - car.x - GAP);
 
 /** Un coup de gaz dure au moins cela (s), même d'une simple pression. */
 export const TAP = 1.1;

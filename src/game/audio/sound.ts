@@ -289,7 +289,10 @@ export class GameSound {
     }
     // Une voix libre, sinon celle qui est partie depuis le plus longtemps.
     let k = this.guests.findIndex((g) => !g);
-    if (k < 0) k = this.guests.reduce((best, g, i) => (g!.leaving && (!this.guests[best]!.leaving || g!.at < this.guests[best]!.at) ? i : best), 0);
+    if (k < 0) k = this.guests.reduce((best, g, i) => {
+      const b = this.guests[best]!;
+      return (g!.leaving === b.leaving ? g!.at < b.at : g!.leaving) ? i : best;
+    }, 0);
     this.guests[k] = guest;
     this.cue(k);
     return guest;
