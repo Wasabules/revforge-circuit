@@ -7,7 +7,7 @@ import type { V3 } from '../kit/vec.ts';
 import type { BodyKit } from '../body/kit.ts';
 import { GLASS_LOOK } from '../body/kit.ts';
 import { fixWinding } from '../body/details.ts';
-import type { Panel } from '../body/panel.ts';
+import { gradient, type Panel } from '../body/panel.ts';
 
 export const BLACK: Look = { color: 0x0d0e10, rough: 0.42, metal: 0 };
 export const CLADDING: Look = { color: 0x191a1c, rough: 0.68, metal: 0 };
@@ -84,6 +84,19 @@ export function doorCut(kit: BodyKit, front: (z: number) => number, rear: (z: nu
     g = smax(g, smax(sill - z, z - top(x), 0.02), r);
     if (o.arch !== undefined) g = smax(g, (o.gap ?? 0.045) - kit.archDist[o.arch](x, z), r);
     return g;
+  };
+}
+
+/** Le même contour, son jour partout de la même largeur : la distance se compte le long de la tôle, même là où elle se couche. */
+export function evenGap(kit: BodyKit, f: Field): Field {
+  const n: number[] = [0, 0, 0], h = 0.002;
+  return (x, y, z) => {
+    const g = f(x, y, z);
+    if (Math.abs(g) > 0.1) return g;
+    const dx = (f(x + h, y, z) - f(x - h, y, z)) / (2 * h), dy = (f(x, y + h, z) - f(x, y - h, z)) / (2 * h), dz = (f(x, y, z + h) - f(x, y, z - h)) / (2 * h);
+    gradient(kit.F, x, y, z, n, 0);
+    const across = dx * n[0] + dy * n[1] + dz * n[2];
+    return g / Math.max(0.2, Math.hypot(dx - across * n[0], dy - across * n[1], dz - across * n[2]));
   };
 }
 

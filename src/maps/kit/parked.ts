@@ -32,10 +32,11 @@ export const FOOTPRINTS: Readonly<Record<ClosedBodyId, Footprint>> = {
   supercar: { length: 4.55, width: 1.95, height: 1.15, axles: [1.32, -1.33], track: 0.85 },
   van: { length: 4.9, width: 1.9, height: 1.95, axles: [1.75, -1.45], track: 0.82 },
   retro: { length: 4.25, width: 1.65, height: 1.36, axles: [1.32, -1.18], track: 0.7 },
+  sedan: { length: 4.444, width: 1.755, height: 1.38, axles: [1.278, -1.462], track: 0.7425 },
 };
 
 /** Ce qu'on croise dans une rue, de la plus commune à la plus rare. */
-const STREET: readonly (readonly [ClosedBodyId, number])[] = [['compact', 0.32], ['city', 0.31], ['van', 0.16], ['retro', 0.11], ['coupe', 0.085], ['supercar', 0.015]];
+const STREET: readonly (readonly [ClosedBodyId, number])[] = [['compact', 0.27], ['city', 0.27], ['van', 0.15], ['sedan', 0.12], ['retro', 0.09], ['coupe', 0.085], ['supercar', 0.015]];
 export function pickBody(rng: Rng): ClosedBodyId {
   let u = rng.next();
   for (const [b, w] of STREET) if ((u -= w) < 0) return b;

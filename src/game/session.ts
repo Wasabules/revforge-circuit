@@ -2,8 +2,8 @@
 import * as THREE from 'three';
 import type { Revforge } from '#revforge';
 import { CAR_PRESETS, engineFor, readPhysics } from '../cars/library.ts';
-import { DESIGNS } from '../cars/designs/index.ts';
-import { hasPedal, isTwoWheeler, type BodyId, type CarPhysics } from '../cars/physics.ts';
+import { DESIGNS, paintsOf } from '../cars/designs/index.ts';
+import { hasPedal, isTwoWheeler, ownStyle, styled, type BodyId, type CarPhysics } from '../cars/physics.ts';
 import { carKey, isTuned, type Changes } from '../cars/tuning.ts';
 import { detailTexture, noiseTexture } from '../maps/scene/textures.ts';
 import type { GameMap, GroundSample, MapScene } from '../maps/types.ts';
@@ -42,6 +42,8 @@ export interface RaceOptions {
   paint: number;
   /** La teinte choisie de chaque véhicule, par son préréglage ; absente, la sienne. */
   paints: Partial<Record<string, number>>;
+  /** La carrosserie choisie, de même, quand le dessin en a plusieurs. */
+  styles: Partial<Record<string, number>>;
   opponents: number;
   pops: 'preset' | 'off' | 'light' | 'strong';
   settings: PlayerSettings;
@@ -51,9 +53,15 @@ export interface RaceOptions {
   skill?: number;
 }
 
+/** La carrosserie de la voiture du joueur, parmi celles de son dessin. */
+export const styleOf = (o: RaceOptions, body = o.body, engine = engineFor(body, o.engines[body])): number => {
+  const k = ownStyle(engine) ?? o.styles[engine] ?? 0;
+  return DESIGNS[body].styles?.[k] ? k : 0;
+};
+
 /** Ce que montre la caméra du capot, sur ce qui n'a pas de capot. */
 const VIEW_LABEL: Partial<Record<BodyId, Partial<Record<CameraMode, TextKey>>>> = { motorcycle: { hood: 'cam.bars', cabin: 'cam.rider' }, scooter: { hood: 'cam.bars', cabin: 'cam.rider' }, formula: { hood: 'cam.airbox' } };
-const OTHERS: readonly BodyId[] = ['supercar', 'coupe', 'compact', 'retro', 'city', 'van'];
+const OTHERS: readonly BodyId[] = ['supercar', 'coupe', 'compact', 'retro', 'sedan', 'city', 'van'];
 /** `?fixe` : la résolution ne bouge pas (captures). */
 const FIXED = new URLSearchParams(location.search).has('fixe');
 /** L'échelle automatique ne descend pas sous cette part des pixels de l'écran, en long et en large. */
@@ -199,11 +207,11 @@ export class Session {
   private async load(library: Revforge, maps: MapCache, step: (key: TextKey, share: number) => void): Promise<void> {
     const { options: o, scene, garage } = this;
     step('loadingMap', 0.1);
-    const setups: CarSetup[] = [{ body: o.body, engine: engineFor(o.body, o.engines[o.body]), tuning: o.tuning, pops: o.pops === 'preset' ? undefined : o.pops, paint: o.paint }];
+    const setups: CarSetup[] = [{ body: o.body, engine: engineFor(o.body, o.engines[o.body]), tuning: o.tuning, pops: o.pops === 'preset' ? undefined : o.pops, paint: o.paint, style: styleOf(o) }];
     for (let k = 0; k < o.opponents; k++) setups.push({ body: OTHERS[k % OTHERS.length], paint: k + 1 });
     // La physique se prépare pendant que la page fait le décor.
     const physicsReady = this.client.init({ type: 'init', wasm: null, map: o.map, cars: setups, settings: o.settings, best: loadBest(o), opponents: o.opponents, skill: o.skill ?? 0.92 });
-    for (const c of setups) this.physics.push(drawPhysics(library, c.body, c.engine, c.tuning));
+    for (const c of setups) this.physics.push(styled(drawPhysics(library, c.body, c.engine, c.tuning), c.style));
     const models = Promise.all(setups.map((c, k) => CarView.prepare(garage, this.physics[k], k === 0 ? 0 : 1, k === 0 ? 20 : 10 - k)));
     const ground = await maps.ground(o.map);
     step('loadingMap', 0.35);
@@ -217,7 +225,7 @@ export class Session {
     const statics = new Statics(this.map);
     this.rig = new CameraRig(this.camera, this.map, statics, this.physics[0]);
     setups.forEach((c, k) => {
-      const paints = DESIGNS[c.body].paints;
+      const paints = paintsOf(c.body, this.physics[k].style);
       const view = new CarView(this.physics[k], garage, paints[(c.paint ?? 0) % paints.length], k === 0 ? 0 : 1, 2);
       scene.add(view.model.root);
       this.cars.push(view);

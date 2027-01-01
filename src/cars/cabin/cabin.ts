@@ -246,6 +246,12 @@ function dash(kit: BodyKit, c: CabinSpec, soup: Soup, fine: boolean): void {
     ]);
   }
   soup.add(fixWinding(loft(rings, { caps: true, crease: 0.6 })), c.second);
+  // De la planche au pied du pare-brise : sans ce fond, le conducteur verrait le moteur et la route sous le capot.
+  const sill = rings.map((r): V3[] => {
+    const x = c.cowl(Math.abs(r[0][1])) - 0.008;
+    return [r[1], r[0], [x, r[0][1], kit.onTop(x, r[0][1]).p[2] - 0.016]];
+  });
+  soup.addBoth(loft(sill, { closed: false, crease: 1 }), LOOK.cavity);
   // Les instruments et l'écran.
   const face: V3 = [rear + 0.0, wc[1], top - 0.045];
   if (c.dashStyle === 'retro') {

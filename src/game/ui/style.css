@@ -82,7 +82,7 @@ button.plate:hover { --plate: var(--high); }
 .sheet .paints { pointer-events: auto; width: max-content; max-width: 100%; }
 .sheet h1 { font-size: clamp(48px, 6.3vw, 104px); text-wrap: balance; }
 .sheet h1.long { font-size: clamp(44px, 5.1vw, 84px); }
-.like { color: var(--dim); font-size: 16px; }
+.like { color: var(--dim); font-size: 16px; } .like:empty { display: none; }
 .sheet .like { margin-top: 14px; }
 .sheet .warn { margin-top: 14px; max-width: 46ch; }
 .facts { display: flex; flex-wrap: wrap; gap: 14px 30px; margin-top: 26px; }

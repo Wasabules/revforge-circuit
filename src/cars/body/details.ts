@@ -30,6 +30,10 @@ export interface LampSpec {
   far?: Look;
   /** Le liseré noir autour de la glace (m). */
   rim?: number;
+  /** Une seconde teinte de glace, là où `where` est négatif. */
+  second?: { where: Field; lens: Look; far?: Look };
+  /** Deux nappes se recouvrent un peu à leur jointure : la glace de celle-ci s'arrête où `until` est positif. */
+  until?: Field;
 }
 
 /** Une optique creusée dans la tôle : parois, fond, glace. Rend la tôle qui reste. */
@@ -38,7 +42,12 @@ export function lamp(kit: BodyKit, g: Panel, knife: Field, o: LampSpec): Panel {
   if (inside.t.length === 0) return rest;
   const bezel = o.bezel ?? { color: 0x0c0d0f, rough: 0.3, metal: 0.2 };
   if (kit.lod >= 2) {
-    kit.trim(inside, o.far ? { ...o.far, glow: GLOW.farTail } : { color: 0xaab2ba, rough: 0.1, metal: 0.4, glow: GLOW.farHead });
+    const far: Look = o.far ? { ...o.far, glow: GLOW.farTail } : { color: 0xaab2ba, rough: 0.1, metal: 0.4, glow: GLOW.farHead };
+    if (o.second?.far) {
+      const [low, high] = kit.split(inside, o.second.where);
+      kit.trim(low, { ...o.second.far, glow: GLOW.farTail });
+      kit.trim(high, far);
+    } else kit.trim(inside, far);
     return rest;
   }
   const rim = o.rim ?? 0;
@@ -47,7 +56,10 @@ export function lamp(kit: BodyKit, g: Panel, knife: Field, o: LampSpec): Panel {
     kit.trim(kit.band(inside, knife, -rim, 0), LOOK.piano);
     pane = kit.keep(inside, (x, y, z) => knife(x, y, z) + rim);
   }
-  kit.out.lens.addBoth(toGeo(offset(pane, -0.0008)), o.lens ?? LENS.clear);
+  if (o.until) pane = kit.keep(pane, o.until);
+  const [low, high] = o.second ? kit.split(pane, o.second.where) : [pane, pane];
+  if (o.second) kit.out.lens.addBoth(toGeo(offset(low, -0.0008)), o.second.lens);
+  kit.out.lens.addBoth(toGeo(offset(high, -0.0008)), o.lens ?? LENS.clear);
   kit.pocket(inside, knife, o.depth, bezel, undefined);
   kit.out.trim.addBoth(toGeo(offset(inside, -o.depth)), bezel);
   return rest;
@@ -82,13 +94,48 @@ export function lightPanel(kit: BodyKit, g: Panel, depth: number, color: number,
   kit.out.trim.addBoth(toGeo(offset(g, -depth)), { color, rough: 0.3, metal: 0, glow });
 }
 
+/** Un réflecteur : un morceau de la peau repoussé vers l'intérieur de `depth(y, z)`, lisse, qui brille quand le feu s'allume. */
+export function reflector(kit: BodyKit, g: Panel, depth: (y: number, z: number) => number, look: Look, passes = kit.lod === 0 ? 2 : 1): void {
+  if (g.t.length === 0) return;
+  // Un creux de quelques centimètres demande un maillage plus fin que la tôle : chaque triangle en donne quatre, deux fois de près (`passes`).
+  let p = [...g.p], n = [...g.n], t = [...g.t];
+  for (let pass = passes; pass > 0; pass--) {
+    const mid = new Map<string, number>(), q: number[] = [];
+    const half = (a: number, b: number): number => {
+      const key = a < b ? `${a},${b}` : `${b},${a}`;
+      let k = mid.get(key);
+      if (k === undefined) {
+        k = p.length / 3;
+        for (let c = 0; c < 3; c++) {
+          p.push((p[3 * a + c] + p[3 * b + c]) / 2);
+          n.push((n[3 * a + c] + n[3 * b + c]) / 2);
+        }
+        mid.set(key, k);
+      }
+      return k;
+    };
+    for (let k = 0; k < t.length; k += 3) {
+      const [a, b, c] = [t[k], t[k + 1], t[k + 2]], ab = half(a, b), bc = half(b, c), ca = half(c, a);
+      q.push(a, ab, ca, ab, b, bc, ca, bc, c, ab, bc, ca);
+    }
+    t = q;
+  }
+  const out: number[] = [];
+  for (let k = 0; k < p.length; k += 3) {
+    const d = depth(p[k + 1], p[k + 2]);
+    out.push(p[k] - n[k] * d, p[k + 1] - n[k + 1] * d, p[k + 2] - n[k + 2] * d);
+  }
+  kit.out.trim.addBoth(creased(out, t, 1.2), look);
+}
+
 export interface GrilleSpec {
   depth: number;
   /** Les lignes du dessin, dans le plan (y, z) (ou (x, z) sur un flanc) ; coupées au bord de l'ouverture. */
   lines: [number, number][][];
   /** Où est la peau pour un point du dessin. */
   spot: (a: number, b: number) => Spot;
-  look: Look;
+  /** La matière des barreaux ; rien : la teinte de la carrosserie. */
+  look?: Look;
   /** Largeur et épaisseur des barreaux ; leur retrait sous la peau. */
   bar: [number, number];
   recess: number;
@@ -114,7 +161,11 @@ export function grille(kit: BodyKit, g: Panel, knife: Field, o: GrilleSpec): Pan
     // Les morceaux de la ligne qui sont dans l'ouverture.
     let run: Spot[] = [];
     const flush = (): void => {
-      if (run.length >= 2) kit.out.trim.addBoth(ribbon(kit.trace(run, -o.recess), run.map((s) => s.n), w, t), o.look);
+      if (run.length >= 2) {
+        const g = ribbon(kit.trace(run, -o.recess), run.map((s) => s.n), w, t);
+        if (o.look) kit.out.trim.addBoth(g, o.look);
+        else kit.out.paint.addBoth(g, { color: 0xffffff, rough: 0.4, metal: 0 });
+      }
       run = [];
     };
     for (const [a, b] of line) {
@@ -221,8 +272,10 @@ export interface MirrorSpec {
   up: number;
   back?: number;
   size?: V3;
-  /** La coque : peinte, noire, ou le bas noir. */
-  cap?: 'paint' | 'black' | 'accent';
+  /** La coque : peinte, noire, ou noire avec un dos peint (`inset`). */
+  cap?: 'paint' | 'black' | 'accent' | 'inset';
+  /** La matière d'une coque noire ; rien : un noir laqué. */
+  look?: Look;
   stalk?: number;
   square?: number;
 }
@@ -246,16 +299,20 @@ export function doorMirror(kit: BodyKit, o: MirrorSpec): void {
     }
   }
   // Le bas (sous un angle de 12°) est en plastique noir : la coupe suit une ligne du maillage.
-  const low: number[] = [];
+  const low: number[] = [], shown: number[] = [];
   const first = Math.round(seg * 0.53), last = Math.round(seg * 0.97);
   for (let j = 0; j < rings; j++) for (let k = 0; k < seg; k++) {
     const k1 = (k + 1) % seg;
-    (k >= first && k < last ? low : t).push(j * seg + k, (j + 1) * seg + k, (j + 1) * seg + k1, j * seg + k, (j + 1) * seg + k1, j * seg + k1);
+    // Le dos peint s'arrête avant le bord du miroir, qui reste noir tout autour.
+    (k >= first && k < last ? low : o.cap === 'inset' && j < Math.round(rings * 0.7) ? shown : t).push(j * seg + k, (j + 1) * seg + k, (j + 1) * seg + k1, j * seg + k, (j + 1) * seg + k1, j * seg + k1);
   }
   const m = chain(translation(c), rotZ(-0.12));
   const look: Look = { color: 0xffffff, rough: 0.4, metal: 0 };
-  const target = o.cap === 'black' ? kit.out.trim : o.cap === 'accent' ? kit.out.accent : kit.out.paint;
-  target.addBoth(fixOut(creased(p, t, 2.5), [0, 0, 0]), o.cap === 'black' ? LOOK.piano : look, { m });
+  const dark = o.cap === 'black' || o.cap === 'inset';
+  const target = dark ? kit.out.trim : o.cap === 'accent' ? kit.out.accent : kit.out.paint;
+  target.addBoth(fixOut(creased(p, t, 2.5), [0, 0, 0]), dark ? (o.look ?? LOOK.piano) : look, { m });
+  // Un dos peint est une pièce rapportée : un demi-millimètre au-dessus de la coque.
+  if (shown.length) kit.out.paint.addBoth(fixOut(creased(p.map((v) => v * 1.008), shown, 2.5), [0, 0, 0]), look, { m });
   kit.out.trim.addBoth(fixOut(creased(p, low, 2.5), [0, 0, 0]), LOOK.blackPlastic, { m });
   // Le bord et le miroir.
   const rim: V3[] = [];

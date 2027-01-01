@@ -4,13 +4,14 @@ import wasmUrl from '#revforge/revforge.wasm?url';
 import simdUrl from '#revforge/revforge-simd.wasm?url';
 import { Revforge, compileRevforge, supportsSimd, wasmBytes } from '#revforge';
 import { engineFor } from '../cars/library.ts';
+import { carries, readLink, type Refused } from '../cars/link.ts';
 import { BODY_IDS, type BodyId } from '../cars/physics.ts';
 import { DEFAULT_BINDINGS, readBindings, type Bindings } from './bindings.ts';
 import { mixOf, type GameMix } from './audio/mix.ts';
 import { SOUND_MODES, type SoundMode } from './audio/quality.ts';
 import { BREATH, RACE, SONG, type Scene as Place } from './audio/score.ts';
 import { GameSound } from './audio/sound.ts';
-import { readTunings, writeTunings } from './garage/store.ts';
+import { readTunings, tune, writeTunings, type Swap } from './garage/store.ts';
 import { Controls, type Action } from './input.ts';
 import { MapCache } from './mapCache.ts';
 import { prepareTextures } from '../maps/scene/textures.ts';
@@ -67,7 +68,7 @@ function gpuName(gl: WebGLRenderingContext | WebGL2RenderingContext): string {
 const maps: MapKey[] = [...MAPS.map((m) => m.key), ...(MAPS.length === 0 || params.has('secours') ? [SPARE.key] : [])];
 
 function restore(): Kept {
-  const options: RaceOptions = { map: maps[0], body: 'compact', engines: {}, paint: 0, paints: {}, opponents: 0, pops: 'preset', quality: 'medium', hud: 'essential', settings: { ...DEFAULT_SETTINGS, aids: { ...DEFAULT_SETTINGS.aids } } };
+  const options: RaceOptions = { map: maps[0], body: 'compact', engines: {}, paint: 0, paints: {}, styles: {}, opponents: 0, pops: 'preset', quality: 'medium', hud: 'essential', settings: { ...DEFAULT_SETTINGS, aids: { ...DEFAULT_SETTINGS.aids } } };
   let volume = 0.8, mix = mixOf(null), rumble = true, sound: SoundMode = 'auto';
   const music: MusicSettings = { volume: 0.8, race: true };
   let controls = DEFAULT_BINDINGS;
@@ -109,6 +110,7 @@ function restore(): Kept {
   if (engine) options.engines[options.body] = engine;
   // Avant les teintes par véhicule, il n'y en avait qu'une : celle de la voiture qu'on avait choisie.
   if (typeof options.paints !== 'object' || options.paints === null) options.paints = {};
+  if (typeof options.styles !== 'object' || options.styles === null) options.styles = {};
   if (!LEVELS.includes(options.hud)) options.hud = 'essential';
   const quality = params.get('quality') as Quality | null;
   if (quality && ['low', 'medium', 'high'].includes(quality)) options.quality = quality;
@@ -238,6 +240,25 @@ async function main(): Promise<void> {
       },
     },
   };
+  // Une voiture venue du simulateur, par l'adresse. Le lien s'en efface : recharger la page ne défait pas ce qu'on y a réglé depuis.
+  let arrival: Swap | Refused | null = null;
+  if (carries(location.hash)) {
+    const car = readLink(location.hash), { options } = kept;
+    history.replaceState(null, '', location.pathname + location.search);
+    if (typeof car === 'string') arrival = car;
+    else {
+      arrival = { engine: car.engine, was: engineFor(options.body, options.engines[options.body]), before: tunings.changes[car.engine] ?? {} };
+      options.body = car.body;
+      options.engines[car.body] = car.engine;
+      tune(tunings, car.engine, car.changes);
+      keepTunings();
+      keep();
+    }
+  }
+  // Un autre lien, collé dans l'adresse d'une page déjà ouverte : le navigateur ne la recharge pas de lui-même.
+  window.addEventListener('hashchange', () => {
+    if (carries(location.hash)) location.reload();
+  });
   const home = new Home({
     settings, renderer, library, garage, sound, scout: () => new SimClient(params.get('worker') !== '0'), root: $('home'), maps, options: kept.options, tunings, keepTunings,
     go: () => void start(), changed: keep, enter,
@@ -585,6 +606,7 @@ async function main(): Promise<void> {
   open = true;
   gate.open();
   showSound();
+  if (arrival) home.arrive(arrival);
 }
 
 main().catch((error: unknown) => {

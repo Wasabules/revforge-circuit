@@ -4,8 +4,8 @@
 
 Le jeu, les voitures et les cartes, du côté du code. Pour jouer, voir le [README](../README.fr.md).
 
-Six voitures, une moto, un scooter et une monoplace, une par carrosserie de Revforge, entièrement générées par du code (aucun fichier de modèle, aucune texture, aucune image) : des
-dessins originaux, sans marque ni modèle existant. Dimensions, voies, empattement, roues, garde au sol, débattements, sorties
+Sept voitures, une moto, un scooter et une monoplace, une par carrosserie de Revforge, entièrement générées par du code (aucun fichier de modèle, aucune texture, aucune image) : des
+dessins faits pour le jeu, sans marque ; la berline a les proportions d'une familiale des années 90. Dimensions, voies, empattement, roues, garde au sol, débattements, sorties
 d'échappement et place du conducteur viennent de la bibliothèque (`RevforgeVehicle.mount`, les sources du son, le préréglage).
 
 ## Lancer
@@ -37,7 +37,9 @@ reconstruire depuis le dépôt d'à côté, dans une copie (rien n'est écrit ch
   tendues (`sheets.ts`), puis découpées par des fonctions de l'espace (`panel.ts`) : portes, vitres, optiques, passages de roue. Les
   normales viennent de F : les reflets passent d'une tôle à l'autre. `arch.ts` tire le passage de roue de la physique (le plus petit qui
   laisse passer la roue sur tout son débattement et tout son braquage). `details.ts` : optiques, calandres, rétroviseurs, poignées…
-- `src/cars/designs` : les six dessins, un fichier chacun.
+- `src/cars/designs` : les sept dessins, un fichier chacun. Un dessin peut avoir plusieurs présentations (`styles`) : la berline en a trois, la normale, la
+  sport et celle de record (`sedan-record.ts`), que son préréglage impose (`ownStyle`, `physics.ts`) avec ses propres teintes et un toit plus bas
+  (`LOWERED`). `kit.refine` resserre le maillage là où passe une découpe, et seulement là.
 - `src/cars/open` : la moto, le scooter, leur pilote et la monoplace, sans tôlerie à découper : des volumes assemblés autour du montage. Le pilote est un squelette de
   plus, posé sur ce que la physique dit de lui (buste, pied à terre, guidon) ; ses coudes et ses genoux se calculent. Après une chute, un pantin le remplace.
   Les deux-roues partagent leurs os (`bikeBones`) et leur pilote ; `Perch` dit où il est assis, combien il se tient droit. `isTwoWheeler`
@@ -95,12 +97,17 @@ carte, par carrosserie et par moteur, à part pour une voiture réglée.
 préréglage (`Changes`) : revenir à l'origine, c'est les effacer, et un préréglage qui change emporte ce qu'on n'a pas touché. `settingsOf` dit quels
 réglages ont un objet sur ce moteur, `valuesOf` et `boundsOf` lesquelles de leurs valeurs ; `coherent` ramène une configuration qui n'existe pas à
 celle qui existe. `carJson` est le seul endroit qui fait le JSON que lit la bibliothèque : `CarSetup.tuning` y passe pour la physique, `readPhysics`
-pour le dessin (jantes, sorties, moteur), et le son se fait des octets du véhicule, donc de la même voiture. Pneus, carrosserie et électrique n'y
-sont pas.
+pour le dessin (jantes, sorties, moteur), et le son se fait des octets du véhicule, donc de la même voiture. Une voiture
+sans pneus à elle (`tyre: 'body'`) a ceux de sa carrosserie ; carrosserie et électrique n'y sont pas.
 
 L'écran (`src/game/ui/tuning.ts`, ses textes dans `tuningTexts.ts`) s'ouvre de l'accueil. Sa fiche est mesurée, dans un worker (`src/game/garage`) :
 `measure.ts` fait rouler la voiture, pied au plancher, sur le châssis de référence de la bibliothèque. Les réglages (par préréglage) et les voitures
 gardées sous un nom sont dans `localStorage` (`revforge-circuit.tuning`) ; `store.ts` relit tout champ par champ et laisse ce qu'il ne comprend pas.
+
+Une voiture du simulateur se monte par son lien de partage : dans l'adresse (`jeu.html#m=…`, ce que fait le bouton « Conduire dans le jeu 3D » du site),
+ou collé dans « Mes voitures ». `src/cars/link.ts` le lit et part du préréglage de cette carrosserie où il y a le moins à changer : un préréglage
+revient donc tel quel. Il ne reste de l'état au départ que ce qui n'est pas « une nuit dehors », le défaut du site, et des pneus que ce qui n'est pas
+« toutes saisons ». `tests/liens.json` garde des liens écrits et relus par le simulateur lui-même ; à refaire s'il gagne un réglage.
 
 ## Le budget
 
@@ -133,6 +140,10 @@ ou quatre) :
 | Rétro | 1 | 66 704 | 7 | 6928 | 17288 | 31782 | 1598 | 9108 | 60738 | 2.7 Mo |
 | Rétro | 2 | 23 850 | 4 | 2264 | 9036 | 12124 | 426 | 0 | 21467 | 1.0 Mo |
 | Rétro | 3 | 6 776 | 4 | 980 | 4460 | 1136 | 200 | 0 | 7223 | 0.3 Mo |
+| Berline | 0 | 317 806 | 7 | 76950 | 85804 | 120324 | 11750 | 22978 | 255970 | 12.5 Mo |
+| Berline | 1 | 78 116 | 7 | 11400 | 26868 | 26570 | 3288 | 9990 | 70101 | 3.0 Mo |
+| Berline | 2 | 25 862 | 4 | 5192 | 10174 | 9984 | 512 | 0 | 22266 | 1.0 Mo |
+| Berline | 3 | 6 742 | 4 | 2516 | 2862 | 1136 | 228 | 0 | 6823 | 0.3 Mo |
 | Moto | 0 | 71 454 | 5 | 7352 | 22492 | 40840 | 770 | 0 | 52712 | 2.5 Mo |
 | Moto | 1 | 26 309 | 5 | 2594 | 7764 | 15678 | 273 | 0 | 22517 | 1.0 Mo |
 | Moto | 2 | 12 631 | 5 | 916 | 4488 | 7150 | 77 | 0 | 12927 | 0.6 Mo |
@@ -262,6 +273,14 @@ circuit. Ses rampes et sa cuvette (`relief.ts`) sont des profils par morceaux aj
 distance ; `build.ts` les dessine aux mêmes nœuds. `objects.ts` pose les objets, dont les quatre genres de la carte (quille, ballon, carton, domino). Une boule
 de contact par arête ne suffit pas à un domino : il lui faut une assise de quatre coins, et peu des frottements qui endorment les objets lents
 (`PropShape.settle`), sans quoi la chaîne cale.
+
+La Grande Droite (`src/maps/record`) a 6 km d'enrobé sur l'axe x, larges de 22 m et sans pente, et une boucle de demi-tour à chaque bout ; `plan.ts` en
+donne toutes les cotes. Chaque sens a sa zone chronométrée, de 4 000 à 4 500 m de son départ, puis 1 500 m pour s'arrêter. Le premier tracé est le tour
+entier, aller et retour ; les deux autres, ouverts, n'ont que les deux portes d'une zone : le 500 m lancé. Les deux sens se touchant, `rescue` reçoit le cap
+de la voiture pour la reposer dans le sien. Rien de dur n'est à moins de 25 m du bord : bornes, balises et panneaux ne sont que du dessin. La plaine étant
+plate, ses hauteurs sont à une maille de 16 m, 170 Ko pour 7 km. L'horizon (`horizon.ts`) est un anneau qui s'écarte du segment de la piste, et non de son
+milieu, découpé en secteurs pour n'en dessiner que ce qu'on regarde ; le sol et lui sont plus longs que ce que le ciel laisse voir, d'où `deepen`
+(`scene/deep.ts`) sur leurs matières. `tests/cartes-record.test.ts` tient les cotes, le dégagement et le tour au volant.
 
 Les cartes de nuit (`ville`, `port` ; `src/maps/scene/night.ts`) n'ajoutent aucune lumière three : `lamps.ts` cuit une fois, en plan, ce que les réverbères
 (et la lune) versent au sol, murs compris, et toutes les matières la lisent à leur place, voitures comprises (`MapScene.adopt`). `mirror.ts` rend dans une

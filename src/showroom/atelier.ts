@@ -1,7 +1,7 @@
 // Une page d'atelier : une carrosserie nue sous un éclairage simple, pour juger les surfaces.
 import * as THREE from 'three';
 import { loadLibrary, readPhysics } from '../cars/library.ts';
-import type { BodyId } from '../cars/physics.ts';
+import { styled, type BodyId } from '../cars/physics.ts';
 import { DESIGNS } from '../cars/designs/index.ts';
 import { CarModel, Garage } from '../cars/car.ts';
 import { ContactShadow, StudioFloor, studioBackdrop, studioEnvironment, studioLights } from './studio.ts';
@@ -20,7 +20,7 @@ scene.environment = studioEnvironment(renderer);
 const lib = await loadLibrary(new URL('../../vendor/revforge/revforge.wasm', import.meta.url));
 const { physics } = readPhysics(lib, id, q.get('engine') ?? undefined);
 const garage = new Garage();
-const car = new CarModel(physics, garage, { lod: Number(q.get('lod') ?? 0) as 0, shadowLod: 0, paint: { ...DESIGNS[id].paints[Number(q.get('paint') ?? 0)] } });
+const car = new CarModel(styled(physics, Number(q.get('style') ?? 0)), garage, { lod: Number(q.get('lod') ?? 0) as 0, shadowLod: 0, paint: { ...DESIGNS[id].paints[Number(q.get('paint') ?? 0)] } });
 car.setPose([physics.offset[0], 0, physics.offset[2]], [1, 0, 0, 0]);
 scene.add(car.root);
 const mode = q.get('mode') ?? 'paint';

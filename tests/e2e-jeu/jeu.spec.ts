@@ -29,7 +29,7 @@ test('choisir, rouler dix secondes au clavier, changer de caméra, de voiture et
   const errors = watch(page);
   await openGame(page, 'jeu.html?secours&nopause=1&quality=low');
   await page.locator('.to-cars').click();
-  await expect(page.locator('.card')).toHaveCount(31);
+  await expect(page.locator('.card')).toHaveCount(33);
   // Une famille, puis le suivant au clavier : la fiche suit.
   await page.locator('[data-family="two_wheels"]').click();
   await expect(page.locator('.card')).toHaveCount(4);

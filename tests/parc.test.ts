@@ -35,11 +35,12 @@ test('le montage d’origine de chaque véhicule, lu d’avance, est celui de la
   expect(JSON.parse(readFileSync(DRAWN, 'utf8'))).toEqual(now);
 }, 60_000);
 
-test('chaque véhicule est dans une famille, nommé dans les deux langues, avec ce dont il s’inspire', () => {
+test('chaque véhicule est dans une famille, nommé dans les deux langues, et ce dont il s’inspire tient dans une phrase', () => {
   expect(VEHICLES.map((v) => v.id).sort()).toEqual([...ENGINES].sort());
   for (const v of VEHICLES) {
     expect(FAMILIES, v.id).toContain(v.family);
-    expect(v.like.length, v.id).toBeGreaterThan(3);
+    // Un véhicule peut ne citer personne : sa fiche n'a alors pas cette ligne.
+    if (v.like !== undefined) expect(v.like.length, v.id).toBeGreaterThan(3);
     for (const lang of ['en', 'fr'] as const) expect(vehicleName(v.id, lang), v.id).not.toBe(v.id);
   }
   for (const lang of ['en', 'fr'] as const) expect(new Set(VEHICLES.map((v) => vehicleName(v.id, lang))).size).toBe(VEHICLES.length);

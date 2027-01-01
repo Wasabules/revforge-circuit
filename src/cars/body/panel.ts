@@ -123,6 +123,64 @@ export function orient(g: Panel): void {
   g.t = out;
 }
 
+/**
+ * La même tôle, ses arêtes ramenées sous `size` là où `where` le demande (le milieu d'une arête et sa longueur : une découpe qui en passe plus loin ne
+ * la coupe pas) : une découpe plus petite que le pas du maillage perdrait ses coins. Une
+ * arête se coupe pareil pour ses deux triangles, donc rien ne s'ouvre ; ses nouveaux points sont posés sur la surface.
+ */
+export function refine(g: Panel, f: Field, where: (x: number, y: number, z: number, edge: number) => boolean, size: number): Panel {
+  const out: Panel = { p: [...g.p], n: [...g.n], t: g.t, cut: [...g.cut] };
+  const { p, n } = out;
+  for (let pass = 0; pass < 5; pass++) {
+    const nv = out.cut.length, split = new Map<number, number>(), t: number[] = [];
+    const middle = (i: number, j: number): number => {
+      const key = i < j ? i * nv + j : j * nv + i;
+      const known = split.get(key);
+      if (known !== undefined) return known;
+      let x = (p[3 * i] + p[3 * j]) / 2, y = (p[3 * i + 1] + p[3 * j + 1]) / 2, z = (p[3 * i + 2] + p[3 * j + 2]) / 2;
+      const edge = Math.sqrt(d2(p, i, j));
+      if (edge <= size || !where(x, y, z, edge)) {
+        split.set(key, -1);
+        return -1;
+      }
+      const m: number[] = [0, 0, 0];
+      for (let it = 0; it < 3; it++) {
+        const v = f(x, y, z);
+        if (Math.abs(v) < 2e-6) break;
+        gradient(f, x, y, z, m, 0);
+        const h = 1e-4, slope = (f(x + m[0] * h, y + m[1] * h, z + m[2] * h) - v) / h || 1;
+        const s = Math.max(-0.01, Math.min(0.01, -v / slope));
+        x += m[0] * s; y += m[1] * s; z += m[2] * s;
+      }
+      gradient(f, x, y, z, m, 0);
+      p.push(x, y, z);
+      n.push(m[0], m[1], m[2]);
+      out.cut.push(out.cut[i] && out.cut[j]);
+      split.set(key, out.cut.length - 1);
+      return out.cut.length - 1;
+    };
+    for (let k = 0; k < out.t.length; k += 3) {
+      let [a, b, c] = [out.t[k], out.t[k + 1], out.t[k + 2]];
+      let ab = middle(a, b), bc = middle(b, c), ca = middle(c, a);
+      const count = (ab >= 0 ? 1 : 0) + (bc >= 0 ? 1 : 0) + (ca >= 0 ? 1 : 0);
+      if (count === 0) t.push(a, b, c);
+      else if (count === 3) t.push(a, ab, ca, ab, b, bc, ca, bc, c, ab, bc, ca);
+      else {
+        // Un tour du triangle met l'arête entière (ou la seule coupée) en `ca` (ou en `ab`).
+        while (count === 1 ? ab < 0 : ca >= 0) [a, b, c, ab, bc, ca] = [b, c, a, bc, ca, ab];
+        if (count === 1) t.push(a, ab, c, ab, b, c);
+        else if (d2(p, a, bc) <= d2(p, ab, c)) t.push(ab, b, bc, a, ab, bc, a, bc, c);
+        else t.push(ab, b, bc, a, ab, c, ab, bc, c);
+      }
+    }
+    const done = out.cut.length === nv;
+    out.t = t;
+    if (done) break;
+  }
+  orient(out);
+  return out;
+}
+
 const copyVertex = (from: Panel, i: number, to: Panel): number => {
   to.p.push(from.p[3 * i], from.p[3 * i + 1], from.p[3 * i + 2]);
   to.n.push(from.n[3 * i], from.n[3 * i + 1], from.n[3 * i + 2]);

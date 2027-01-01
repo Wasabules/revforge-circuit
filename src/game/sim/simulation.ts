@@ -288,7 +288,7 @@ export class Simulation {
     const x = Number.isFinite(b[0]) ? b[0] : this.map.spawns[0].position[0], y = Number.isFinite(b[1]) ? b[1] : this.map.spawns[0].position[1];
     // Un pilote revient sur son tracé à lui : le retour de la carte peut en viser un autre, trop loin, où il serait aussitôt perdu de nouveau.
     const driver = k === 0 ? this.auto : s.driver;
-    const back = this.map.rescue(x, y);
+    const back = this.map.rescue(x, y, s.car.heading);
     const p = driver ? driver.home(x, y) : { x: back.position[0], y: back.position[1], heading: back.heading };
     const c = Math.cos(p.heading), n = Math.sin(p.heading);
     let px = p.x, py = p.y;
@@ -331,7 +331,7 @@ export class Simulation {
   private remount(k: number): void {
     const s = this.seats[k], b = s.car.body, p = b.position;
     s.roof = s.still = 0;
-    const back = this.map.rescue(p[0], p[1]);
+    const back = this.map.rescue(p[0], p[1], s.car.heading);
     const far = Math.hypot(back.position[0] - p[0], back.position[1] - p[1]);
     const g = this.map.ground(p[0], p[1], this.under);
     const again = s.raised !== null && Math.hypot(s.raised[0] - p[0], s.raised[1] - p[1]) < REMOUNT_AGAIN;

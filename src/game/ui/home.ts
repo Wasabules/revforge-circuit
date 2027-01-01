@@ -2,20 +2,21 @@
 // se construisent pendant qu'on choisit : le départ est prêt.
 import type * as THREE from 'three';
 import type { Revforge } from '#revforge';
-import type { BodyId, CarPhysics } from '../../cars/physics.ts';
-import { DESIGNS } from '../../cars/designs/index.ts';
+import { ownStyle, styled, type BodyId, type CarPhysics } from '../../cars/physics.ts';
+import { DESIGNS, paintsOf } from '../../cars/designs/index.ts';
 import type { PaintSpec } from '../../cars/materials.ts';
 import { engineFor, presetOf } from '../../cars/library.ts';
 import { SECTION_IDS, baseOf, carKey, changedIn, configOf, isTuned, type CarConfig, type Changes } from '../../cars/tuning.ts';
 import { SOURCES } from '../../links.ts';
+import type { Refused } from '../../cars/link.ts';
 import { Bench } from '../garage/bench.ts';
 import { VEHICLES, vehicleName, vehicleOf, type Vehicle } from '../garage/fleet.ts';
 import type { Figures } from '../garage/measure.ts';
-import type { SavedCar, Tunings } from '../garage/store.ts';
+import { tune, type SavedCar, type Swap, type Tunings } from '../garage/store.ts';
 import type { MapKey } from '../maps.ts';
 import type { GameGarage } from '../render/garage.ts';
 import { Parade, type Entry, type Stage } from '../render/parade.ts';
-import { drawPhysics, keepPhysics, knownPhysics, type RaceOptions } from '../session.ts';
+import { drawPhysics, keepPhysics, knownPhysics, styleOf, type RaceOptions } from '../session.ts';
 import type { Scene } from '../audio/score.ts';
 import { sourcesOf } from '../bindings.ts';
 import type { GameSound } from '../audio/sound.ts';
@@ -89,7 +90,10 @@ export class Home {
       engine: () => this.engine,
       changes: () => this.changes,
       put: (changes) => this.tune(changes),
-      wear: (car) => this.load(car),
+      wear: (car) => {
+        const swap = this.load(car);
+        return () => this.unload(swap);
+      },
       saved: () => d.tunings.saved,
       keep: d.keepTunings,
       physics: () => this.parade.physics ?? this.read(),
@@ -175,15 +179,15 @@ export class Home {
   private get figures(): Figures | 'failed' | undefined {
     return this.failed.has(this.key) ? 'failed' : this.bench.figures(this.engine, this.changes);
   }
-  private paints(body: BodyId = this.o.body): readonly PaintSpec[] {
-    return DESIGNS[body].paints;
+  private paints(body: BodyId = this.o.body, engine = this.engine): readonly PaintSpec[] {
+    return paintsOf(body, ownStyle(engine));
   }
   private get paint(): PaintSpec {
     return this.paints()[this.o.paint % this.paints().length];
   }
   /** La teinte qu'on a donnée à ce véhicule, ou la sienne. */
   private paintOf(v: Vehicle): number {
-    return (this.o.paints[v.id] ?? v.paint) % this.paints(v.body).length;
+    return (this.o.paints[v.id] ?? v.paint) % this.paints(v.body, v.id).length;
   }
 
   /** La physique d'une voiture ; des réglages gardés que la bibliothèque refuserait s'oublient, et la voiture reste d'origine. */
@@ -202,7 +206,7 @@ export class Home {
   /** Ce que le tunnel en montre et en fait entendre : ce moteur, réglé comme il l'est, sur ses pneus de route. */
   private entry(physics: CarPhysics): Entry {
     const { body, pops } = this.o, f = this.figures;
-    return { physics, paint: this.paint, setup: { body, engine: this.engine, tuning: this.changes, pops: pops === 'preset' ? undefined : pops }, pull: pullOf(f && f !== 'failed' ? f.hundredS : 12) };
+    return { physics: styled(physics, styleOf(this.o)), paint: this.paint, setup: { body, engine: this.engine, tuning: this.changes, pops: pops === 'preset' ? undefined : pops }, pull: pullOf(f && f !== 'failed' ? f.hundredS : 12) };
   }
 
   /** Un autre véhicule : celui d'avant s'en va, il arrive. */
@@ -225,7 +229,7 @@ export class Home {
     if (!this.visible) return;
     const near = this.screen === 'cars' ? this.reel.near() : [];
     // Un voisin réglé se construirait ici, et figerait l'image : il attendra qu'on le demande.
-    const cars = near.filter((v) => !isTuned(this.d.tunings.changes[v.id]) || knownPhysics(carKey(v.id, this.d.tunings.changes[v.id]))).map((v) => this.read(v.body, v.id));
+    const cars = near.filter((v) => !isTuned(this.d.tunings.changes[v.id]) || knownPhysics(carKey(v.id, this.d.tunings.changes[v.id]))).map((v) => styled(this.read(v.body, v.id), styleOf(this.o, v.body, v.id)));
     for (const p of cars) void this.d.garage.load(p, 2, 2).catch((error: unknown) => console.warn(error));
     this.d.garage.retain([...this.parade.cars, ...cars]);
   }
@@ -239,20 +243,33 @@ export class Home {
   }
 
   private write(engine: string, changes: Changes): void {
-    if (isTuned(changes)) this.d.tunings.changes[engine] = changes;
-    else delete this.d.tunings.changes[engine];
+    tune(this.d.tunings, engine, changes);
     this.d.keepTunings();
   }
 
   /** Une voiture enregistrée prend la place de celle qu'on regarde. */
-  private load(car: SavedCar): void {
-    const engine = engineFor(car.body, car.engine);
+  private load(car: Omit<SavedCar, 'name'>): Swap {
+    const engine = engineFor(car.body, car.engine), swap = { engine, was: this.engine, before: this.d.tunings.changes[engine] ?? {} };
+    this.put(engine, { ...car.changes });
+    return swap;
+  }
+  /** Tout revient : la voiture qu'on regardait, et ce qui était réglé sur celle qui l'a remplacée. */
+  private unload({ engine, was, before }: Swap): void {
+    if (engine !== was) this.write(engine, before);
+    this.put(was, engine === was ? before : this.d.tunings.changes[was] ?? {});
+  }
+  private put(engine: string, changes: Changes): void {
     if (engine === this.engine) {
-      this.tune({ ...car.changes });
+      this.tune(changes);
       return;
     }
-    this.write(engine, { ...car.changes });
+    this.write(engine, changes);
     this.choose(vehicleOf(engine));
+  }
+  /** Ce qu'a donné le lien du simulateur que portait l'adresse : l'écran de réglages s'ouvre, et le dit. */
+  arrive(by: Swap | Refused): void {
+    this.openTuner();
+    this.tuner.arrived(typeof by === 'string' ? by : () => this.unload(by));
   }
 
   private openTuner(): void {
@@ -458,6 +475,22 @@ export class Home {
       b.style.setProperty('--b', hex(paint.accent ?? paint.color));
       b.setAttribute('aria-label', `${t('paint')} ${k + 1}`);
     });
+    const { styles } = DESIGNS[v.body];
+    if (styles && ownStyle(v.id) === undefined) {
+      const shells = add('div', 'seg', row);
+      shells.setAttribute('role', 'group');
+      shells.setAttribute('aria-label', t('style'));
+      styles.forEach((id, k) => {
+        // Une carrosserie réservée à un préréglage ne se choisit pas.
+        if (id === 'record') return;
+        const b = button('', shells, t(`style.${id}`), () => {
+          this.o.styles[v.id] = k;
+          for (const x of shells.querySelectorAll('button')) x.setAttribute('aria-pressed', String(x === b));
+          void this.parade.wear(this.entry(this.parade.physics ?? this.read()));
+          this.d.changed();
+        }, styleOf(this.o) === k);
+      });
+    }
     if (this.screen === 'home') {
       const tune = button('tune-open', row, t('tune.open'), () => this.openTuner());
       const base = baseOf(presetOf(this.engine)), { config } = this;

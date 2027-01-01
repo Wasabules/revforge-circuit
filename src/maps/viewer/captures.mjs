@@ -18,6 +18,7 @@ const VIEWS = {
   foret: ['compact', ['depart', 12, {}], ['gue', 1915, {}], ['sous-bois', 1180, {}]],
   ville: ['coupe', ['boulevard', 60, { back: 7, up: 2.2 }], ['paves', 650, { back: 7, up: 2.2 }], ['verriers', 1560, { back: 7, up: 2 }], ['place', null, { at: [403, 397, -1.55], back: 7, up: 2.8 }], ['tunnel', 1660, { back: 7, up: 2 }], ['quai', 2350, { back: 7, up: 2 }], ['horloge', 1420, { back: 7, up: 2.2 }]],
   bac: ['supercar', ['place', null, { at: [0, 36, 1.5708], back: 9, up: 3 }]],
+  record: ['supercar', ['depart', 2, { back: 8, up: 2.2 }], ['milieu', 2480, { back: 8, up: 2.2 }], ['zone', 3880, { back: 9, up: 2.4 }], ['freinage', 4960, { back: 8, up: 2.2 }], ['boucle', 6240, { back: 8, up: 2.6 }], ['retour', 6700, { back: 8, up: 2.2 }]],
   port: ['supercar', ['depart', 20, { back: 8, up: 2.4 }], ['conteneurs', 190, { back: 8, up: 2.4 }], ['tremplin', 555, { back: 9, up: 2.6 }], ['hangar', 1085, { back: 9, up: 2.4 }], ['quai', 1500, { back: 9, up: 2.4 }]],
 };
 mkdirSync(out, { recursive: true });

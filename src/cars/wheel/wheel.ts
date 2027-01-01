@@ -7,7 +7,7 @@ import { drape, flange, keep, toGeo } from '../body/panel.ts';
 import type { Lod } from '../body/kit.ts';
 import { tyreProfile } from './tyre.ts';
 
-export type RimStyle = 'cover' | 'doubleSpoke' | 'flow' | 'turbineY' | 'steel' | 'slots';
+export type RimStyle = 'cover' | 'doubleSpoke' | 'flow' | 'turbineY' | 'steel' | 'slots' | 'star' | 'moon';
 
 export interface WheelSpec {
   radius: number;
@@ -194,6 +194,24 @@ export function buildWheel(soup: Soup, w: WheelSpec, lod: Lod, spin: SoupOptions
     }, lod === 0 ? 112 : lod === 1 ? 56 : 28, lod === 0 ? 14 : lod === 1 ? 9 : 5, 0.012);
     soup.add(h.face, w.face, spin).add(h.wall, w.body, spin);
     soup.add(revolve([[0.001, yc - 0.01], [hubR * 1.4, yc - 0.01], [rim - 0.03, yc - 0.03]], 24, { crease: 1 }), { color: 0x0c0c0d, rough: 0.6, metal: 0.3 }, spin);
+  } else if (w.style === 'moon') {
+    // Un disque plein, à peine bombé, vissé au bord : l'air n'y trouve rien à brasser.
+    soup.add(revolve([[rim - 0.002, hw - 0.012], [rim - 0.006, hw - 0.003], [rim * 0.8, hw + 0.004], [rim * 0.45, hw + 0.009], [0.001, hw + 0.011]], lod === 0 ? 64 : lod === 1 ? 32 : 16, { crease: 0.8 }), w.face, spin);
+    if (lod === 0) for (let k = 0; k < 6; k++) {
+      const a = (2 * Math.PI * (k + 0.5)) / 6;
+      soup.add(cylinder(polar(rim - 0.022, a, hw - 0.004), polar(rim - 0.022, a, hw + 0.0045), 0.008, 10), LOOK.darkSteel, spin);
+    }
+  } else if (w.style === 'star') {
+    // Cinq larges branches d'un seul voile bombé, percé près du bord de cinq ouvertures qui se ferment vers le moyeu.
+    const h = holed((r) => mix(yc + 0.004, yr - 0.002, Math.pow(r / r1, 1.8)) + 0.005 * Math.exp(-(((r / r1 - 0.45) / 0.18) ** 2)), 0.0, r1, (r, a) => {
+      const t = (((a + 2 * Math.PI) % ((2 * Math.PI) / 5)) - Math.PI / 5) * r;
+      // L'ouverture : un triangle arrondi, sa base vers le bord.
+      const u = (r / rim - 0.52) / 0.38, round = 0.011;
+      const half = rim * (0.05 + 0.24 * Math.max(0, Math.min(1, u)) ** 0.9) - round;
+      const d = (Math.abs(u - 0.5) - 0.5) * 0.38 * rim + round, e = Math.abs(t) - half;
+      return Math.hypot(Math.max(d, 0), Math.max(e, 0)) + Math.min(Math.max(d, e), 0) - round;
+    }, lod === 0 ? 140 : lod === 1 ? 60 : 32, lod === 0 ? 22 : lod === 1 ? 10 : 6, 0.02);
+    soup.add(h.face, w.face, spin).add(h.wall, w.face, spin);
   } else {
     const steel = w.style === 'steel';
     const n = steel ? 12 : 14;
@@ -209,18 +227,19 @@ export function buildWheel(soup: Soup, w: WheelSpec, lod: Lod, spin: SoupOptions
     soup.add(h.face, w.face, spin).add(h.wall, w.body, spin);
   }
   // Le moyeu de la jante, les écrous, le cache.
-  if (w.style !== 'cover') {
-    const hy = w.style === 'steel' || w.style === 'slots' ? yc + 0.006 : yc;
+  const closed = w.style === 'cover' || w.style === 'moon';
+  if (!closed) {
+    const hy = w.style === 'steel' || w.style === 'slots' ? yc + 0.006 : w.style === 'star' ? yc + 0.005 : yc;
     soup.add(revolve([[hubR, w.et - 0.004], [hubR, hy - 0.004], [hubR - 0.006, hy + 0.001], [0.034, hy + 0.001], [0.032, hy - 0.004]], lod === 0 ? 40 : 20, { crease: 0.5 }), w.face, spin);
     if (w.centerLock) {
       soup.add(revolve([[0.034, hy], [0.034, hy + 0.02], [0.028, hy + 0.026], [0.012, hy + 0.026], [0.01, hy + 0.018], [0.001, hy + 0.018]], 6, { crease: 0.3 }), w.cap ?? LOOK.darkAlloy, spin);
     } else {
       soup.add(revolve([[0.032, hy - 0.004], [0.031, hy + 0.003], [0.024, hy + 0.006], [0.001, hy + 0.0065]], lod === 0 ? 32 : 16, { crease: 0.6 }), w.cap ?? LOOK.piano, spin);
     }
-  } else {
+  } else if (w.style === 'cover') {
     soup.add(revolve([[0.03, hw - 0.002], [0.028, hw + 0.006], [0.001, hw + 0.008]], 24, { crease: 0.6 }), w.cap ?? LOOK.darkAlloy, spin);
   }
-  if (lod === 0 && !w.centerLock && w.style !== 'cover') {
+  if (lod === 0 && !w.centerLock && !closed) {
     for (let k = 0; k < w.bolts; k++) {
       const a = (2 * Math.PI * (k + 0.5)) / w.bolts;
       soup.add(cylinder(polar(0.053, a, yc - 0.006), polar(0.053, a, yc + 0.011), 0.0095, 6), LOOK.darkSteel, spin);

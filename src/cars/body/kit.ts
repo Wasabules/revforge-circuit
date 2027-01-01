@@ -7,7 +7,7 @@ import { GLOW, LOOK, Soup, type Look } from '../kit/soup.ts';
 import type { CarPhysics } from '../physics.ts';
 import type { V3 } from '../kit/vec.ts';
 import { archDistance, archOf, type Arch } from './arch.ts';
-import { borders, flange, gradient, hit, keep, mirrorPanel, offset, slab, split, toGeo, type Panel } from './panel.ts';
+import { borders, flange, gradient, hit, keep, mirrorPanel, offset, refine, slab, split, toGeo, type Panel } from './panel.ts';
 import { buildField, type ShapeSpec } from './shape.ts';
 import { corner, endSheet, sideSheet, topAt, topSheet, type SheetLines } from './sheets.ts';
 
@@ -61,6 +61,8 @@ export class BodyKit {
     readonly lod: Lod,
     /** Une grande carrosserie plate se contente d'un pas plus large. */
     stepScale = 1,
+    /** Le jeu de plus au-dessus des roues avant et arrière (m). */
+    archRoom: readonly [number, number] = [0, 0],
   ) {
     // L'aile couvre le pneu : sa tôle reste dehors du flanc, d'un peu plus que le retour.
     for (const f of shape.lower.flares ?? []) f.target = physics.width / 2 - 0.0015;
@@ -68,8 +70,12 @@ export class BodyKit {
     const step = STEPS[lod] * (lod <= 1 ? stepScale : 1);
     // De loin, les rangées n'ont plus à suivre les arêtes : les normales suffisent.
     const thin = (r: Fn[]): Fn[] => (lod <= 0 ? r : lod === 1 ? r.filter((_, k) => k % 2 === 0) : lod === 2 ? r.filter((_, k) => k % 4 === 0) : []);
-    this.lines = { ...lines, rows: thin(lines.rows), frontRows: thin(lines.frontRows), rearRows: thin(lines.rearRows), step, frontCorner: corner(lines.edge, lines.frontEdge, physics.axleX[0] + 0.5), rearCorner: corner(lines.edge, lines.rearEdge, physics.axleX[1] - 0.2) };
-    this.arches = [archOf(physics, 0), archOf(physics, 1)];
+    const inset = lines.cornerInset ?? 0;
+    this.lines = {
+      ...lines, rows: thin(lines.rows), frontRows: thin(lines.frontRows), rearRows: thin(lines.rearRows), step,
+      frontCorner: corner(lines.edge, lines.frontEdge, physics.axleX[0] + 0.5) - inset, rearCorner: corner(lines.edge, lines.rearEdge, physics.axleX[1] - 0.2) + inset,
+    };
+    this.arches = [archOf(physics, 0, archRoom[0]), archOf(physics, 1, archRoom[1])];
     this.archDist = [archDistance(this.arches[0]), archDistance(this.arches[1])];
     this.fine = lod <= 1;
     // Le bord, tabulé une fois.
@@ -110,6 +116,11 @@ export class BodyKit {
   split(g: Panel, knife: Field, gap = 0): [Panel, Panel] {
     // Les découpes fines n'ont plus de sens de loin : le jour se ferme.
     return split(g, this.F, knife, this.lod >= 2 ? 0 : gap > 0.0018 ? gap + 0.0012 : gap);
+  }
+  /** Resserre le maillage le long de ces découpes, pour que leurs coins restent nets. */
+  refine(g: Panel, ...knives: Field[]): Panel {
+    // De loin aussi : une découpe plus petite qu'une maille, sans aucun point dedans, passerait inaperçue, et la voiture perdrait ses feux.
+    return refine(g, this.F, (x, y, z, edge) => knives.some((k) => Math.abs(k(x, y, z)) < edge * 0.75), [0.016, 0.04, 0.07, 0.13][this.lod]);
   }
   keep(g: Panel, knife: Field): Panel {
     return keep(g, this.F, knife);

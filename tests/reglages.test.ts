@@ -39,20 +39,23 @@ describe.runIf(near)('comme dans le dépôt de Revforge', () => {
     turboSize: ['kTurboSizes', 'TURBO_SIZES'], turboRelease: ['kReleases', 'RELEASES'], antiLag: ['kAntiLags', 'ANTI_LAGS'], turboLayout: ['kTurboLayouts', 'TURBO_LAYOUTS'], superchargerKind: ['kSuperchargers', 'SUPERCHARGER_KINDS'],
     boostControl: ['kBoostControls', 'BOOST_CONTROLS'], intercooler: ['kIntercoolers', 'INTERCOOLERS'], revLimiter: ['kRevLimiters', 'REV_LIMITERS'], tractionControl: ['kTractions', 'TRACTION_CONTROLS'], exhaust: ['kExhausts', 'EXHAUSTS'],
     headers: ['kHeaders', 'HEADERS'], routing: ['kRoutings', 'ROUTINGS'], pops: ['kPops', 'POPS'], boxKind: ['kGearboxes', 'BOX_KINDS'], boxFamily: ['kFamilies', 'BOX_FAMILIES'], boxTeeth: ['kTeeth', 'BOX_TEETH'], boxFlywheel: ['kFlywheels', 'BOX_FLYWHEELS'],
-    drive: ['kDrives', 'DRIVES'], placement: ['kPlacements', 'PLACEMENTS'], insulation: ['kInsulations', 'INSULATIONS'], startTemp: ['kStartTemps', 'START_TEMPS'], oilGrade: ['kOilGrades', 'OIL_GRADES'],
+    drive: ['kDrives', 'DRIVES'], placement: ['kPlacements', 'PLACEMENTS'], insulation: ['kInsulations', 'INSULATIONS'], tyre: ['kTyres', 'TYRES'], startTemp: ['kStartTemps', 'START_TEMPS'], oilGrade: ['kOilGrades', 'OIL_GRADES'],
   };
   /** Ce que la bibliothèque lit et que le jeu ne montre pas : le réducteur d'une électrique. */
   const APART: Partial<Record<ChoiceKey, string[]>> = { boxKind: ['reducer'] };
+  /** Ce que le jeu ajoute : les pneus de la carrosserie, qu'un fichier dit en n'en disant rien. */
+  const ADDED: Partial<Record<ChoiceKey, string[]>> = { tyre: ['body'] };
 
   test.each(Object.keys(CHOICES) as ChoiceKey[])('%s a toutes ses valeurs', (key) => {
     const [cpp, ts] = TABLES[key];
     const read = names(new RegExp(`constexpr Choice<\\w+> ${cpp}\\[\\] = \\{([\\s\\S]*?)\\};`).exec(reader)![1]);
-    expect([...CHOICES[key]].sort()).toEqual(read.filter((v) => !APART[key]?.includes(v)).sort());
+    const values = CHOICES[key].filter((v) => !ADDED[key]?.includes(v));
+    expect([...values].sort()).toEqual(read.filter((v) => !APART[key]?.includes(v)).sort());
     const table = new RegExp(`export const ${ts}:[^\\n]*= \\[\\n([\\s\\S]*?)\\n\\];`).exec(site)![1];
     const shown = [...table.matchAll(/value: '(\w+)'/g)].map((m) => m[1]);
     // Le départ se montre du plus chaud au plus froid ; le reste, dans l'ordre du site.
-    if (key === 'startTemp') expect([...CHOICES[key]].sort()).toEqual(shown.sort());
-    else expect(CHOICES[key]).toEqual(shown);
+    if (key === 'startTemp') expect([...values].sort()).toEqual(shown.sort());
+    else expect(values).toEqual(shown);
   });
 
   test('les bornes, les cylindres et les boîtes sont ceux du site', () => {
@@ -107,8 +110,8 @@ describe.runIf(near)('comme dans le dépôt de Revforge', () => {
     const { revMultiplier, ...known } = engine;
     expect(revMultiplier).toBe(0);
     // La voiture est toujours écrite en entier dans un préréglage : elle n'a pas de défaut à tenir.
-    const { drive, placement, insulation, massKg, rimInch, ...rest } = DEFAULTS;
-    void [drive, placement, insulation, massKg, rimInch];
+    const { drive, placement, insulation, massKg, rimInch, tyre, dragArea, downforceArea, ...rest } = DEFAULTS;
+    void [drive, placement, insulation, massKg, rimInch, tyre, dragArea, downforceArea];
     expect({ ...known, ...box }).toEqual(rest);
   });
 
@@ -198,8 +201,8 @@ describe('chaque réglage arrive dans la voiture', () => {
     }
     const traces = values.map((v) => trace(carSource(id, changesOf(baseOf(presetOf(id)), put(c, key, v, KNOWN)))));
     const twins = values.filter((_, k) => traces.indexOf(traces[k]) !== k);
-    // Sur mesure, on part des rapports qu'on avait : la même voiture, jusqu'à ce qu'on en touche un.
-    expect(twins, `${id} : sans effet`).toEqual(key === 'boxFamily' ? ['custom'] : []);
+    // Sur mesure, on part des rapports qu'on avait : la même voiture, jusqu'à ce qu'on en touche un. Et cette carrosserie est livrée sur des pneus toutes saisons.
+    expect(twins, `${id} : sans effet`).toEqual(key === 'boxFamily' ? ['custom'] : key === 'tyre' ? ['touring'] : []);
   });
 });
 

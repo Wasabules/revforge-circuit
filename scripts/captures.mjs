@@ -14,7 +14,7 @@ page.on('pageerror', (e) => console.error('page :', e.message));
 page.on('console', (m) => m.type() === 'error' && console.error('console :', m.text()));
 await page.goto(`${url}?shot=1&bare=1&ratio=1&lang=fr`);
 await page.waitForFunction(() => globalThis.showroom?.ready, null, { timeout: 120000 });
-const cars = only.length ? only : ['city', 'compact', 'coupe', 'supercar', 'van', 'retro'];
+const cars = only.length ? only : ['city', 'compact', 'coupe', 'supercar', 'van', 'retro', 'sedan'];
 const shot = async (name) => {
   await page.evaluate(() => globalThis.showroom.step(0.05));
   await page.locator('#stage').screenshot({ path: `${out}/${name}.png` });

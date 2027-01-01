@@ -132,6 +132,59 @@ test('régler la voiture, lire sa fiche, revenir à l’origine, la garder, la c
   expect(errors).toEqual([]);
 });
 
+/** Une compacte du simulateur : six cylindres en ligne, turbo, 0,45 m² de traînée, des semi-slicks. */
+const LINK = '6.inline.2979.84.7200.sport.turbo.petrol.0.off.dump_valve~compact.1250.19.rear.1.2_front_light_single_medium_roots_off_400_dohc_cone_direct_semislick_0.45_0~~tc=sport';
+
+test('une voiture du simulateur arrive par l’adresse ou se colle, et s’annule', async ({ page }) => {
+  const errors = watch(page), field = page.locator('.link input');
+  /** La voiture choisie : sa carrosserie, son préréglage et ce qui y est changé. */
+  const worn = (): Promise<{ body: string; engine: string; changes: Record<string, unknown> }> => page.evaluate(() => {
+    const { options: { body, engines }, tunings } = (globalThis as unknown as { game: Game & { options: { body: string; engines: Record<string, string> } } }).game, engine = engines[body] ?? '';
+    return { body, engine, changes: tunings.changes[engine] ?? {} };
+  });
+  await openGame(page, `${PAGE}&lang=fr`);
+  // Une voiture déjà réglée : le lien prend sa place, et l'annuler la rend.
+  await page.locator('.tune-open').click();
+  await section(page, 'car');
+  await pick(page, 'tyre', 'sport');
+  expect(await kept(page)).toEqual({ tyre: 'sport' });
+  // Le navigateur ne recharge pas une page dont seule la fin de l'adresse change : le jeu s'en charge.
+  await Promise.all([page.waitForEvent('load'), page.evaluate((link) => void (location.hash = `m=${link}`), LINK)]);
+  await enter(page);
+  await expect(page.locator('.undo')).toContainText('Voiture du simulateur montée');
+  // Elle part du préréglage le plus proche, un cinq cylindres à turbo ; la compacte atmosphérique garde ses réglages.
+  const linked = await worn();
+  expect(linked).toMatchObject({ body: 'compact', engine: 'five_cyl_turbo', changes: { cylinders: 6, displacementCc: 2979, drive: 'rear', massKg: 1250, tyre: 'semislick', dragArea: 0.45, tractionControl: 'sport' } });
+  expect(await kept(page)).toEqual({ tyre: 'sport' });
+  expect(await power(page)).toBeGreaterThan(300);
+  // Le lien s'est effacé de l'adresse : recharger ne défait pas ce qu'on règle ensuite.
+  expect(new URL(page.url()).hash).toBe('');
+  await page.locator('.undo button').click();
+  expect(await worn()).toEqual({ body: 'compact', engine: 'hot_hatch_na', changes: { tyre: 'sport' } });
+  // Collé, entier ; ce qui n'en est pas un se refuse, sans rien changer.
+  await field.fill('https://example.org/');
+  await page.keyboard.press('Enter');
+  await expect(page.locator('.link [role="alert"]')).toContainText('ne contient pas de voiture');
+  await field.fill(`https://wasabules.github.io/revforge/#m=${LINK}`);
+  await page.locator('.link button').click();
+  await expect(page.locator('.undo')).toContainText('Voiture du simulateur montée');
+  expect(await worn()).toEqual(linked);
+  await page.reload();
+  await enter(page);
+  await expect(page.locator('.tune')).toHaveCount(0);
+  expect(await worn()).toEqual(linked);
+  // D'une autre carrosserie : elle arrive, et l'annuler rend la compacte avec ses réglages.
+  await page.locator('.tune-open').click();
+  await section(page, 'mine');
+  await field.fill(LINK.replace('~compact.', '~coupe.'));
+  await page.keyboard.press('Enter');
+  await expect(page.locator('.undo')).toContainText('Voiture du simulateur montée');
+  expect(await worn()).toMatchObject({ body: 'coupe', engine: 'inline_six', changes: { massKg: 1250, tyre: 'semislick' } });
+  await page.locator('.undo button').click();
+  expect(await worn()).toEqual(linked);
+  expect(errors).toEqual([]);
+});
+
 test('un état gardé abîmé n’empêche rien : le jeu démarre, la voiture est d’origine', async ({ page }) => {
   const errors = watch(page);
   const texts = ['{"version":1,"changes":', '{"version":9,"changes":{"hot_hatch_na":{"massKg":900}}}', '{"version":1,"changes":{"hot_hatch_na":{"massKg":"x","layout":7,"cylinders":null}},"saved":[{"name":{}},null]}'];

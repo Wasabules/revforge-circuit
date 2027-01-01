@@ -12,7 +12,7 @@ const most = (of: (f: Figures) => number): number => Math.max(...ALL.map(of));
 /** Les meilleurs du parc d'origine : le bout de chaque barre. */
 const BEST = { power: most((f) => f.powerKw), share: most(perTonne), mass: most((f) => f.massKg), zero: Math.min(...ALL.flatMap((f) => f.hundredS ?? [])) };
 
-export const likeText = (v: Vehicle): string => t('inspired').replace('{car}', v.like);
+export const likeText = (v: Vehicle): string => (v.like ? t('inspired').replace('{car}', v.like) : '');
 
 /** La fiche comparée. Entre 4 et 2 000 ch, une racine : sans elle, presque toutes les barres seraient vides. */
 export function bars(dl: HTMLElement, v: Vehicle, drive: string, massKg: number, f: Figures | null): void {

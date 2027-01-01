@@ -24,6 +24,8 @@ export interface Flare {
   target?: number;
   /** Écrase l'aile vers le haut (1 : ronde). */
   tall?: number;
+  /** La part de l'aile qui reste à la hauteur z : un bas de caisse qui rentre ne la suit pas jusqu'au sol. */
+  foot?: Fn;
 }
 
 export interface LowerSpec {
@@ -131,7 +133,7 @@ export function sideOf(l: LowerSpec): (x: number, z: number) => number {
     for (const f of flares) {
       const dz = Math.max(z - f.z, 0) / (f.tall ?? 1), dx = x - f.x;
       const t = (Math.hypot(dx, dz) - f.r) / f.width;
-      if (t < 1) w += ((f.target ?? w) - w) * (t < 0 ? 1 : bump(t));
+      if (t < 1) w += ((f.target ?? w) - w) * (t < 0 ? 1 : bump(t)) * (f.foot ? f.foot(z) : 1);
     }
     return w;
   };
