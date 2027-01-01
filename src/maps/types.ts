@@ -7,7 +7,7 @@ import type { Group, PerspectiveCamera, Scene, WebGLRenderer } from 'three';
 import type { GroundName } from '#revforge';
 import type { V3 } from '../cars/kit/vec.ts';
 
-export type MapId = 'circuit' | 'col' | 'aerodrome' | 'essais' | 'foret' | 'ville' | 'port' | 'lac' | 'corniche' | 'carriere' | 'bac';
+export type MapId = 'circuit' | 'col' | 'aerodrome' | 'essais' | 'foret' | 'ville' | 'port' | 'lac' | 'corniche' | 'carriere' | 'bac' | 'record';
 
 /** Le sol à la verticale d'un point. Réutilisé d'un appel à l'autre : `ground` n'alloue pas. */
 export interface GroundSample {
@@ -71,8 +71,8 @@ export interface GameMap {
   /** La première est celle où l'on apparaît. */
   spawns: Pose[];
   routes: Route[];
-  /** Où reposer une voiture perdue : sur le tracé, dans son sens. */
-  rescue(x: number, y: number): Pose;
+  /** Où reposer une voiture perdue : sur le tracé, dans son sens. `heading` : son cap, pour une piste qui se prend dans les deux sens. */
+  rescue(x: number, y: number, heading?: number): Pose;
   /** Sous cette hauteur (m), une voiture est dans l'eau : le jeu la repose. Absent : pas d'eau. */
   water?: number;
   /** La hauteur de la voûte au-dessus d'un point (m, celle de la carte) ; Infinity à ciel ouvert. Les caméras restent dessous. Absent : rien de couvert. */

@@ -255,6 +255,14 @@ Its ramps and bowl (`relief.ts`) are piecewise profiles added to the ground, a s
 the same knots. `objects.ts` places the objects, including the map's four kinds (pin, ball, crate, domino). A domino needs a base with four corners, and
 little of the friction that puts slow objects to sleep (`PropShape.settle`), or the chain stalls.
 
+The Long Straight (`src/maps/record`) is 6 km of asphalt along the x axis, 22 m wide and dead level, with a turnaround loop at each end; `plan.ts` holds
+every dimension. Each direction has its timed zone, 4,000 to 4,500 m from its start, then 1,500 m to stop. The first route is the full lap, out and back;
+the other two are open and only have the two gates of one zone: the flying 500 m. As the two directions touch, `rescue` is given the car's heading, to put
+it back the way it was going. Nothing hard stands within 25 m of the edge: milestones, marker posts and boards are only drawn. The plain being flat, its
+heights use a 16 m cell, 170 KB for 7 km. The horizon (`horizon.ts`) is a ring that spreads from the segment of the track rather than from its middle, cut
+into sectors so that only what is in view gets drawn; it and the ground reach further than the sky allows, hence `deepen` (`scene/deep.ts`) on their
+materials. `tests/cartes-record.test.ts` checks the dimensions, the run-off and the driven lap.
+
 Night maps (`ville`, `port`; `src/maps/scene/night.ts`) add no three light: `lamps.ts` bakes once, in plan, what the street lamps (and the moon) pour on
 the ground, walls included, and every material reads it at its own place, cars too (`MapScene.adopt`). `mirror.ts` renders only glows and façades into a
 small target, seen from under the road: `urban.ts` reads them there, sharp in a puddle, stretched on wet asphalt. Façades (`facades.ts`) are prisms

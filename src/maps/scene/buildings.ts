@@ -295,10 +295,11 @@ export function hangar(d: Decor, at: V3, heading: number, o: { l: number; w: num
   for (const x of [-l / 2, l / 2]) {
     for (let k = 0; k < n; k++) {
       const [y0, z0] = arc[k], [y1, z1] = arc[k + 1];
+      // Ouvert, on en voit le fond du dedans.
       const open = x < 0 && o.open !== undefined;
       const base = open ? eave * 0.92 : -0.5;
       const p = [[x, y1, base], [x, y0, base], [x, y0, z0], [x, y1, z1]];
-      d.face(x < 0 ? p : [...p].reverse(), wall, { double: open });
+      d.face(x < 0 ? p : [...p].reverse(), wall, { double: o.open !== undefined });
     }
   }
   if (o.open !== undefined) {
