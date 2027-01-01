@@ -165,3 +165,146 @@ test('au téléphone et en anglais, rien ne déborde', async ({ page }) => {
   }
   expect(errors).toEqual([]);
 });
+
+test('les commandes : une touche changée, une disposition, une pédale, à l’accueil comme dans la pause', async ({ page }) => {
+  const errors = watch(page);
+  // Une manette que le navigateur ne reconnaît pas : sa gâchette est un axe, à −1 au repos.
+  await page.addInitScript(() => {
+    const pad = { index: 0, id: 'Manette ancienne', connected: true, mapping: '', axes: [0, 0, 0, 0, 0, -1], buttons: Array.from({ length: 12 }, () => ({ pressed: false, touched: false, value: 0 })), timestamp: 0 };
+    (globalThis as unknown as { pad: unknown }).pad = pad;
+    Object.defineProperty(navigator, 'getGamepads', { value: () => [pad] });
+  });
+  const axis = (i: number, v: number): Promise<void> => page.evaluate(([k, x]) => void ((globalThis as unknown as { pad: { axes: number[] } }).pad.axes[k] = x), [i, v]);
+  const press = (i: number, v: number): Promise<void> => page.evaluate(([k, x]) => void ((globalThis as unknown as { pad: { buttons: { value: number }[] } }).pad.buttons[k].value = x), [i, v]);
+  const camera = (): Promise<string> => page.evaluate(() => (globalThis as unknown as { game: { report(): { camera: string } } }).game.report().camera);
+  await openGame(page, `${PAGE}&lang=fr`);
+  await page.locator('[data-open="settings"]').click();
+  await page.locator('#home [data-tab="keys"]').first().click();
+  const keys = (command: string) => page.locator(`[data-command="${command}"] .key:not(.more)`);
+  const choose = (field: string, value: string): Promise<void> => page.locator(`[data-field="controls-${field}"] [data-value="${value}"]`).click();
+  // E passe à la caméra, et quitte le rapport supérieur ; Échap n'est jamais pris.
+  await keys('camera').first().click();
+  await page.keyboard.press('KeyE');
+  await expect(keys('camera')).toHaveText(['E']);
+  await expect(keys('shiftUp')).toHaveCount(0);
+  await expect(page.locator('.says')).toContainText('Rapport supérieur');
+  await keys('mute').first().click();
+  await page.keyboard.press('Escape');
+  await expect(keys('mute')).toHaveText(['N']);
+  // Une touche déjà à sa place, la barre d'espace, ne relance pas l'attente en se relâchant.
+  await keys('handbrake').first().click();
+  await page.keyboard.press('Space');
+  await expect(keys('handbrake')).toHaveText(['Espace']);
+  // Une disposition toute faite n'efface pas ce qu'on avait changé.
+  await choose('preset', 'beamng');
+  await expect(keys('shiftUp')).toHaveText(['X']);
+  await choose('preset', 'revforge');
+  await expect(keys('camera')).toHaveText(['E']);
+  // La pédale, d'un bout à l'autre.
+  await page.evaluate(() => window.dispatchEvent(Object.assign(new Event('gamepadconnected'), { gamepad: (globalThis as unknown as { pad: unknown }).pad })));
+  await choose('device', 'pad');
+  await keys('throttle').first().click();
+  await axis(5, 1);
+  await expect(keys('throttle')).toHaveText(['Axe 6 +']);
+  await axis(5, -1);
+  // Gardé à la visite suivante.
+  await openGame(page, `${PAGE}&lang=fr`);
+  await page.evaluate(() => window.dispatchEvent(Object.assign(new Event('gamepadconnected'), { gamepad: (globalThis as unknown as { pad: unknown }).pad })));
+  await page.locator('.dock .go').click();
+  await racing(page);
+  const before = await camera();
+  await page.keyboard.press('KeyC');
+  await page.waitForTimeout(300);
+  expect(await camera()).toBe(before);
+  await page.keyboard.press('KeyE');
+  await expect.poll(camera).not.toBe(before);
+  await axis(5, 1);
+  await expect.poll(() => page.evaluate(() => (globalThis as unknown as Global).game.report().speedKmh), { timeout: 30_000 }).toBeGreaterThan(10);
+  await axis(5, -1);
+  // Dans la pause : le bouton qu'on saisit ne fait pas repartir la course.
+  await page.keyboard.press('Escape');
+  await page.locator('#pause [data-tab="keys"]').first().click();
+  await choose('device', 'pad');
+  await keys('camera').first().click();
+  await press(9, 1);
+  await expect(keys('camera')).toHaveText(['Bouton 10']);
+  await press(9, 0);
+  await expect(page.locator('#pause')).toBeVisible();
+  await page.locator('.keybar > .reset').click();
+  await expect(keys('camera')).toHaveText(['Bouton 4']);
+  await expect(page.locator('.keybar > .reset')).toHaveCount(0);
+  expect(errors).toEqual([]);
+});
+
+test('un volant, un pédalier et un levier : réglés geste par geste, puis la voiture les suit', async ({ page }) => {
+  const errors = watch(page);
+  // Trois appareils sans nom de boutons, muets jusqu'au premier signe, comme les rend Chrome ; aucun vrai n'est branché ici.
+  await page.addInitScript(() => {
+    const device = (index: number, id: string, axes: number, buttons: number) => ({ index, id, connected: true, mapping: '', axes: Array.from({ length: axes }, () => 0), buttons: Array.from({ length: buttons }, () => ({ pressed: false, touched: false, value: 0 })), timestamp: 0 });
+    const rig = [device(0, 'G29 Racing Wheel (Vendor: 046d Product: c24f)', 1, 12), device(1, 'ClubSport Pedals (Vendor: 0eb7 Product: 1839)', 3, 0), device(2, 'TH8A shifter (Vendor: 044f Product: b660)', 0, 10)];
+    (globalThis as unknown as { rig: unknown }).rig = rig;
+    Object.defineProperty(navigator, 'getGamepads', { value: () => rig });
+  });
+  type Rig = { rig: { axes: number[]; buttons: { value: number }[] }[] };
+  const axis = (d: number, i: number, v: number): Promise<void> => page.evaluate(([k, a, x]) => void ((globalThis as unknown as Rig).rig[k].axes[a] = x), [d, i, v]);
+  const press = (d: number, i: number, v: number): Promise<void> => page.evaluate(([k, b, x]) => void ((globalThis as unknown as Rig).rig[k].buttons[b].value = x), [d, i, v]);
+  await openGame(page, `${PAGE}&lang=fr`);
+  await page.locator('[data-open="settings"]').click();
+  await page.locator('#home [data-tab="keys"]').first().click();
+  await page.locator('[data-field="controls-device"] [data-value="wheel"]').click();
+  await expect(page.locator('.note.pad')).toContainText('G29 Racing Wheel, ClubSport Pedals, TH8A shifter');
+  const says = page.locator('.says'), key = (command: string) => page.locator(`[data-command="${command}"] .key:not(.more)`);
+  await page.locator('[data-guide="wheel"]').click();
+  await expect(says).toContainText('Tournez votre volant vers la gauche');
+  // Les pédales disent enfin leur repos : ce n'est pas le geste demandé.
+  for (const i of [0, 1, 2]) await axis(1, i, 1);
+  await page.waitForTimeout(400);
+  await expect(says).toContainText('vers la gauche');
+  await axis(0, 0, -0.25);
+  await expect(says).toContainText('Accélérer');
+  await axis(0, 0, 0);
+  for (const [i, next] of [[0, 'Freiner'], [1, 'Embrayage'], [2, 'Rapport supérieur']] as const) {
+    await axis(1, i, -1);
+    await expect(says).toContainText(next);
+    await axis(1, i, 1);
+  }
+  await press(0, 4, 1);
+  await expect(says).toContainText('Rapport inférieur');
+  await press(0, 4, 0);
+  for (let k = 0; k < 2; k++) await page.locator('.ways button').first().click();
+  await expect(says).toContainText('réglé');
+  await expect(key('left')).toHaveText(['G29 axe 1 −']);
+  await expect(key('right')).toHaveText(['G29 axe 1 +']);
+  await expect(key('clutch')).toHaveText(['ClubSport axe 3 −']);
+  await expect(key('shiftDown')).toHaveCount(0);
+  await page.locator('[data-guide="lever"]').click();
+  for (const g of [1, 2, 3]) {
+    await expect(says).toContainText(`Levier en ${g}`);
+    await press(2, g - 1, 1);
+    await expect(key(`gear${g}`)).toHaveText([`TH8A bouton ${g}`]);
+    await press(2, g - 1, 0);
+  }
+  await page.locator('.ways button').last().click();
+  await expect(page.locator('.ways')).toHaveCount(0);
+  await page.locator('[data-field="wheel-degrees"] select').selectOption('540');
+  // En piste : le levier en première demande une manuelle, l'accélérateur pousse, le volant tourne.
+  await openGame(page, `${PAGE}&lang=fr`);
+  for (const i of [0, 1, 2]) await axis(1, i, 1);
+  await page.locator('.dock .go').click();
+  await racing(page);
+  const report = (): Promise<{ speedKmh: number; gear: number }> => page.evaluate(() => (globalThis as unknown as { game: { report(): { speedKmh: number; gear: number } } }).game.report());
+  await press(2, 0, 1);
+  await axis(1, 0, -1);
+  await expect.poll(async () => (await report()).speedKmh, { timeout: 30_000 }).toBeGreaterThan(15);
+  expect((await report()).gear).toBe(1);
+  await press(2, 0, 0);
+  await press(2, 1, 1);
+  await expect.poll(async () => (await report()).gear).toBe(2);
+  await press(2, 1, 0);
+  await expect.poll(async () => (await report()).gear).toBe(0);
+  // Les chiffres du clavier font de même, sans levier.
+  await page.keyboard.press('Digit3');
+  await expect.poll(async () => (await report()).gear).toBe(3);
+  await axis(1, 0, 1);
+  expect(errors).toEqual([]);
+});

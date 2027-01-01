@@ -43,8 +43,7 @@ test('le moteur du tunnel s\'entend, se coupe, rugit au bouton et au clavier ; u
   });
   await openGame(page, 'jeu.html?secours&map=secours&quality=low');
   await expect(page.locator('.dock .go')).toBeVisible({ timeout: 90_000 });
-  expect(await read(page, (g) => g.sound.rms)).toBe(0);
-  // Le premier geste ouvre le son.
+  // Le premier geste ouvre le son ; le silence d'avant, c'est ouverture.spec.ts qui l'essaie.
   await page.locator('.to-cars').click();
   await expect.poll(() => read(page, (g) => g.sound.state), { timeout: 30_000 }).toBe('on');
   await expect.poll(() => read(page, (g) => g.sound.rms), { timeout: 30_000 }).toBeGreaterThan(0.002);

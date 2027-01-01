@@ -38,6 +38,12 @@ const FREE_SPIN = 0.4;
 const PADDLES_S = 5;
 /** Un rétrogradage refusé (le moteur dépasserait sa zone rouge) attend ce temps (s) que la voiture ralentisse assez. */
 const PATIENCE_S = 1.6;
+/** Le levier d'une grille en H est au point mort s'il y reste (s) : d'un rapport à l'autre, il le traverse. */
+const NEUTRAL_S = 0.15;
+/** La marche arrière d'un levier ne s'engage qu'au pas (m/s). */
+const BACK_MS = 1.5;
+/** Un volant se lit à chaque image, et la physique avance quatre fois plus vite : la voiture suit en une image (1/s). */
+const WHEEL_PER_S = 60;
 /** La vitesse (m/s) jusqu'à laquelle la boîte accepte un rapport contre la marche : la marche arrière en avançant, et l'inverse. */
 const COUNTER = 60;
 
@@ -78,7 +84,7 @@ export class Simulation {
   route = 0;
   /** D'où l'on part : un indice dans `spawns`. */
   start = 0;
-  readonly input: PlayerInput = { keys: true, steer: 0, throttle: 0, brake: 0, handbrake: 0, shift: 0 };
+  readonly input: PlayerInput = { keys: true, steer: 0, wheel: 0, throttle: 0, brake: 0, handbrake: 0, clutch: 0, lever: null, shift: 0 };
   settings: PlayerSettings;
   private lines: (RacingLine | null)[] = [];
   /** Le pilote automatique du joueur : pour regarder rouler sa voiture. */
@@ -103,6 +109,12 @@ export class Simulation {
   /** Le rapport où l'on veut tomber, et combien de temps on y croit encore (s). */
   private wantedGear = 0;
   private patience = 0;
+  /** La place du levier d'une grille en H, depuis combien de temps il est au point mort (s), et si c'est lui qui commande : des palettes le font taire. */
+  private slot: number | null = null;
+  private neutral = 0;
+  private levered = false;
+  /** Embrayage au pied : la voiture vient d'être posée, ou le moteur d'être relancé. Le jeu tient la pédale jusqu'à ce que le joueur la prenne. */
+  private held = true;
   private readonly under = groundSample();
   private sparks = 0;
   private readonly spark = new Float64Array(MAX_SPARKS * SPARK_SIZE);
@@ -152,6 +164,8 @@ export class Simulation {
     const v = this.player.vehicle;
     const mounted = this.tyreOf(settings), tyre = baseTyre(mounted) !== baseTyre(this.player.tyre);
     const style = settings.handling !== this.settings.handling;
+    const { manual, clutchFoot } = this.settings;
+    if ((settings.manual && !manual) || (settings.clutchFoot && !clutchFoot)) this.held = true;
     this.settings = settings;
     this.player.tyre = mounted;
     this.player.stability = settings.aids.stability;
@@ -168,6 +182,7 @@ export class Simulation {
       this.player.place(b.position[0], b.position[1], this.player.heading);
     }
     v.setManual(settings.manual);
+    v.setClutchFoot(settings.clutchFoot);
     v.setShiftMode(settings.shiftMode);
     v.setCounterEngage(COUNTER);
     v.setClutch(0);
@@ -259,6 +274,7 @@ export class Simulation {
       this.placeSeat(k, k === 0 ? first : this.grid(first, k));
     });
     this.world.props.reset();
+    this.held = true;
     if (!this.settings.manual) this.setReverse(false);
     const b = this.player.body.position;
     this.auto?.reset(b[0], b[1]);
@@ -288,6 +304,7 @@ export class Simulation {
     s.raised = null;
     s.rescues++;
     if (k === 0) {
+      this.held = true;
       this.auto?.reset(px, py);
       if (!this.settings.manual) this.setReverse(false);
       this.chrono?.jump(px, py);
@@ -330,6 +347,7 @@ export class Simulation {
     s.raised = [p[0], p[1]];
     s.car.place(p[0], p[1], heading);
     s.rescues++;
+    if (k === 0) this.held = true;
     if (k === 0 && !this.settings.manual) this.setReverse(false);
   }
 
@@ -374,10 +392,12 @@ export class Simulation {
       this.paddles = PADDLES_S;
     }
     const waiting = this.patience > 0 && direction < 0;
+    this.levered = false;
     v.shift(direction);
     this.patience = 0;
     if (direction < 0) this.slide.arm();
-    if (direction < 0 && gear > 1) {
+    // Une seconde pression arrive souvent pendant le passage, la boîte entre deux rapports : elle compte aussi.
+    if (direction < 0 && (gear > 1 || (waiting && gear === 0 && this.wantedGear > 1))) {
       this.wantedGear = Math.max((waiting ? this.wantedGear : gear) - 1, 1);
       this.patience = PATIENCE_S;
     }
@@ -399,7 +419,7 @@ export class Simulation {
       if (gear > 0 && gear <= this.wantedGear) {
         this.patience = 0;
         this.slide.arm();
-      } else if (gear > this.wantedGear) v.shift(-1);
+      } else if (gear > this.wantedGear) v.selectGear(this.wantedGear); // le rapport voulu, pas « un de moins » : demandé pendant le passage, il en ferait tomber deux
     }
     if (this.paddles > 0 && !this.settings.manual) {
       if (this.slide.share === 0) this.paddles -= dt;
@@ -408,16 +428,51 @@ export class Simulation {
     if (!this.settings.manual) return;
     // Sortie de marche arrière, le robot garde l'embrayage tant que la voiture recule encore : serré à la main, il calerait le moteur.
     if (!this.seats[0].reversing && gear > 0 && this.player.forwardSpeed > 1) v.setManual(true);
-    // Le clavier n'a pas de pédale d'embrayage : le pied gauche du jeu la presse quand on freine jusqu'à l'arrêt ou qu'on tire le frein à main.
+    const { throttle, brake, handbrake, clutch } = this.input, foot = this.settings.clutchFoot && this.player.pedal;
+    if (clutch > 0.6) this.held = false;
+    this.tendLever(dt, gear, !foot || this.held || clutch > 0.5);
+    if (foot) {
+      v.setClutch(this.held ? 1 : clutch);
+      return;
+    }
+    // Sans ce réglage, c'est le pied gauche du jeu : il presse la pédale quand on freine jusqu'à l'arrêt ou qu'on tire le frein à main ; celle du joueur s'y ajoute.
     // Plus on freine fort, plus il la presse tôt : les roues entraîneraient le moteur sous son ralenti avant que l'embrayage ne s'ouvre.
-    const { throttle, brake, handbrake } = this.input;
-    v.setClutch(handbrake > 0.4 || (throttle < 0.05 && rpm < (1.25 + 0.75 * brake) * idleRpm) ? 1 : 0);
+    v.setClutch(handbrake > 0.4 || (throttle < 0.05 && rpm < (1.25 + 0.75 * brake) * idleRpm) ? 1 : clutch);
+  }
+
+  /** Le levier d'une grille en H : la boîte va où il est. Un rapport refusé (trop court, embrayage fermé) attend que ce soit possible, tant que le levier y reste. */
+  private tendLever(dt: number, gear: number, open: boolean): void {
+    const { lever } = this.input;
+    if (lever === null) {
+      this.slot = null;
+      this.levered = false;
+      return;
+    }
+    // D'un rapport à l'autre, il traverse le point mort : ce n'en est un que s'il y reste.
+    this.neutral = lever === 0 ? this.neutral + dt : 0;
+    const at = lever !== 0 ? lever : this.neutral > NEUTRAL_S ? 0 : this.slot, moved = at !== this.slot;
+    this.slot = at;
+    if (at === null) return;
+    if (moved) {
+      const v = this.player.vehicle;
+      this.levered = true;
+      this.patience = 0;
+      if (this.seats[0].reversing) {
+        this.setReverse(false);
+        v.setManual(true);
+      }
+      if (at > 0 && at < gear) this.slide.arm();
+    }
+    // En marche avant, un vrai levier ne trouve pas la marche arrière : la boîte reste au point mort jusqu'au pas. (La touche, elle, la passe en roulant.)
+    const to = at < 0 && this.player.forwardSpeed > BACK_MS ? 0 : at;
+    if (moved || (this.levered && open && gear !== to)) this.player.vehicle.selectGear(to);
   }
 
   private crank(k: number): void {
     const s = this.seats[k];
     s.car.vehicle.crank();
     s.cranking = 1e-6;
+    if (k === 0) this.held = true;
   }
 
   /** La clé se lâche quand le moteur tourne, ou au bout de trois secondes. */
@@ -465,8 +520,15 @@ export class Simulation {
     } else {
       this.throttle = i.throttle;
       this.brake = i.brake;
-      c.steeringWheelRad = v.assistSteering(i.steer, dt);
-      turn = Math.abs(i.steer);
+      if (i.wheel > 0 && !car.bike) {
+        // Un vrai volant donne son angle, sans aide : la main et le pied du joueur dosent. Ses images arrivent moins souvent que les pas : on les rejoint.
+        const lock = car.vehicle.mount.maxSteerRad * car.vehicle.mount.steeringRatio;
+        c.steeringWheelRad += (clamp(i.steer * (i.wheel === Infinity ? lock : i.wheel), -lock, lock) - c.steeringWheelRad) * Math.min(1, WHEEL_PER_S * dt);
+      } else {
+        const stick = i.wheel > 0 ? this.quarter(i) : i.steer;
+        c.steeringWheelRad = v.assistSteering(stick, dt);
+        turn = Math.abs(stick);
+      }
     }
     if (car.bike) {
       this.riderShift += clamp(i.shift - this.riderShift, -3 * dt, 3 * dt);
@@ -511,7 +573,7 @@ export class Simulation {
       const w = car.out.wheels[k];
       if (w.driveNm > 0 && w.peakForceX > 0) push = Math.max(push, w.tyreForceX / w.peakForceX, w.slipRatio > SPIN ? 1 : 0);
     }
-    if (slides) this.slide.step(handling, { steer: i.keys ? this.keySteer : i.steer, throttle, brake, handbrake: i.handbrake, speed, push, rearSlip: car.rearSlip }, dt);
+    if (slides) this.slide.step(handling, { steer: i.keys ? this.keySteer : this.quarter(i), throttle, brake, handbrake: i.handbrake, speed, push, rearSlip: car.rearSlip }, dt);
     car.slide = this.slide.share;
     car.slideTarget = this.slide.target;
     this.against = this.seats[0].reversing ? speed > 1 : speed < -1;
@@ -520,6 +582,11 @@ export class Simulation {
     this.freed = free;
     car.stability = aids.stability && !free;
     car.vehicle.aids = free ? { abs: aids.abs, traction: false, stability: false } : aids;
+  }
+
+  /** Ce que veut dire la direction, de −1 à 1 : un stick tel quel ; un volant, à fond dès le quart de tour. */
+  private quarter(i: PlayerInput): number {
+    return i.wheel > 0 ? clamp((i.steer * Math.min(i.wheel, 8)) / (Math.PI / 2), -1, 1) : i.steer;
   }
 
   /** Le pied du jeu : en virage, il laisse aux pneus de quoi tourner ; une roue qui patine lui fait lever le pied (antipatinage en marche). */

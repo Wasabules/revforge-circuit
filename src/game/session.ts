@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import type { Revforge } from '#revforge';
 import { CAR_PRESETS, engineFor, readPhysics } from '../cars/library.ts';
 import { DESIGNS } from '../cars/designs/index.ts';
-import { isTwoWheeler, type BodyId, type CarPhysics } from '../cars/physics.ts';
+import { hasPedal, isTwoWheeler, type BodyId, type CarPhysics } from '../cars/physics.ts';
 import { carKey, isTuned, type Changes } from '../cars/tuning.ts';
 import { detailTexture, noiseTexture } from '../maps/scene/textures.ts';
 import type { GameMap, GroundSample, MapScene } from '../maps/types.ts';
@@ -28,7 +28,7 @@ import { CAR, HEAD, PROPS_AT, PROP_SIZE, WHEEL, carAt, wheelAt, type BestLap, ty
 import { drawnStock } from './garage/fleet.ts';
 import { Hud, type HudLevel } from './ui/hud.ts';
 import { t, type TextKey } from './ui/i18n.ts';
-import { keyName } from './ui/keys.ts';
+import { commandKey } from './ui/keys.ts';
 
 export type Quality = 'low' | 'medium' | 'high';
 
@@ -181,7 +181,7 @@ export class Session {
     ui: HTMLElement,
   ) {
     this.settings = options.settings;
-    this.hud = new Hud(ui, options.hud);
+    this.hud = new Hud(ui, options.hud, (command) => commandKey(controls, command));
     this.gpu = new GpuTimes(renderer.getContext() as WebGL2RenderingContext);
   }
 
@@ -270,7 +270,7 @@ export class Session {
   begin(): void {
     if (this.physics[0].preset.launchRpm !== undefined) this.hud.say(t('hud.launch'), 7);
     else if (this.physics[0].preset.boxKind === 'rollers') this.hud.say(t('hud.scooter'), 7);
-    else if (this.physics[0].body === 'motorcycle' && this.controls.source !== 'touch') this.hud.say(t(this.controls.source === 'pad' ? 'hud.riderPad' : 'hud.rider').replace('{key}', keyName('KeyZ')), 9);
+    else if (this.physics[0].body === 'motorcycle' && this.controls.source !== 'touch') this.hud.say(t('hud.rider').replace('{back}', commandKey(this.controls, 'leanBack')).replace('{forward}', commandKey(this.controls, 'leanForward')), 9);
     this.client.send({ type: 'pause', paused: false });
     this.sound.setQuiet(false);
   }
@@ -475,8 +475,14 @@ export class Session {
     this.gpu.submitted();
     if (!this.paused) this.sound.listen(v, this.camera, dt, cut, this.rig.interior);
     this.vibrate(v, now);
-    this.hud.update(v, this.physics[0], { camera: this.cameraLabel(), wheel: this.rig.mode === 'suspension' ? this.rig.wheel : null, bike: isTwoWheeler(this.physics[0].body), mode: `mode.${this.settings.shiftMode}` as TextKey, slow: this.slow, forces: this.forces, touch: this.controls.source === 'touch' }, now);
+    this.hud.update(v, this.physics[0], { camera: this.cameraLabel(), wheel: this.rig.mode === 'suspension' ? this.rig.wheel : null, bike: isTwoWheeler(this.physics[0].body), mode: `mode.${this.settings.shiftMode}` as TextKey, slow: this.slow, clutch: this.waitsClutch(v), forces: this.forces, touch: this.controls.source === 'touch' }, now);
     this.work.add(performance.now() - t0);
+  }
+
+  /** Embrayage au pied, en prise, du gaz, et rien ne bouge : le jeu tient encore la pédale, que le joueur n'a pas prise. */
+  private waitsClutch(v: Float64Array): boolean {
+    const { manual, clutchFoot } = this.settings, { throttle, clutch } = this.controls.input, o = carAt(0);
+    return manual && clutchFoot && hasPedal(this.physics[0].preset) && throttle > 0.3 && clutch === 0 && v[o + CAR.gear] !== 0 && Math.abs(v[o + CAR.speed]) < 0.5;
   }
 
   /** Ce que la manette rend : le relief sous les roues, l'ABS, un choc. */
