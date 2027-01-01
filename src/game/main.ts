@@ -67,7 +67,7 @@ function gpuName(gl: WebGLRenderingContext | WebGL2RenderingContext): string {
 const maps: MapKey[] = [...MAPS.map((m) => m.key), ...(MAPS.length === 0 || params.has('secours') ? [SPARE.key] : [])];
 
 function restore(): Kept {
-  const options: RaceOptions = { map: maps[0], body: 'compact', engines: {}, paint: 0, paints: {}, opponents: 0, pops: 'preset', quality: 'medium', hud: 'essential', settings: { ...DEFAULT_SETTINGS, aids: { ...DEFAULT_SETTINGS.aids } } };
+  const options: RaceOptions = { map: maps[0], body: 'compact', engines: {}, paint: 0, paints: {}, styles: {}, opponents: 0, pops: 'preset', quality: 'medium', hud: 'essential', settings: { ...DEFAULT_SETTINGS, aids: { ...DEFAULT_SETTINGS.aids } } };
   let volume = 0.8, mix = mixOf(null), rumble = true, sound: SoundMode = 'auto';
   const music: MusicSettings = { volume: 0.8, race: true };
   let controls = DEFAULT_BINDINGS;
@@ -109,6 +109,7 @@ function restore(): Kept {
   if (engine) options.engines[options.body] = engine;
   // Avant les teintes par véhicule, il n'y en avait qu'une : celle de la voiture qu'on avait choisie.
   if (typeof options.paints !== 'object' || options.paints === null) options.paints = {};
+  if (typeof options.styles !== 'object' || options.styles === null) options.styles = {};
   if (!LEVELS.includes(options.hud)) options.hud = 'essential';
   const quality = params.get('quality') as Quality | null;
   if (quality && ['low', 'medium', 'high'].includes(quality)) options.quality = quality;

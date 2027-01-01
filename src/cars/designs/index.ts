@@ -12,5 +12,5 @@ import type { Design } from './design.ts';
 /** Le dessin de chaque voiture fermée : une coque, un habitacle, un châssis. */
 export const CLOSED_DESIGNS: Readonly<Record<ClosedBodyId, Design>> = { compact, city, coupe, supercar, van, retro, sedan };
 /** Le nom et les teintes de chaque carrosserie, engins à ciel ouvert compris. */
-export const DESIGNS: Readonly<Record<BodyId, Pick<Design, 'name' | 'paints'>>> = { ...CLOSED_DESIGNS, ...OPEN_DESIGNS };
+export const DESIGNS: Readonly<Record<BodyId, Pick<Design, 'name' | 'paints' | 'styles'>>> = { ...CLOSED_DESIGNS, ...OPEN_DESIGNS };
 export type { Design, BuiltDesign } from './design.ts';

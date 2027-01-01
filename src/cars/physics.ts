@@ -81,6 +81,8 @@ export interface Outlet {
 
 export interface CarPhysics {
   body: BodyId;
+  /** La carrosserie choisie, quand son dessin en a plusieurs (`Design.styles`) ; absente, la première. La physique n'en change pas. */
+  style?: number;
   preset: PresetCar;
   /** Repère de la voiture (au sol, au milieu de la longueur ; x avant, y gauche, z haut) = repère de la caisse + offset. */
   offset: V3;
@@ -164,3 +166,6 @@ export function physicsOf(mount: VehicleMount, exhaust: readonly [V3, V3], prese
     placement: (preset.placement as CarPhysics['placement']) ?? 'front',
   };
 }
+
+/** La même voiture, dans une autre de ses carrosseries. */
+export const styled = (p: CarPhysics, style = 0): CarPhysics => ((p.style ?? 0) === style ? p : { ...p, style: style || undefined });

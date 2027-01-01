@@ -7,7 +7,7 @@ import { GLOW, LOOK, Soup, type Look } from '../kit/soup.ts';
 import type { CarPhysics } from '../physics.ts';
 import type { V3 } from '../kit/vec.ts';
 import { archDistance, archOf, type Arch } from './arch.ts';
-import { borders, flange, gradient, hit, keep, mirrorPanel, offset, slab, split, toGeo, type Panel } from './panel.ts';
+import { borders, flange, gradient, hit, keep, mirrorPanel, offset, refine, slab, split, toGeo, type Panel } from './panel.ts';
 import { buildField, type ShapeSpec } from './shape.ts';
 import { corner, endSheet, sideSheet, topAt, topSheet, type SheetLines } from './sheets.ts';
 
@@ -112,6 +112,12 @@ export class BodyKit {
   split(g: Panel, knife: Field, gap = 0): [Panel, Panel] {
     // Les découpes fines n'ont plus de sens de loin : le jour se ferme.
     return split(g, this.F, knife, this.lod >= 2 ? 0 : gap > 0.0018 ? gap + 0.0012 : gap);
+  }
+  /** Resserre le maillage le long de ces découpes, pour que leurs coins restent nets. */
+  refine(g: Panel, ...knives: Field[]): Panel {
+    if (this.lod >= 2) return g;
+    const size = this.lod === 0 ? 0.009 : 0.02, reach = size * 1.3;
+    return refine(g, this.F, (x, y, z) => knives.some((k) => Math.abs(k(x, y, z)) < reach), size);
   }
   keep(g: Panel, knife: Field): Panel {
     return keep(g, this.F, knife);

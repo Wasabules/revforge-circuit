@@ -2,7 +2,7 @@
 // se construisent pendant qu'on choisit : le départ est prêt.
 import type * as THREE from 'three';
 import type { Revforge } from '#revforge';
-import type { BodyId, CarPhysics } from '../../cars/physics.ts';
+import { styled, type BodyId, type CarPhysics } from '../../cars/physics.ts';
 import { DESIGNS } from '../../cars/designs/index.ts';
 import type { PaintSpec } from '../../cars/materials.ts';
 import { engineFor, presetOf } from '../../cars/library.ts';
@@ -15,7 +15,7 @@ import type { SavedCar, Tunings } from '../garage/store.ts';
 import type { MapKey } from '../maps.ts';
 import type { GameGarage } from '../render/garage.ts';
 import { Parade, type Entry, type Stage } from '../render/parade.ts';
-import { drawPhysics, keepPhysics, knownPhysics, type RaceOptions } from '../session.ts';
+import { drawPhysics, keepPhysics, knownPhysics, styleOf, type RaceOptions } from '../session.ts';
 import type { Scene } from '../audio/score.ts';
 import { sourcesOf } from '../bindings.ts';
 import type { GameSound } from '../audio/sound.ts';
@@ -202,7 +202,7 @@ export class Home {
   /** Ce que le tunnel en montre et en fait entendre : ce moteur, réglé comme il l'est, sur ses pneus de route. */
   private entry(physics: CarPhysics): Entry {
     const { body, pops } = this.o, f = this.figures;
-    return { physics, paint: this.paint, setup: { body, engine: this.engine, tuning: this.changes, pops: pops === 'preset' ? undefined : pops }, pull: pullOf(f && f !== 'failed' ? f.hundredS : 12) };
+    return { physics: styled(physics, styleOf(this.o)), paint: this.paint, setup: { body, engine: this.engine, tuning: this.changes, pops: pops === 'preset' ? undefined : pops }, pull: pullOf(f && f !== 'failed' ? f.hundredS : 12) };
   }
 
   /** Un autre véhicule : celui d'avant s'en va, il arrive. */
@@ -225,7 +225,7 @@ export class Home {
     if (!this.visible) return;
     const near = this.screen === 'cars' ? this.reel.near() : [];
     // Un voisin réglé se construirait ici, et figerait l'image : il attendra qu'on le demande.
-    const cars = near.filter((v) => !isTuned(this.d.tunings.changes[v.id]) || knownPhysics(carKey(v.id, this.d.tunings.changes[v.id]))).map((v) => this.read(v.body, v.id));
+    const cars = near.filter((v) => !isTuned(this.d.tunings.changes[v.id]) || knownPhysics(carKey(v.id, this.d.tunings.changes[v.id]))).map((v) => styled(this.read(v.body, v.id), styleOf(this.o, v.body, v.id)));
     for (const p of cars) void this.d.garage.load(p, 2, 2).catch((error: unknown) => console.warn(error));
     this.d.garage.retain([...this.parade.cars, ...cars]);
   }
@@ -458,6 +458,20 @@ export class Home {
       b.style.setProperty('--b', hex(paint.accent ?? paint.color));
       b.setAttribute('aria-label', `${t('paint')} ${k + 1}`);
     });
+    const { styles } = DESIGNS[v.body];
+    if (styles) {
+      const shells = add('div', 'seg', row);
+      shells.setAttribute('role', 'group');
+      shells.setAttribute('aria-label', t('style'));
+      styles.forEach((id, k) => {
+        const b = button('', shells, t(`style.${id}`), () => {
+          this.o.styles[v.id] = k;
+          for (const x of shells.querySelectorAll('button')) x.setAttribute('aria-pressed', String(x === b));
+          void this.parade.wear(this.entry(this.parade.physics ?? this.read()));
+          this.d.changed();
+        }, styleOf(this.o) === k);
+      });
+    }
     if (this.screen === 'home') {
       const tune = button('tune-open', row, t('tune.open'), () => this.openTuner());
       const base = baseOf(presetOf(this.engine)), { config } = this;

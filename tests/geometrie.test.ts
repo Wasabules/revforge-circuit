@@ -1,7 +1,7 @@
 // Les maillages : sains, orientés, aux dimensions de la physique, et les roues libres dans leurs passages.
 import { describe, expect, test } from 'vitest';
 import { gradient } from '../src/cars/body/panel.ts';
-import { CLOSED_BODIES, CLOSED_DESIGNS, buildSoups } from '../src/cars/index.ts';
+import { CLOSED_BODIES, CLOSED_DESIGNS, buildSoups, styled } from '../src/cars/index.ts';
 import type { Lod } from '../src/cars/body/kit.ts';
 import type { Soup } from '../src/cars/kit/soup.ts';
 import { tyreRadiusAt } from '../src/cars/wheel/tyre.ts';
@@ -10,8 +10,11 @@ import { allPhysics } from './outils.ts';
 const physics = await allPhysics();
 const LODS: Lod[] = [0, 1, 2, 3];
 
-describe.each(CLOSED_BODIES)('%s', (id) => {
-  const p = physics[id];
+/** Chaque carrosserie, dans chacune de ses versions. */
+const SHELLS = CLOSED_BODIES.flatMap((id) => (CLOSED_DESIGNS[id].styles ?? ['plain']).map((name, style) => [style === 0 ? id : `${id} ${name}`, id, style] as const));
+
+describe.each(SHELLS)('%s', (_name, id, style) => {
+  const p = styled(physics[id], style);
   const built = new Map<Lod, ReturnType<typeof buildSoups>>();
   const soupsOf = (lod: Lod) => {
     if (!built.has(lod)) built.set(lod, buildSoups(p, lod));
@@ -42,6 +45,19 @@ describe.each(CLOSED_BODIES)('%s', (id) => {
     }
   });
 
+  test('chaque point des nappes est posé sur la surface', () => {
+    // Un rayon qui manque la carrosserie laisse son point en l'air : une dentelure sous un pare-chocs.
+    const { kit } = CLOSED_DESIGNS[id].build(p, 1, style);
+    for (const [name, g] of [['avant', kit.nose()], ['arrière', kit.tail()], ['flanc', kit.side()]] as const) {
+      let worst = 0, where = '';
+      for (let i = 0; i < g.p.length; i += 3) {
+        const f = Math.abs(kit.F(g.p[i], g.p[i + 1], g.p[i + 2]));
+        if (f > worst) { worst = f; where = g.p.slice(i, i + 3).map((v) => v.toFixed(3)).join(' '); }
+      }
+      expect(worst, `${name}, ${where}`).toBeLessThan(0.002);
+    }
+  });
+
   test('les indices sont valides et chaque os existe', () => {
     for (const lod of LODS) for (const [name, s] of soupsOf(lod)) {
       const n = s.vertices;
@@ -66,7 +82,7 @@ describe.each(CLOSED_BODIES)('%s', (id) => {
     expect(x1 - x0).toBeLessThan(p.length + 0.03);
     expect(2 * y1).toBeGreaterThan(p.width - 0.03);
     expect(2 * y1).toBeLessThan(p.width + 0.03);
-    const { kit } = CLOSED_DESIGNS[id].build(p, 3);
+    const { kit } = CLOSED_DESIGNS[id].build(p, 3, style);
     let top = 0;
     for (let x = p.rear + 0.3; x < p.front - 0.3; x += 0.02) top = Math.max(top, kit.onTop(x, 0).p[2]);
     expect(top).toBeGreaterThan(p.height - 0.015);
@@ -109,7 +125,7 @@ describe.each(CLOSED_BODIES)('%s', (id) => {
   });
 
   test('la doublure des passages ne perce pas la carrosserie', () => {
-    const { kit } = CLOSED_DESIGNS[id].build(p, 0);
+    const { kit } = CLOSED_DESIGNS[id].build(p, 0, style);
     for (const a of kit.arches) for (let k = 0; k <= 24; k++) {
       const t = (Math.PI * k) / 24;
       const x = a.x + a.linerRadius * Math.cos(t), z = a.wheelZ + a.linerRaise + a.linerRadius * Math.sin(t);

@@ -26,6 +26,8 @@ export interface CarSetup {
   /** Les détonations à la coupure : celles du préréglage, ou un réglage de Revforge. */
   pops?: 'off' | 'light' | 'strong';
   paint?: number;
+  /** Sa carrosserie, quand le dessin en a plusieurs : la physique n'en sait rien. */
+  style?: number;
 }
 
 /** La voiture demandée, au format de la bibliothèque : le préréglage tel quel, ou lui avec les réglages choisis. */

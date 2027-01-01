@@ -12,10 +12,14 @@ export interface BuiltDesign {
   chassis: ChassisSpec;
   platform: PlatformSpec;
 }
+/** Les carrosseries d'un dessin qui en a plusieurs. */
+export type StyleId = 'plain' | 'sport';
 export interface Design {
   /** Le nom du dessin, propre à la démo. */
   name: string;
-  build: (p: CarPhysics, lod: Lod) => BuiltDesign;
+  /** `style` : la place de la carrosserie dans `styles`. */
+  build: (p: CarPhysics, lod: Lod, style?: number) => BuiltDesign;
+  styles?: readonly StyleId[];
   paints: PaintSpec[];
 }
 

@@ -67,7 +67,7 @@ function toGeometry(s: Soup, skinned = false): THREE.BufferGeometry {
 /** Les soupes d'un niveau de détail, sans three.js : ce que les essais examinent. */
 export function buildSoups(p: CarPhysics, lod: Lod): { soups: Partial<Record<MeshName, Soup>>; chassis: Chassis } {
   if (isOpen(p.body)) return OPEN_DESIGNS[p.body].build(p, lod);
-  const d = CLOSED_DESIGNS[p.body].build(p, lod);
+  const d = CLOSED_DESIGNS[p.body].build(p, lod, p.style);
   const chassis = buildChassis(p, d.chassis, lod);
   buildCabin(d.kit, d.cabin, chassis.rig.soup, chassis.steeringWheel, chassis.driver, columnFrame(d.chassis));
   const platform = buildPlatform(p, d.platform, lod);
