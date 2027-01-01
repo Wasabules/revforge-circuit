@@ -22,6 +22,7 @@ export const MAPS: readonly MapEntry[] = [
   entry('lac', async () => (await import('./lac/map.ts')).buildLac(), async (m, o) => (await import('./lac/scene.ts')).lacScene(m, o)),
   entry('carriere', async () => (await import('./carriere/map.ts')).buildCarriere(), async (m, o) => (await import('./carriere/scene.ts')).carriereScene(m, o)),
   entry('bac', async () => (await import('./bac/map.ts')).buildBac(), async (m, o) => (await import('./bac/scene.ts')).bacScene(m, o)),
+  entry('record', async () => (await import('./record/map.ts')).buildRecord(), async (m, o) => (await import('./record/scene.ts')).recordScene(m, o)),
 ];
 
 /** Les noms, dans les deux langues. */
@@ -37,6 +38,7 @@ export const MAP_NAMES: Partial<Record<MapId, { fr: string; en: string }>> = {
   lac: { fr: 'Lac de Givre', en: 'Lac de Givre' },
   carriere: { fr: 'La Carrière', en: 'The Quarry' },
   bac: { fr: 'Bac à sable', en: 'Sandbox' },
+  record: { fr: 'La Grande Droite', en: 'The Long Straight' },
 };
 
 /** Ce que sont les revêtements d'une carte, quand leur nom de physique ne le dit pas. */

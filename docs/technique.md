@@ -263,6 +263,14 @@ distance ; `build.ts` les dessine aux mêmes nœuds. `objects.ts` pose les objet
 de contact par arête ne suffit pas à un domino : il lui faut une assise de quatre coins, et peu des frottements qui endorment les objets lents
 (`PropShape.settle`), sans quoi la chaîne cale.
 
+La Grande Droite (`src/maps/record`) a 6 km d'enrobé sur l'axe x, larges de 22 m et sans pente, et une boucle de demi-tour à chaque bout ; `plan.ts` en
+donne toutes les cotes. Chaque sens a sa zone chronométrée, de 4 000 à 4 500 m de son départ, puis 1 500 m pour s'arrêter. Le premier tracé est le tour
+entier, aller et retour ; les deux autres, ouverts, n'ont que les deux portes d'une zone : le 500 m lancé. Les deux sens se touchant, `rescue` reçoit le cap
+de la voiture pour la reposer dans le sien. Rien de dur n'est à moins de 25 m du bord : bornes, balises et panneaux ne sont que du dessin. La plaine étant
+plate, ses hauteurs sont à une maille de 16 m, 170 Ko pour 7 km. L'horizon (`horizon.ts`) est un anneau qui s'écarte du segment de la piste, et non de son
+milieu, découpé en secteurs pour n'en dessiner que ce qu'on regarde ; le sol et lui sont plus longs que ce que le ciel laisse voir, d'où `deepen`
+(`scene/deep.ts`) sur leurs matières. `tests/cartes-record.test.ts` tient les cotes, le dégagement et le tour au volant.
+
 Les cartes de nuit (`ville`, `port` ; `src/maps/scene/night.ts`) n'ajoutent aucune lumière three : `lamps.ts` cuit une fois, en plan, ce que les réverbères
 (et la lune) versent au sol, murs compris, et toutes les matières la lisent à leur place, voitures comprises (`MapScene.adopt`). `mirror.ts` rend dans une
 petite cible les seules lueurs et façades, vues de sous la route : `urban.ts` les y lit, nettes dans une flaque, étirées sur un enrobé mouillé. Les façades
