@@ -24,7 +24,8 @@ Playwright tests `dist`: build first, or you will test the previous version. Eve
 
 ## Rules that matter
 
-- **Everything is code, and everything is original.** No audio, model, texture, image or font files in the game, and nothing loaded from elsewhere at run time. No real brand, car, circuit or place, and nothing recognisable from another game.
+- **Everything is code, and everything is original.** No audio, model, texture or image files in the game, and nothing loaded from elsewhere at run time. The only files that are not code are the two typefaces of the interface (Big Shoulders Display and Inter Tight, SIL Open Font License), bundled from npm with their licences.
+- **No real brand, car, circuit or place is drawn or named as such**, and nothing is recognisable from another game. The one exception is the “Inspired by” line of a vehicle: it says which known cars its engine preset draws on, comes from Revforge's own `presets.json`, and never claims to be that car.
 - **The sound stays entirely simulated.** Recorded or generated audio may be used as a reference outside the repository, never shipped. A measurement does not validate a sound: say what you listened to, and if you haven't listened, say that too.
 - **What you see is what you drive on.** A map's `ground` is pure, deterministic and allocation-free, under 2 µs per call, with no step or kink that isn't meant to be there; the mesh samples that same function.
 - **Nothing pops.** Levels of detail fade, vegetation and shadows grow in, and a camera jump must not show anything being built.

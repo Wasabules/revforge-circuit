@@ -1,5 +1,4 @@
 import { expect, test } from 'vitest';
-import { BODY_IDS } from '../src/cars/physics.ts';
 import { GROUNDS } from '#revforge';
 import { TEXTS, lapTime, signed } from '../src/game/ui/i18n.ts';
 
@@ -8,9 +7,8 @@ test('les deux langues du jeu ont les mêmes clés, et aucun texte vide', () => 
   for (const l of Object.values(TEXTS)) for (const [k, v] of Object.entries(l)) expect(v.length, k).toBeGreaterThan(0);
 });
 
-test('chaque carte, voiture et revêtement a son nom', () => {
+test('chaque carte et revêtement a son nom', () => {
   for (const m of ['circuit', 'col', 'aerodrome', 'essais', 'foret', 'ville', 'port', 'lac', 'corniche', 'carriere', 'bac', 'secours']) expect(TEXTS.en).toHaveProperty([`map.${m}`]);
-  for (const b of BODY_IDS) expect(TEXTS.en).toHaveProperty([`car.${b}`]);
   for (const g of GROUNDS) expect(TEXTS.en).toHaveProperty([`ground.${g}`]);
 });
 

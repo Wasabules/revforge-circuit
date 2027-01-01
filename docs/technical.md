@@ -80,8 +80,9 @@ car.setGhost(1); car.setExplode(1); car.setPaint(spec); car.dispose();
 A body has one design and as many engines as there are Revforge presets built for it: `CAR_ENGINES` (`src/cars/library.ts`) reads them from
 `presets.json`, the default one (`CAR_PRESETS`) first. A preset is a whole car: `physicsFor` gives its rims, tyres, drivetrain and exhaust outlets, and
 `Garage` builds a mesh for each distinct `CarPhysics`. The engine drawn under the see-through body follows the preset's layout and cylinder count.
-The electric preset is left out, since every design has an engine and an exhaust line. A new preset only needs its two `engine.<id>` texts
-(`src/game/ui/i18n.ts`); `tests/jeu-moteurs.test.ts` drives each one round the test ring. In a URL: `jeu.html?car=coupe&engine=iron_six_warhorse`.
+The electric preset is left out, since every design has an engine and an exhaust line. A new preset needs its two `engine.<id>` texts
+(`src/game/ui/i18n.ts`), its French name (`src/game/garage/fleet.ts`) and its figures and mount, measured ahead of time
+(`FICHES=1 npx vitest run tests/parc.test.ts`); `tests/jeu-moteurs.test.ts` drives each one round the test ring. In a URL: `jeu.html?car=coupe&engine=iron_six_warhorse`.
 A best lap is kept per map, body and engine, separately for a tuned car.
 
 ### Tuning a car
@@ -168,8 +169,23 @@ npx playwright test -c playwright.jeu.config.ts    # smoke test in Chromium and 
   step); impulse collisions (`solver.ts`, `shapes.ts`, `boxes.ts`, `statics.ts`), objects that tip over (`props.ts`), the world (`world.ts`).
 - `sim/`: a session (player, opponents, gate timing), its snapshot, and the worker it runs in; `client.ts` interpolates for the image.
 - `audio/`: one library worklet per car you can hear (yours and the three nearest), fed straight from the worker; the listener is the camera. Flames
-  light at the pops the library reports. No sound files.
-- `render/`: cars (meshes computed in workers), cameras, smoke, dust, marks, flames, headlights, the image pipeline. `ui/`: home screen, dashboard, pause, text.
+  light at the pops the library reports. No sound files. `echo.ts` is what a tunnel sends back (on the home screen, and on the maps that have one): the
+  car mirrored in the walls, tens of thousands of times, each image weakened by its bounces and by the air. It is fed what the car radiates all around
+  (`renderAround`), not what reaches the ear: the walls also hear the side you are not on. The level comes from the same sum, scaled down so as not to
+  cover the engine and its bangs; the browser applies it (`ConvolverNode`), and the output rounds off a bang that would clip.
+- `render/`: cars (meshes computed in workers), cameras, smoke, dust, marks, flames, headlights, the image pipeline. `ui/`: the screens, described below, and the text.
+
+### The interface
+
+`src/game/ui` has no framework: `dom.ts` makes the elements, `fields.ts` the setting rows, and `style.css` holds every colour and typeface (Revforge's
+own). `home.ts` has four screens (home, vehicles, maps, settings) over one endless tunnel, `render/parade.ts`: the chosen car rolls, the one you leave
+drives off, the next one comes out of the haze 150 m behind, at road speeds and in the same lane. Hold the accelerator (or the up arrow) and it surges, a
+motorcycle on its rear wheel, the camera catching up. `sim/convoy.ts` holds that motion, for the picture and for the sound: each car heard there is a real
+Revforge vehicle driven in its own worker (`sim/rolling.ts`). `sim/ride.ts` lifts the motorcycle: an inverted pendulum that leaves the ground when the
+thrust outweighs the load on the front wheel, a rider who holds the angle, a fork that takes the landing. The tunnel (`render/tunnel.ts`) is one shader, lit by the cars' own lamps and its rings,
+over dry asphalt; it renders at a reduced scale when the graphics chip cannot hold 60 frames. `settings.ts` is the same panel on the home screen and in the pause menu. `routes.ts` draws
+the maps from the very routes the physics reads. `hud.ts` has three levels (H): essential, full, none; messages always show. Stock figures and mounts come
+from `garage/stock.json` and `garage/drawn.json`, so that choosing a car never builds one on the page; `tests/parc.test.ts` compares both with the library.
 
 A map's shadows (`src/maps/scene/cascades.ts`, `sunShadows.ts`, `sunChunks.ts`): three nested boxes around the eye and the car, snapped to their
 pixels, chosen and blended in three's shaders (replaced once; a scene with a single shadow-casting light is unchanged). Static scenery is drawn into
@@ -177,8 +193,8 @@ them in slices, in a spare map, when the box has to move; cars and tipping objec
 level (`off`, `low`, `medium`, `high`) without recompiling or rebuilding. Changes of detail are blended (`fade.ts`): a tree's cards shrink one by
 one, buildings dither, rocks sink into the ground, grass grows.
 
-Two optional fields of a map: `water`, the height below which a car is in the water (the game puts it back), and `ceiling`, the vault above a point
-(cameras stay under it). The ground is a single height: on a bridge it is the deck, in a tunnel the roadway; the scenery draws the rest
+Three optional fields of a map: `water`, the height below which a car is in the water (the game puts it back), `ceiling`, the vault above a point
+(cameras stay under it), and `tunnel`, the vault that echoes and how far inside it a point is. The ground is a single height: on a bridge it is the deck, in a tunnel the roadway; the scenery draws the rest
 (`src/maps/corniche`). The sea (`src/maps/scene/sea.ts`) is a plane out to the horizon; whatever goes beyond the game's far plane uses
 `src/maps/scene/deep.ts`, which squeezes its depth in front of the sky's.
 

@@ -15,17 +15,19 @@ import { CAMERAS, type CameraMode } from './render/cameras.ts';
 import { GameGarage } from './render/garage.ts';
 import { graphicsOf, modestGpu, sanitized, type Graphics, type Scenery } from './render/graphics.ts';
 import { Pipeline } from './render/pipeline.ts';
+import { DynamicScale, GpuTimes } from './render/pacer.ts';
 import { Session, type Quality, type RaceOptions } from './session.ts';
 import { SimClient } from './sim/client.ts';
-import type { PlayerInput, PlayerSettings } from './sim/protocol.ts';
+import type { PlayerInput } from './sim/protocol.ts';
 import { GAME_TYRES, HANDLINGS } from './sim/handling.ts';
 import { DEFAULT_SETTINGS } from './sim/settings.ts';
 import type { AudioDeps } from './ui/audio.ts';
-import { Home } from './ui/home.ts';
-import type { ImageDeps } from './ui/image.ts';
+import { Home, type Screen } from './ui/home.ts';
+import { LEVELS } from './ui/hud.ts';
 import { fixed, initialLang, onLang, setLang, t } from './ui/i18n.ts';
 import { watchKeys } from './ui/keys.ts';
 import { Pause } from './ui/pause.ts';
+import type { SettingsDeps } from './ui/settings.ts';
 
 const params = new URLSearchParams(location.search);
 setLang(initialLang());
@@ -44,7 +46,7 @@ const gpu = gpuName(renderer.getContext());
 
 // ── Ce qu'on garde d'une visite à l'autre ──
 const STORE = 'revforge-circuit.game';
-interface Kept { options: RaceOptions; volume: number; mix: GameMix; graphics: Graphics }
+interface Kept { options: RaceOptions; volume: number; mix: GameMix; graphics: Graphics; rumble: boolean }
 /** La carte graphique, telle que le navigateur la nomme (Firefox n'en donne que la famille). */
 function gpuName(gl: WebGLRenderingContext | WebGL2RenderingContext): string {
   let name = String(gl.getParameter(gl.RENDERER) ?? '');
@@ -59,8 +61,8 @@ function gpuName(gl: WebGLRenderingContext | WebGL2RenderingContext): string {
 const maps: MapKey[] = [...MAPS.map((m) => m.key), ...(MAPS.length === 0 || params.has('secours') ? [SPARE.key] : [])];
 
 function restore(): Kept {
-  const options: RaceOptions = { map: maps[0], body: 'compact', engines: {}, paint: 0, opponents: 0, pops: 'preset', quality: 'medium', settings: { ...DEFAULT_SETTINGS, aids: { ...DEFAULT_SETTINGS.aids } } };
-  let volume = 0.8, mix = mixOf(null);
+  const options: RaceOptions = { map: maps[0], body: 'compact', engines: {}, paint: 0, paints: {}, opponents: 0, pops: 'preset', quality: 'medium', hud: 'essential', settings: { ...DEFAULT_SETTINGS, aids: { ...DEFAULT_SETTINGS.aids } } };
+  let volume = 0.8, mix = mixOf(null), rumble = true;
   // Une puce intégrée part du préréglage bas ; les autres, du moyen.
   const first = modestGpu(gpu) ? 'low' : 'medium';
   let graphics = graphicsOf(first);
@@ -77,6 +79,7 @@ function restore(): Kept {
       if (!GAME_TYRES.includes(options.settings.tyre)) options.settings.tyre = DEFAULT_SETTINGS.tyre;
     }
     if (typeof kept?.volume === 'number') volume = kept.volume;
+    if (kept?.rumble === false) rumble = false;
     mix = mixOf(kept?.mix);
     graphics = sanitized(kept?.graphics, graphics);
   } catch {
@@ -92,6 +95,9 @@ function restore(): Kept {
   if (typeof options.engines !== 'object' || options.engines === null) options.engines = {};
   const engine = params.get('engine');
   if (engine) options.engines[options.body] = engine;
+  // Avant les teintes par véhicule, il n'y en avait qu'une : celle de la voiture qu'on avait choisie.
+  if (typeof options.paints !== 'object' || options.paints === null) options.paints = {};
+  if (!LEVELS.includes(options.hud)) options.hud = 'essential';
   const quality = params.get('quality') as Quality | null;
   if (quality && ['low', 'medium', 'high'].includes(quality)) options.quality = quality;
   if (params.has('opponents')) options.opponents = Math.max(0, Math.min(7, Number(params.get('opponents')) || 0));
@@ -100,7 +106,7 @@ function restore(): Kept {
     const v = params.get(`image.${key}`);
     if (v !== null) set[key] = /^-?[\d.]+$/.test(v) ? Number(v) : v === 'true' ? true : v === 'false' ? false : v;
   }
-  return { options, volume, mix, graphics: sanitized({ ...graphics, ...set }, graphics) };
+  return { options, volume, mix, graphics: sanitized({ ...graphics, ...set }, graphics), rumble };
 }
 const kept = restore();
 const keep = (): void => {
@@ -136,7 +142,7 @@ async function main(): Promise<void> {
   const mapCache = new MapCache();
   // Commun à toutes les cartes : prêt avant qu'on en choisisse une.
   void prepareTextures();
-  const sound = new GameSound(client, bytes);
+  const sound = new GameSound(client, bytes, library.module);
   sound.setVolume(kept.volume);
   sound.setMix(kept.mix);
   const controls = new Controls(window, () => undefined);
@@ -145,19 +151,13 @@ async function main(): Promise<void> {
   let loading = false;
   let last = 0;
 
-  const image = (playing: boolean): ImageDeps => ({
-    graphics: () => kept.graphics,
-    scenery: () => kept.options.quality,
-    set: (g: Graphics, scenery: Scenery) => {
-      kept.graphics = g;
-      kept.options.quality = scenery;
-      session?.applyGraphics(g);
-      counter.hidden = !g.counter || !session;
-      keep();
-    },
-    about: () => ({ gpu, inside: session ? [pipeline.resolution.x, pipeline.resolution.y] : null }),
-    playing,
-  });
+  const setGraphics = (g: Graphics, scenery: Scenery): void => {
+    kept.graphics = g;
+    kept.options.quality = scenery;
+    session?.applyGraphics(g);
+    counter.hidden = !g.counter || !session;
+    keep();
+  };
   const audio: AudioDeps = {
     volume: () => kept.volume,
     setVolume: (v) => {
@@ -172,34 +172,43 @@ async function main(): Promise<void> {
       keep();
     },
   };
-  const home = new Home({
-    image: image(false), audio,
-    renderer, library, garage, scout: () => new SimClient(params.get('worker') !== '0'), root: $('home'), maps, options: kept.options, tunings, keepTunings,
-    go: () => void start(), changed: keep,
-  });
-  const pause = new Pause($('pause'), {
-    image: image(true), audio,
-    map: () => kept.options.map,
+  controls.rumble = kept.rumble;
+  /** Les réglages, les mêmes à l'accueil et dans la pause. */
+  const settings: SettingsDeps = {
+    image: { graphics: () => kept.graphics, scenery: () => kept.options.quality, set: setGraphics, about: () => ({ gpu, inside: session ? [pipeline.resolution.x, pipeline.resolution.y] : null }), playing: () => session !== null },
+    audio,
     settings: () => kept.options.settings,
-    apply: (s: PlayerSettings) => {
-      Object.assign(kept.options.settings, s);
+    apply: () => {
       session?.applySettings({ ...kept.options.settings, aids: { ...kept.options.settings.aids } });
       keep();
     },
+    before: () => kept.options,
+    playing: () => session !== null,
+    map: () => kept.options.map,
+    rumble: () => controls.rumble,
+    setRumble: (v) => {
+      controls.rumble = kept.rumble = v;
+      keep();
+    },
+  };
+  const home = new Home({
+    settings, renderer, library, garage, sound, scout: () => new SimClient(params.get('worker') !== '0'), root: $('home'), maps, options: kept.options, tunings, keepTunings,
+    go: () => void start(), changed: keep,
+  });
+  sound.setQuiet(false);
+  const pause = new Pause($('pause'), {
+    settings,
+    where: () => ({ engine: engineFor(kept.options.body, kept.options.engines[kept.options.body]), map: kept.options.map }),
     resume: () => setPaused(false),
     restart: () => {
       session?.restart();
       setPaused(false);
     },
-    leave: () => leave(),
+    leave: (to) => leave(to),
     spawns: () => session?.map.spawns.length ?? 0,
     startFrom: (spawn) => {
       session?.startFrom(spawn);
       setPaused(false);
-    },
-    rumble: () => controls.rumble,
-    setRumble: (v) => {
-      controls.rumble = v;
     },
   });
 
@@ -219,7 +228,10 @@ async function main(): Promise<void> {
     soundBadge.textContent = t(sound.state === 'failed' ? 'sound.failed' : sound.state === 'starting' ? 'sound.starting' : 'sound.start');
     soundBadge.dataset.state = sound.state;
   };
-  sound.onstate = showSound;
+  sound.onstate = () => {
+    showSound();
+    home.hearing();
+  };
   soundBadge.addEventListener('click', () => void sound.start());
   for (const type of ['pointerdown', 'keydown', 'touchend'] as const) window.addEventListener(type, () => {
     if (sound.state === 'off') void sound.start();
@@ -237,6 +249,7 @@ async function main(): Promise<void> {
     const box = $('loading');
     box.hidden = false;
     home.setVisible(false);
+    sound.setQuiet(true);
     const label = box.querySelector('p')!, bar = box.querySelector('i')!;
     box.classList.remove('failed');
     try {
@@ -249,6 +262,8 @@ async function main(): Promise<void> {
           bar.style.transform = `scaleX(${share})`;
         },
       });
+      // L'Échap qui a fermé un écran de l'accueil ne met pas la partie en pause.
+      controls.take();
       controls.driving = true;
       box.hidden = true;
       counter.hidden = !kept.graphics.counter;
@@ -261,6 +276,7 @@ async function main(): Promise<void> {
       setTimeout(() => {
         box.hidden = true;
         home.setVisible(true);
+        sound.setQuiet(false);
       }, 2500);
     } finally {
       loading = false;
@@ -269,7 +285,7 @@ async function main(): Promise<void> {
   }
   let loadedMs = 0;
 
-  function leave(): void {
+  function leave(to: Screen = 'home'): void {
     pause.close();
     controls.driving = false;
     controls.release();
@@ -279,7 +295,8 @@ async function main(): Promise<void> {
     session = null;
     counter.hidden = true;
     resize();
-    home.setVisible(true);
+    home.setVisible(true, to);
+    sound.setQuiet(false);
     showSound();
   }
 
@@ -292,7 +309,6 @@ async function main(): Promise<void> {
     else pause.close();
   }
 
-  let muted = false;
   function act(action: Action): void {
     const s = session;
     if (!s) return;
@@ -320,8 +336,7 @@ async function main(): Promise<void> {
         s.hud.say(t(s.auto ? 'hud.auto' : 'hud.manual'));
         break;
       case 'mute':
-        muted = !muted;
-        sound.setVolume(muted ? 0 : kept.volume);
+        sound.mute(!sound.muted);
         break;
       case 'gearbox':
         o.manual = !o.manual;
@@ -335,7 +350,11 @@ async function main(): Promise<void> {
         s.hud.say(t(`mode.${o.shiftMode}`));
         break;
       }
-      case 'help': setPaused(true); break;
+      case 'display':
+        kept.options.hud = LEVELS[(LEVELS.indexOf(kept.options.hud) + 1) % LEVELS.length];
+        s.hud.show(kept.options.hud);
+        keep();
+        break;
     }
   }
 
@@ -371,6 +390,7 @@ async function main(): Promise<void> {
   });
   document.addEventListener('visibilitychange', () => {
     if (document.hidden && session && !session.paused && !params.has('nopause')) setPaused(true);
+    if (!session && !loading) sound.rest(document.hidden);
   });
 
   function resize(): void {
@@ -380,8 +400,9 @@ async function main(): Promise<void> {
   window.addEventListener('resize', resize);
   resize();
 
-  // À l'accueil, quand plus rien ne bouge, la carte choisie se prépare : le départ ne l'attend plus.
-  let idleSince = performance.now();
+  // Quand on ne touche à rien, la carte choisie se prépare : le départ ne l'attend plus. Son sol, dans le worker ; son décor occupe la page plusieurs
+  // secondes, et ne se construit que sous un écran qui cache le tunnel : rien ne fige une voiture qui roule.
+  let idleSince = performance.now(), prepared = '';
   for (const type of ['pointermove', 'pointerdown', 'keydown', 'wheel'] as const) window.addEventListener(type, () => {
     idleSince = performance.now();
   }, { passive: true });
@@ -389,7 +410,9 @@ async function main(): Promise<void> {
     const { map, quality } = kept.options;
     if (session || loading || document.hidden || mapCache.has(map, quality) || performance.now() - idleSince < 1600 || !home.settled) return;
     idleSince = performance.now() + 2000;
-    client.send({ type: 'prepare', map });
+    if (prepared !== map) client.send({ type: 'prepare', map });
+    prepared = map;
+    if (home.staged) return;
     void mapCache.scene(map, quality).then(async ({ map: ground, scene }) => {
       if (session || loading) return;
       // Les programmes de dessin du décor, compilés d'avance, sous la lumière et les lampes qu'aura la partie.
@@ -404,6 +427,9 @@ async function main(): Promise<void> {
     }).catch((error: unknown) => console.warn(map, error));
   }, 400);
 
+  // Le tunnel tient sa cadence : une puce modeste le calcule moins fin plutôt que par à-coups.
+  const gpuTimes = new GpuTimes(renderer.getContext() as WebGL2RenderingContext), easy = new DynamicScale();
+  let owed = 0;
   renderer.setAnimationLoop((now) => {
     const dt = last ? Math.min((now - last) / 1000, 0.1) : 1 / 60;
     last = now;
@@ -416,7 +442,16 @@ async function main(): Promise<void> {
         session.rig.yaw *= Math.exp(-dt / 0.35);
         session.rig.pitch *= Math.exp(-dt / 0.35);
       }
-    } else if (!loading) pipeline.page(() => home.frame(dt));
+    } else if (!loading) {
+      home.tick(dt);
+      // Les cartes et les réglages couvrent le tunnel : il ne se dessine pas dessous.
+      owed = home.staged ? Math.min(owed + dt, 0.1) : 0;
+      if (!home.staged || gpuTimes.waiting > 1) return;
+      pipeline.page(() => home.draw(owed), easy.share);
+      gpuTimes.submitted();
+      if (home.settled && !document.hidden) easy.frame(1000 * owed, gpuTimes.ms, 1000 / 60, 0.8);
+      owed = 0;
+    }
   });
 
   $('boot').remove();
@@ -425,7 +460,7 @@ async function main(): Promise<void> {
 
   // Pour les essais et les captures.
   (globalThis as unknown as { game: unknown }).game = {
-    start, leave, act, setPaused, options: kept.options, tunings, get graphics() { return kept.graphics; }, setGraphics: (g: Partial<Graphics>) => image(true).set({ ...kept.graphics, ...g }, kept.options.quality), client, renderer, pipeline,
+    start, leave, act, setPaused, options: kept.options, tunings, get graphics() { return kept.graphics; }, setGraphics: (g: Partial<Graphics>) => setGraphics({ ...kept.graphics, ...g }, kept.options.quality), home, client, renderer, pipeline,
     get session() { return session; },
     get loadedMs() { return loadedMs; },
     get sound() { return { state: sound.state, rms: sound.rms(), peak: sound.peak(), stats: sound.stats(), voices: sound.voices }; },

@@ -1,13 +1,20 @@
 // Le son : un worklet de la bibliothèque par voiture écoutée (la jouée, et jusqu'à trois autres, les plus proches), nourri droit par la physique ;
-// l'auditeur est la caméra. Rien d'autre ne sonne.
+// l'auditeur est la caméra. À l'accueil, la voiture du tunnel et celle qui s'en va, chacune roulant dans son worker (sim/rolling.ts). Dans un tunnel, ce
+// que ses parois renvoient (echo.ts). Rien d'autre ne sonne.
 import { createRevforgeNode, type RenderStats, type RevforgeNode } from '#revforge';
 import extendUrl from './extend.js?url';
 import workletUrl from '#revforge/worklet.js?url';
 import * as THREE from 'three';
-import type { CarPhysics } from '../../cars/physics.ts';
+import { isOpen, type CarPhysics } from '../../cars/physics.ts';
 import { engineMix, mixOf, type GameMix } from './mix.ts';
+import type { CarSetup } from '../physics/carHost.ts';
 import type { SimClient } from '../sim/client.ts';
+import type { FromRolling, ToRolling } from '../sim/rolling.worker.ts';
+import type { GameMap } from '../../maps/types.ts';
+import { boreOf, sends, type Bore } from './echo.ts';
 import { CAR, HEAD, carAt } from '../sim/protocol.ts';
+import { VAULT, arrivalTime } from '../sim/convoy.ts';
+import { epoch } from '../sim/runner.ts';
 
 /** La fréquence à laquelle Revforge est réglé : le simulateur n'est pas invariant en fréquence d'échantillonnage. */
 const RATE = 48000;
@@ -21,11 +28,32 @@ const FAR = 160;
  * moins que tout : une voiture à cent mètres reste audible.
  */
 const PERSPECTIVE = 0.85;
+/** Ce que la sortie peut recevoir au-dessus de la pleine échelle, et le niveau d'où elle s'arrondit : au-dessous, rien ne change. */
+const ROOM = 4, KNEE = 0.85;
+
+/** La courbe de sortie : droite jusqu'au genou, puis elle s'approche de 1 sans l'atteindre. */
+export function rounded(points = 8193): Float32Array<ArrayBuffer> {
+  const curve = new Float32Array(points);
+  for (let i = 0; i < points; i++) {
+    const x = ROOM * ((2 * i) / (points - 1) - 1), a = Math.abs(x);
+    curve[i] = a <= KNEE ? x : Math.sign(x) * (KNEE + (1 - KNEE) * Math.tanh((a - KNEE) / (1 - KNEE)));
+  }
+  return curve;
+}
 /**
  * L'oreille rejoint la caméra en trois images au lieu d'une : elles n'arrivent pas à intervalle régulier, et une oreille qui s'arrête entre deux fait
  * trembler la note du Doppler. À vitesse constante, elle suit à la bonne vitesse, 35 ms derrière.
  */
 const GLIDE = 3;
+/** À l'accueil : trois voix (celle qui est là ou qui vient, celles qui s'en vont), et la part du volume que garde une voiture qui a pris sa place : on
+ *  reste longtemps devant elle. */
+const GUESTS = 3, SETTLED = 0.55;
+/** Une voix s'ouvre et se ferme au loin (constantes de temps, s) : on n'entend ni début ni fin. Reprise à une autre, elle a ce temps pour se taire (ms). */
+const OPEN = 0.9, CLOSE = 0.6, HANDOVER = 320;
+/** Le tunnel de l'accueil. */
+const HOME = boreOf(VAULT.half, VAULT.rise);
+/** Ce qu'une caisse fermée laisse entrer de l'écho d'un tunnel : sa part, et ses aigus jusqu'à (Hz). */
+const CABIN = 0.35, CABIN_HZ = 700, OPEN_HZ = 20000;
 
 export type SoundState = 'off' | 'starting' | 'on' | 'failed';
 
@@ -41,10 +69,28 @@ function inTime<T>(step: Promise<T>): Promise<T> {
 
 interface Slot {
   node: RevforgeNode;
-  gain: GainNode;
+  /** Son volume : celui de ce qu'on entend d'elle, et de ce qu'en reçoivent les parois. */
+  level: AudioParam;
+  /** Ce qu'elle envoie aux parois du tunnel (tout autour d'elle, et non ce que la caméra en entend), écoutées de près et de loin ; les derniers réglages
+   *  posés ; et la caisse, quand on y est. */
+  cabin: BiquadFilterNode;
+  echo: [GainNode, GainNode];
+  sent: [number, number];
   /** La voiture écoutée ; −1, aucune. */
   car: number;
   jump: boolean;
+}
+
+/** Une voiture du tunnel. `from` : elle est entrée tant de mètres derrière ; sans lui, elle était déjà là. `still` : la route est arrêtée. */
+export interface Guest {
+  setup: CarSetup;
+  from?: number;
+  still: boolean;
+  /** L'instant de son entrée (ms, `epoch`). */
+  at: number;
+  leaving: boolean;
+  /** Son moteur tourne dans le worker, et sa voix l'attend. */
+  ready: boolean;
 }
 
 export class GameSound {
@@ -58,6 +104,7 @@ export class GameSound {
   private volume = 0.8;
   private mix: GameMix = mixOf(null);
   private quiet = true;
+  private off = false;
   private cars = 0;
   private physics: CarPhysics[] = [];
   private readonly rel = new THREE.Vector3();
@@ -65,7 +112,19 @@ export class GameSound {
   private readonly look = new THREE.Vector3();
   private readonly up = new THREE.Vector3();
 
-  constructor(private readonly client: SimClient, private readonly wasm: ArrayBuffer) {}
+  /** Les deux réponses du tunnel, la voûte voulue, et celle qu'elles ont. */
+  private echoes: [ConvolverNode, ConvolverNode] | null = null;
+  private bore: Bore | null = null;
+  private heard: Bore | null = null;
+  private tunnel: GameMap['tunnel'];
+
+  private home = false;
+  private readonly guests: (Guest | null)[] = Array.from({ length: GUESTS }, () => null);
+  private readonly rollers: (Worker | null)[] = Array.from({ length: GUESTS }, () => null);
+  private serial = 0;
+
+  /** `module` : la bibliothèque compilée, pour les workers de l'accueil. */
+  constructor(private readonly client: SimClient, private readonly wasm: ArrayBuffer, private readonly module: WebAssembly.Module) {}
 
   private set(state: SoundState): void {
     this.state = state;
@@ -87,8 +146,19 @@ export class GameSound {
         this.master.gain.value = 0;
         this.analyser = this.context.createAnalyser();
         this.analyser.fftSize = 2048;
-        this.master.connect(this.analyser);
+        // Une détonation et son écho s'ajoutent au moteur : la somme peut dépasser la pleine échelle, et s'arrondit au lieu de s'écrêter.
+        const half = this.context.createGain(), round = this.context.createWaveShaper();
+        half.gain.value = 1 / ROOM;
+        round.curve = rounded();
+        this.master.connect(half).connect(round).connect(this.analyser);
         this.analyser.connect(this.context.destination);
+        this.echoes = [this.context.createConvolver(), this.context.createConvolver()];
+        for (const c of this.echoes) {
+          // Le niveau vient du calcul.
+          c.normalize = false;
+          c.connect(this.master);
+        }
+        if (this.bore) this.carve(this.bore);
       }
       const { context } = this;
       await inTime(context.resume());
@@ -97,27 +167,51 @@ export class GameSound {
         await this.add();
       }
       this.set('on');
-      this.follow();
       this.applyGain();
+      if (!this.home) this.follow();
+      this.guests.forEach((_, k) => this.cue(k));
       // Les autres voix ensuite : chacune compile son module dans le fil du son, une par une, avant qu'il ne joue fort.
-      for (let k = 1; k <= Math.min(OTHERS, this.cars - 1) && this.slots.length <= k; k++) await this.add();
+      await this.fill();
     } catch (error) {
       console.warn('audio', error instanceof Error ? error.message : error);
       this.set('failed');
     }
   }
 
+  /** Les voix qu'il faut : la jouée et ses voisines, ou les deux de l'accueil. */
+  private async fill(): Promise<void> {
+    while (this.slots.length < (this.home ? GUESTS : 1 + Math.min(OTHERS, Math.max(this.cars - 1, 0)))) {
+      await this.add();
+      this.cue(this.slots.length - 1);
+    }
+  }
+
   private async add(): Promise<void> {
     const context = this.context!;
-    const node = await inTime(createRevforgeNode(context, { mode: 'sound', wasm: this.wasm, worklet: workletUrl, measure: true }));
-    const gain = context.createGain();
-    gain.gain.value = this.slots.length === 0 ? 1 : this.mix.others;
+    const node = await inTime(createRevforgeNode(context, { mode: 'sound', wasm: this.wasm, worklet: workletUrl, measure: true, around: true }));
+    const level = context.createConstantSource(), gain = context.createGain(), walls = context.createGain(), cabin = context.createBiquadFilter();
+    level.offset.value = this.home ? 0 : this.slots.length === 0 ? 1 : this.mix.others;
+    for (const g of [gain, walls]) {
+      g.gain.value = 0;
+      level.connect(g.gain);
+    }
+    level.start();
+    cabin.frequency.value = OPEN_HZ;
     node.setMix(engineMix(this.mix));
     node.setPerspective(PERSPECTIVE);
     node.connect(gain);
     gain.connect(this.master!);
+    node.node.connect(walls, 1);
+    walls.connect(cabin);
+    const echo = this.echoes!.map((c) => {
+      const g = context.createGain();
+      g.gain.value = 0;
+      cabin.connect(g);
+      g.connect(c);
+      return g;
+    }) as Slot['echo'];
     const index = this.slots.length;
-    const slot: Slot = { node, gain, car: -1, jump: true };
+    const slot: Slot = { node, level: level.offset, cabin, echo, sent: [0, 0], car: -1, jump: true };
     node.onpop = (force) => {
       if (slot.car >= 0) this.onpop?.(slot.car, force);
     };
@@ -125,7 +219,7 @@ export class GameSound {
     node.node.port.postMessage({ type: 'port', port: channel.port2 }, [channel.port2]);
     this.client.send({ type: 'sound', slot: index, car: -1, port: channel.port1 }, [channel.port1]);
     this.slots.push(slot);
-    if (index === 0) this.assign(slot, 0, 0);
+    if (index === 0 && !this.home) this.assign(slot, 0, 0);
     else this.assign(slot, index, -1);
   }
 
@@ -138,13 +232,179 @@ export class GameSound {
   }
 
   /** Une nouvelle partie : les mêmes voix, sur ses voitures. */
-  attach(physics: CarPhysics[]): void {
+  attach(physics: CarPhysics[], map: GameMap): void {
     this.physics = physics;
     this.cars = physics.length;
+    this.home = false;
+    this.tunnel = map.tunnel;
+    for (const s of this.slots) this.reflect(s, 0, 0);
+    if (map.tunnel) this.carve(boreOf(map.tunnel.half, map.tunnel.rise));
+    this.slots.forEach((s, i) => this.ramp(s, i === 0 ? 1 : this.mix.others, 0.02));
     this.follow();
-    if (this.state === 'on') void (async () => {
-      for (let k = this.slots.length; k <= Math.min(OTHERS, this.cars - 1); k++) await this.add();
-    })().catch(() => undefined);
+    if (this.state === 'on') void this.fill().catch(() => undefined);
+  }
+
+  // ── Les tunnels ──
+
+  /** Calcule ce que renvoie une voûte, hors de la page ; jusque-là, et pendant une autre, le tunnel se tait. */
+  private carve(bore: Bore): void {
+    this.bore = bore;
+    if (!this.context || !this.echoes || (this.heard?.width === bore.width && this.heard.height === bore.height)) return;
+    const { context, echoes } = this, w = new Worker(new URL('./echo.worker.ts', import.meta.url), { type: 'module' });
+    w.onmessage = ({ data }: MessageEvent<[Float32Array<ArrayBuffer>, Float32Array<ArrayBuffer>][]>) => {
+      w.terminate();
+      if (this.bore !== bore) return;
+      data.forEach((ears, k) => {
+        const answer = context.createBuffer(2, ears[0].length, context.sampleRate);
+        ears.forEach((x, ear) => answer.copyToChannel(x, ear));
+        echoes[k].buffer = answer;
+      });
+      this.heard = bore;
+    };
+    w.postMessage({ bore, rate: context.sampleRate });
+  }
+  /** Ce qu'une voix envoie aux parois, à `distance` mètres ; `share` : de combien elle est dans le tunnel. */
+  private reflect(s: Slot, distance: number, share: number): void {
+    const to = share > 0 && this.bore && this.heard === this.bore ? sends(this.bore, distance) : [0, 0];
+    s.echo.forEach((g, k) => {
+      const v = to[k] * share;
+      if (Math.abs(v - s.sent[k]) <= 0.01 * s.sent[k]) return;
+      s.sent[k] = v;
+      g.gain.setTargetAtTime(v, this.context!.currentTime, 0.06);
+    });
+  }
+
+  // ── L'accueil ──
+
+  /** Une voiture entre dans le tunnel, ou y est déjà. Sa voix attend le premier geste s'il le faut. */
+  roll(setup: CarSetup, entry: { from?: number; still: boolean }): Guest {
+    const guest: Guest = { setup, ...entry, at: epoch(), leaving: false, ready: false };
+    if (!this.home) {
+      this.home = true;
+      this.cars = 0;
+      this.physics = [];
+      for (const s of this.slots) this.ramp(s, 0, 0.02);
+      this.carve(HOME);
+      if (this.state === 'on') void this.fill().catch(() => undefined);
+    }
+    // Une voix libre, sinon celle qui est partie depuis le plus longtemps.
+    let k = this.guests.findIndex((g) => !g);
+    if (k < 0) k = this.guests.reduce((best, g, i) => (g!.leaving && (!this.guests[best]!.leaving || g!.at < this.guests[best]!.at) ? i : best), 0);
+    this.guests[k] = guest;
+    this.cue(k);
+    return guest;
+  }
+  /** Ses réglages changent : le même véhicule, un autre moteur, sans que la voix se taise. */
+  change(guest: Guest, setup: CarSetup): void {
+    if (JSON.stringify(guest.setup) === JSON.stringify(setup)) return;
+    guest.setup = setup;
+    const k = this.guests.indexOf(guest);
+    if (k >= 0) this.tell(k, this.order(guest));
+  }
+  /** Elle accélère et s'en va. */
+  away(guest: Guest): void {
+    const k = this.guests.indexOf(guest);
+    if (k < 0) return;
+    guest.leaving = true;
+    this.tell(k, { type: 'away' });
+    if (guest.ready && this.slots[k] && !this.slots[k].jump) this.ramp(this.slots[k], 1, 0.25);
+  }
+  /** Un coup de gaz, tant que `on` : elle passe devant tout le reste, puis reprend sa place. */
+  surge(guest: Guest, on: boolean): void {
+    const k = this.guests.indexOf(guest), s = this.slots[k];
+    if (k < 0 || guest.leaving) return;
+    this.tell(k, { type: 'surge', on });
+    if (!s || !guest.ready || s.jump) return;
+    this.ramp(s, 1, 0.12);
+    if (!on) s.level.setTargetAtTime(SETTLED, this.context!.currentTime + 2.5, 1.5);
+  }
+  /** Elle n'est plus là. */
+  drop(guest: Guest): void {
+    const k = this.guests.indexOf(guest);
+    if (k >= 0) this.still(k, CLOSE);
+  }
+  /** L'accueil se ferme : plus de voiture, plus de worker. */
+  hush(): void {
+    this.guests.forEach((_, k) => this.still(k, 0.08));
+    this.rollers.forEach((w, k) => {
+      w?.terminate();
+      this.rollers[k] = null;
+    });
+  }
+  /** La page ne se voit plus : les voitures s'arrêtent avec elle. */
+  rest(resting: boolean): void {
+    if (!this.home) return;
+    this.setQuiet(resting);
+    for (const w of this.rollers) w?.postMessage({ type: 'pause', paused: resting } satisfies ToRolling);
+  }
+
+  /** Où est l'oreille : la caméra du tunnel, face à une voiture posée en `x`, `y`, `z` (three.js), droit devant elle. */
+  hear(guest: Guest, x: number, y: number, z: number, camera: THREE.PerspectiveCamera, seconds: number): void {
+    const s = this.slots[this.guests.indexOf(guest)];
+    if (!s || !guest.ready || this.state !== 'on') return;
+    this.look.set(0, 0, -1).applyQuaternion(camera.quaternion);
+    this.up.set(0, 1, 0).applyQuaternion(camera.quaternion);
+    const p = camera.position;
+    s.node.setListenerPose({
+      position: [p.x - x, z - p.z, p.y - y],
+      forward: [this.look.x, -this.look.z, this.look.y],
+      up: [this.up.x, -this.up.z, this.up.y],
+      seconds: s.jump ? 0 : seconds * GLIDE,
+    });
+    this.reflect(s, Math.hypot(p.x - x, p.y - y, p.z - z), 1);
+    if (!s.jump) return;
+    s.jump = false;
+    // L'oreille est à sa place : la voix peut s'ouvrir, puis se faire plus discrète une fois la voiture installée.
+    s.node.node.port.postMessage({ type: 'active', active: true });
+    this.ramp(s, 1, guest.from ? OPEN : 0.12);
+    if (!guest.leaving) s.level.setTargetAtTime(SETTLED, this.context!.currentTime + (guest.from ? Math.max(1, arrivalTime(guest.from) - (epoch() - guest.at) / 1000) : 1), 1.5);
+  }
+
+  private order(g: Guest): Extract<ToRolling, { type: 'roll' }> {
+    return { type: 'roll', id: this.serial, setup: g.setup, from: g.from, at: g.at, still: g.still };
+  }
+  /** Fait rouler la voiture de cette voix, dès que le son est ouvert. */
+  private cue(k: number): void {
+    const guest = this.guests[k], s = this.slots[k];
+    if (!this.home || !guest || !s || this.state !== 'on') return;
+    guest.ready = false;
+    this.ramp(s, 0, 0.07);
+    this.serial++;
+    if (!this.rollers[k]) {
+      const w = new Worker(new URL('../sim/rolling.worker.ts', import.meta.url), { type: 'module' }), channel = new MessageChannel();
+      s.node.node.port.postMessage({ type: 'port', port: channel.port2 }, [channel.port2]);
+      w.postMessage({ type: 'init', module: this.module, port: channel.port1 } satisfies ToRolling, [channel.port1]);
+      this.rollers[k] = w;
+    }
+    const id = this.serial, w = this.rollers[k]!;
+    w.onmessage = ({ data }: MessageEvent<FromRolling>) => {
+      if (data.error) console.warn('accueil', data.error);
+      if (data.error || data.id !== id || this.guests[k] !== guest || guest.ready) return;
+      guest.ready = s.jump = true;
+    };
+    // La voiture d'avant finit de se taire ; celle-ci est encore loin.
+    setTimeout(() => {
+      if (this.guests[k] !== guest) return;
+      this.tell(k, { ...this.order(guest), id });
+      if (guest.leaving) this.tell(k, { type: 'away' });
+    }, guest.from ? HANDOVER : 0);
+  }
+  private tell(k: number, m: ToRolling): void {
+    this.rollers[k]?.postMessage(m);
+  }
+  private still(k: number, seconds: number): void {
+    const s = this.slots[k];
+    this.guests[k] = null;
+    if (!s || !this.home) return;
+    this.ramp(s, 0, seconds);
+    setTimeout(() => {
+      if (!this.guests[k] && this.home) s.node.node.port.postMessage({ type: 'active', active: false });
+    }, 6000 * seconds);
+  }
+  private ramp(s: Slot, to: number, seconds: number): void {
+    const g = s.level, now = this.context!.currentTime;
+    g.cancelScheduledValues(now);
+    g.setTargetAtTime(to, now, seconds);
   }
 
   private follow(): void {
@@ -163,7 +423,7 @@ export class GameSound {
     this.mix = mix;
     this.slots.forEach((s, i) => {
       s.node.setMix(engineMix(mix));
-      if (i > 0 && this.context) s.gain.gain.setTargetAtTime(mix.others, this.context.currentTime, 0.05);
+      if (i > 0 && !this.home && this.context) s.level.setTargetAtTime(mix.others, this.context.currentTime, 0.05);
     });
   }
   /** Le silence des menus et de la pause : un fondu, pas une coupure. */
@@ -171,9 +431,18 @@ export class GameSound {
     this.quiet = quiet;
     this.applyGain();
   }
+  /** Coupé par le joueur (la touche N, le haut-parleur de l'accueil), pour cette visite. */
+  get muted(): boolean {
+    return this.off;
+  }
+  mute(off: boolean): void {
+    this.off = off;
+    this.applyGain();
+    this.onstate?.(this.state);
+  }
   private applyGain(): void {
     if (!this.master || !this.context) return;
-    this.master.gain.setTargetAtTime(this.quiet ? 0 : this.volume, this.context.currentTime, this.quiet ? 0.06 : 0.12);
+    this.master.gain.setTargetAtTime(this.quiet || this.off ? 0 : this.volume, this.context.currentTime, this.quiet ? 0.06 : 0.12);
   }
 
   /** Les trois autres voitures les plus proches : une voix n'en change que si une autre est nettement plus près. */
@@ -204,14 +473,18 @@ export class GameSound {
     }
   }
 
-  /** À chaque image : l'auditeur est la caméra, dans le repère de chaque voiture entendue. `seconds` nul : un saut. */
-  listen(view: Float64Array, camera: THREE.PerspectiveCamera, seconds: number, cut: boolean): void {
+  /** À chaque image : l'auditeur est la caméra, dans le repère de chaque voiture entendue. `seconds` nul : un saut. `cabin` : elle est au volant. */
+  listen(view: Float64Array, camera: THREE.PerspectiveCamera, seconds: number, cut: boolean, cabin = false): void {
     if (this.state !== 'on') return;
     this.choose(view, camera.position);
     this.look.set(0, 0, -1).applyQuaternion(camera.quaternion);
     this.up.set(0, 1, 0).applyQuaternion(camera.quaternion);
+    const t = this.tunnel, ear = t ? t.inside(camera.position.x, -camera.position.z) : 0;
     for (const s of this.slots) {
-      if (s.car < 0) continue;
+      if (s.car < 0) {
+        this.reflect(s, 0, 0);
+        continue;
+      }
       const p = this.physics[s.car];
       if (!p) continue;
       const o = carAt(s.car);
@@ -225,6 +498,10 @@ export class GameSound {
         up: [up.x, -up.z, up.y],
         seconds: cut || s.jump ? 0 : seconds * GLIDE,
       });
+      // Une voiture dans le tunnel y résonne, et s'entend encore, moins, depuis sa sortie.
+      const shut = cabin && !isOpen(this.physics[0].body);
+      if (t) s.cabin.frequency.setTargetAtTime(shut ? CABIN_HZ : OPEN_HZ, this.context!.currentTime, 0.03);
+      this.reflect(s, rel.length(), t ? t.inside(view[o], view[o + 1]) * (0.3 + 0.7 * ear) * (shut ? CABIN : 1) : 0);
       s.jump = false;
     }
   }

@@ -2,6 +2,7 @@
 import type { Revforge } from '#revforge';
 import type { BodyId, CarPhysics } from '../../cars/physics.ts';
 import { carKey, type Changes } from '../../cars/tuning.ts';
+import { STOCK } from './fleet.ts';
 import type { Figures } from './measure.ts';
 
 export interface BenchRequest {
@@ -19,7 +20,8 @@ export interface BenchAnswer {
 
 export class Bench {
   private worker: Worker | null = null;
-  private readonly known = new Map<string, Figures>();
+  /** Les voitures d'origine sont mesurées d'avance. */
+  private readonly known = new Map<string, Figures>(Object.entries(STOCK).map(([id, f]) => [carKey(id), f]));
   private asked: BenchRequest | null = null;
   private busy = false;
   /** La dernière demande, tant que le banc est pris. */

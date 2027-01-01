@@ -9,6 +9,16 @@ const racing = (page: Page): Promise<unknown> => page.waitForFunction(() => {
   return g.session && !(document.getElementById('loading')!.hidden === false) && g.report().frames > 2;
 }, null, { timeout: 120_000 });
 
+/** Ouvre un écran de l'accueil, y choisit, et revient. */
+async function choose(page: Page, kind: 'car' | 'map', id: string): Promise<void> {
+  await page.locator(kind === 'car' ? '.to-cars' : '.to-maps').click();
+  // La famille choisie la dernière fois le reste.
+  if (kind === 'car') await page.locator('[data-family=""]').click();
+  await page.locator(`[data-${kind}="${id}"]`).click();
+  await page.locator('.screen .cta').click();
+  await expect(page.locator('.dock')).toBeVisible();
+}
+
 function watch(page: Page): string[] {
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(`page : ${e.message}`));
@@ -22,12 +32,24 @@ test('choisir, rouler dix secondes au clavier, changer de caméra, de voiture et
   const errors = watch(page);
   await page.goto('jeu.html?secours&nopause=1&quality=low');
   await ready(page);
-  await expect(page.locator('.map')).not.toHaveCount(0);
-  await expect(page.locator('.garage .car')).toHaveCount(9);
+  await page.locator('.to-cars').click();
+  await expect(page.locator('.card')).toHaveCount(31);
+  // Une famille, puis le suivant au clavier : la fiche suit.
+  await page.locator('[data-family="two_wheels"]').click();
+  await expect(page.locator('.card')).toHaveCount(4);
+  await page.locator('[data-car="bike_four"]').click();
+  await page.keyboard.press('ArrowRight');
+  await expect(page.locator('[data-car="bike_crossplane"]')).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.locator('.about .like')).toContainText('Yamaha');
+  // Échap rend l'accueil, et ne mettra pas la partie en pause.
+  await page.keyboard.press('Escape');
+  await expect(page.locator('.dock')).toBeVisible();
+  await choose(page, 'car', 'hot_hatch_na');
+  await page.locator('.to-maps').click();
   await page.locator('[data-map="secours"]').click();
   await expect(page.locator('[data-map="secours"] .meta')).toContainText('786 m', { timeout: 60_000 });
-  await page.locator('[data-car="compact"]').click();
-  await page.locator('#home > .go').click();
+  await page.keyboard.press('Escape');
+  await page.locator('.dock .go').click();
   await racing(page);
 
   await page.keyboard.down('ArrowUp');
@@ -49,6 +71,16 @@ test('choisir, rouler dix secondes au clavier, changer de caméra, de voiture et
   await page.keyboard.up('ArrowDown');
   await page.keyboard.press('KeyF');
   await expect(page.locator('.forces')).toBeVisible();
+  await page.keyboard.press('KeyF');
+  // L'affichage : essentiel, complet, rien.
+  await expect(page.locator('.hud .dial')).toBeVisible();
+  await expect(page.locator('.hud .full')).toBeHidden();
+  await page.keyboard.press('KeyH');
+  await expect(page.locator('.hud .full')).toBeVisible();
+  await page.keyboard.press('KeyH');
+  await expect(page.locator('.hud .dial')).toBeHidden();
+  await page.keyboard.press('KeyH');
+  await expect(page.locator('.hud .dial')).toBeVisible();
   await page.keyboard.press('KeyR');
   await page.waitForTimeout(600);
   expect((await report(page)).rescues).toBe(1);
@@ -68,12 +100,15 @@ test('choisir, rouler dix secondes au clavier, changer de caméra, de voiture et
   // Une autre voiture.
   await page.keyboard.press('Escape');
   await page.locator('#pause [data-act="changeCar"]').click();
-  await expect(page.locator('#home')).toBeVisible();
-  await page.locator('[data-car="supercar"]').click();
+  await expect(page.locator('#home')).toHaveAttribute('data-screen', 'cars');
+  await page.locator('[data-car="v12"]').click();
+  await page.locator('.cta').click();
   // Une autre carte, s'il y en a une.
-  const others = page.locator('.map:not([data-map="secours"])');
+  await page.locator('.to-maps').click();
+  const others = page.locator('.route:not([data-map="secours"])');
   if (await others.count()) await others.first().click();
-  await page.locator('#home > .go').click();
+  await page.locator('.cta').click();
+  await page.locator('.dock .go').click();
   await racing(page);
   await page.keyboard.down('ArrowUp');
   await page.waitForTimeout(3500);
@@ -95,10 +130,10 @@ test('quatre voitures, en anglais puis en français, sans erreur', async ({ page
   const errors = watch(page);
   await page.goto('jeu.html?secours&map=secours&car=city&opponents=3&nopause=1&quality=low&lang=en');
   await ready(page);
-  await expect(page.locator('#home > .go')).toHaveText('Drive');
+  await expect(page.locator('.dock .go')).toHaveText('Drive');
   await page.locator('.lang').click();
-  await expect(page.locator('#home > .go')).toHaveText('Rouler');
-  await page.locator('#home > .go').click();
+  await expect(page.locator('.dock .go')).toHaveText('Rouler');
+  await page.locator('.dock .go').click();
   await racing(page);
   await page.waitForTimeout(5000);
   const r = await report(page);
@@ -117,7 +152,7 @@ test('la manette et l’écran tactile conduisent', async ({ page }) => {
   });
   await page.goto('jeu.html?secours&map=secours&car=compact&opponents=0&nopause=1&quality=low');
   await ready(page);
-  await page.locator('#home > .go').click();
+  await page.locator('.dock .go').click();
   await racing(page);
   await page.evaluate(() => {
     const e = new Event('gamepadconnected') as Event & { gamepad: unknown };
@@ -208,29 +243,25 @@ test('chaque anticrénelage rend la même image, en plus ou moins lisse, sans er
   expect(errors).toEqual([]);
 });
 
-test('changer de moteur : la liste, la fiche, la partie, et l’aide au départ arrêté', async ({ page }) => {
+test('un autre véhicule : la fiche, la teinte de chacun, d’une visite à l’autre, et l’aide au départ arrêté', async ({ page }) => {
   const errors = watch(page);
   await page.goto('jeu.html?secours&nopause=1&quality=low');
   await ready(page);
-  await page.locator('[data-map="secours"]').click();
-  await page.locator('[data-car="van"]').click();
-  // Un seul moteur pour le fourgon : rien à choisir.
-  await expect(page.locator('.garage .engine select')).toHaveCount(0);
-  await expect(page.locator('.garage .engine')).toHaveText(/diesel/);
-  await page.locator('[data-car="coupe"]').click();
-  const select = page.locator('.garage .engine select');
-  await expect(select).toHaveValue('v8_cross_plane');
-  const before = await page.locator('.garage .spec').textContent();
-  await select.selectOption('iron_six_warhorse');
-  await expect(page.locator('.garage .spec')).not.toHaveText(before!);
-  // Le choix reste avec la carrosserie, d'une voiture à l'autre et d'une visite à l'autre.
-  await page.locator('[data-car="city"]').click();
-  await expect(select).toHaveValue('city_14');
+  await choose(page, 'map', 'secours');
+  const spec = page.locator('.sheet .facts'), paints = page.locator('.colours button');
+  const before = await spec.textContent();
+  await choose(page, 'car', 'iron_six_warhorse');
+  await expect(spec).not.toHaveText(before!);
+  await paints.nth(1).click();
+  // La teinte reste avec le véhicule, d'un autre à l'autre et d'une visite à l'autre.
+  await choose(page, 'car', 'city_14');
+  await expect(paints.first()).toHaveAttribute('aria-pressed', 'true');
+  await choose(page, 'car', 'iron_six_warhorse');
+  await expect(paints.nth(1)).toHaveAttribute('aria-pressed', 'true');
   await page.reload();
   await ready(page);
-  await page.locator('[data-car="coupe"]').click();
-  await expect(select).toHaveValue('iron_six_warhorse');
-  await page.locator('#home > .go').click();
+  await expect(paints.nth(1)).toHaveAttribute('aria-pressed', 'true');
+  await page.locator('.dock .go').click();
   await racing(page);
   expect((await report(page)).engine).toBe('iron_six_warhorse');
   await expect(page.locator('.notice')).toHaveText(/launch control/i);
@@ -243,5 +274,41 @@ test('changer de moteur : la liste, la fiche, la partie, et l’aide au départ 
   await page.waitForTimeout(3000);
   expect((await report(page)).speedKmh).toBeGreaterThan(20);
   await page.keyboard.up('ArrowUp');
+  expect(errors).toEqual([]);
+});
+
+test('les réglages : chaque volet dans les deux langues, à toutes les tailles, et la pause qui les partage', async ({ page }) => {
+  const errors = watch(page);
+  await page.goto('jeu.html?secours&map=secours&nopause=1&quality=low&lang=en');
+  await ready(page);
+  for (const [width, height] of [[1280, 640], [390, 844]]) {
+    await page.setViewportSize({ width, height });
+    for (let k = 0; k < 2; k++) {
+      await page.locator('[data-open="settings"]').click();
+      for (const tab of ['drive', 'aids', 'sound', 'image', 'keys']) {
+        await page.locator(`#home [data-tab="${tab}"]`).first().click();
+        const pane = page.locator('#home .pane');
+        expect(await pane.textContent(), tab).not.toMatch(/undefined|NaN|(image|aid|key|mix|tyre)\.[a-z]/);
+        expect(await pane.evaluate((e) => [...e.querySelectorAll('*')].filter((x) => x.getBoundingClientRect().width > 0 && x.getBoundingClientRect().right > innerWidth + 0.5).length), tab).toBe(0);
+      }
+      await page.keyboard.press('Escape');
+      await page.locator('.lang').click();
+    }
+  }
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await page.locator('.to-setup').click();
+  await page.locator('.styles [data-value="arcade"]').click();
+  await page.locator('#home .acts .go').click();
+  await expect(page.locator('.to-setup strong')).toHaveText('Arcade');
+  await page.locator('.dock .go').click();
+  await racing(page);
+  await page.keyboard.press('Escape');
+  await expect(page.locator('#pause .styles [data-value="arcade"]')).toHaveAttribute('aria-pressed', 'true');
+  // Ce qui se choisit avant de partir ne se change plus en route.
+  await expect(page.locator('#pause [data-field="opponents"]')).toHaveCount(0);
+  await page.locator('#pause [data-tab="aids"]').click();
+  await page.locator('#pause [data-field="abs"] .switch').click();
+  await page.locator('#pause [data-act="toHome"]').click();
+  await expect(page.locator('.dock')).toBeVisible();
   expect(errors).toEqual([]);
 });

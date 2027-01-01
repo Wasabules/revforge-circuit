@@ -7,7 +7,7 @@ import { Ground } from '../kit/ground.ts';
 import { Cobbles } from '../kit/lanes.ts';
 import { LAMP_TONES, type Lamp } from '../kit/lights.ts';
 import { lotsOf, type District, type Lot } from '../kit/lots.ts';
-import { Rng, hash2 } from '../kit/num.ts';
+import { Rng, hash2, smooth } from '../kit/num.ts';
 import { FOOTPRINTS, pickBody, settle, type ParkedCar } from '../kit/parked.ts';
 import { TRUNK } from '../kit/scatter.ts';
 import { Terrain } from '../kit/terrain.ts';
@@ -461,6 +461,11 @@ export function buildVille(): VilleMap {
         const dy = y - TUNNEL.y, w = TUNNEL.half + TUNNEL.walk;
         if (x < TUNNEL.x0 - 0.6 || x > TUNNEL.x1 + 0.6 || dy > w || dy < -w) return Infinity;
         return terrain.height(x, y) + 3 + (TUNNEL.height - 3) * Math.sqrt(Math.max(0, 1 - (dy * dy) / (w * w)));
+      },
+      tunnel: {
+        half: TUNNEL.half + TUNNEL.walk,
+        rise: TUNNEL.height,
+        inside: (x, y) => (Math.abs(y - TUNNEL.y) > TUNNEL.half + TUNNEL.walk ? 0 : Math.min(smooth(TUNNEL.x0 - 8, TUNNEL.x0 + 22, x), smooth(TUNNEL.x1 + 8, TUNNEL.x1 - 22, x))),
       },
     }),
     streets, fronts, lamps, plants, cars, signals, spots,

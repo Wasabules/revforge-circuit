@@ -2,6 +2,7 @@
 // l'herbe à 45°, contre un trottoir), mais pas parce qu'on appuie sur une touche.
 import { describe, expect, test } from 'vitest';
 import type { RiderState } from '#revforge';
+import { treads } from '../src/cars/open/shape.ts';
 import { HANDLINGS, type Handling } from '../src/game/sim/handling.ts';
 import { DEFAULT_SETTINGS, Simulation } from '../src/game/sim/simulation.ts';
 import { STEP } from '../src/game/physics/world.ts';
@@ -147,5 +148,23 @@ test('plantée dans un bourrelet de neige, gaz ouverts, elle revient sur le trac
     }
     expect(s.seats[0].rescues).toBe(throttle && !neutral ? 1 : 0);
     s.destroy();
+  }
+});
+
+test('les rainures d’un pneu rond se voient du dehors, à fleur de gomme', () => {
+  const R = 0.3, W = 0.12, c = W / 2;
+  for (const way of [1, -1]) for (const [name, g] of Object.entries(treads(R, W, { count: 9, steps: 14, segments: 72, points: 14, way }))) {
+    const at = (i: number, from: number[]): number[] => from.slice(3 * i, 3 * i + 3);
+    for (let k = 0; k < g.i.length; k += 3) {
+      const [a, b, d] = [0, 1, 2].map((q) => at(g.i[k + q], g.p)), u = b.map((v, i) => v - a[i]), w = d.map((v, i) => v - a[i]);
+      const out = [u[1] * w[2] - u[2] * w[1], u[2] * w[0] - u[0] * w[2], u[0] * w[1] - u[1] * w[0]], n = at(g.i[k], g.n);
+      // Tournée vers l'intérieur, une facette n'est pas dessinée : le pneu paraissait lisse.
+      expect(out[0] * n[0] + out[1] * n[1] + out[2] * n[2], name).toBeGreaterThan(0);
+    }
+    for (let i = 0; i < g.p.length; i += 3) {
+      const over = Math.hypot(Math.hypot(g.p[i], g.p[i + 2]) - (R - c), g.p[i + 1]) - c;
+      expect(over).toBeGreaterThan(0);
+      expect(over).toBeLessThan(0.0015);
+    }
   }
 });

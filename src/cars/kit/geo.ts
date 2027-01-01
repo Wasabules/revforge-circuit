@@ -10,6 +10,18 @@ export interface Geo {
 
 export const emptyGeo = (): Geo => ({ p: [], n: [], i: [] });
 
+let hollow = false;
+/** Joue `build` sans calculer une seule surface : les maillages de ce fichier y sont vides. Il en reste les os d'une mécanique (chassis/rig.ts), qui ne
+ *  dépendent que des points d'attache ; la page les refait ainsi en quelques millisecondes, les surfaces venant d'un worker. */
+export function withoutSurfaces<T>(build: () => T): T {
+  hollow = true;
+  try {
+    return build();
+  } finally {
+    hollow = false;
+  }
+}
+
 export function appendGeo(into: Geo, g: Geo, m?: M4): Geo {
   const base = into.p.length / 3;
   for (let k = 0; k < g.p.length; k += 3) {
@@ -43,6 +55,7 @@ export function mirrored(g: Geo): Geo {
  * reste vive. Les faces dégénérées sont retirées.
  */
 export function creased(p: number[], tri: number[], crease = 0.6): Geo {
+  if (hollow) return emptyGeo();
   const nf = tri.length / 3;
   const fn = new Float64Array(nf * 3);
   const area = new Float64Array(nf);
@@ -88,6 +101,7 @@ export function creased(p: number[], tri: number[], crease = 0.6): Geo {
 
 /** La grille d'anneaux (chacun de même nombre de points), reliée en surface. `closed` : l'anneau se referme. */
 export function loft(rings: V3[][], opts: { closed?: boolean; caps?: boolean; crease?: number; flip?: boolean } = {}): Geo {
+  if (hollow) return emptyGeo();
   const { closed = true, caps = false, crease = 0.6, flip = false } = opts;
   const m = rings[0].length;
   const p: number[] = [];
@@ -122,6 +136,7 @@ export function loft(rings: V3[][], opts: { closed?: boolean; caps?: boolean; cr
 
 /** Une révolution autour de l'axe y : le profil est une suite de (rayon, y) ; parcouru vers les y croissants, il tourne le dos à l'axe (une jante, un pneu). `flip` le retourne. */
 export function revolve(profile: readonly (readonly [number, number])[], segs: number, opts: { crease?: number; flip?: boolean; arc?: [number, number]; caps?: boolean } = {}): Geo {
+  if (hollow) return emptyGeo();
   const { crease = 0.6, flip = false, arc } = opts;
   const a0 = arc ? arc[0] : 0, a1 = arc ? arc[1] : 2 * Math.PI;
   const full = !arc;
@@ -140,6 +155,7 @@ export function revolve(profile: readonly (readonly [number, number])[], segs: n
 
 /** Un tube le long d'un chemin ; `radius` peut varier (part du chemin, 0 à 1). Le repère est transporté sans torsion. */
 export function tube(path: V3[], radius: number | ((t: number) => number), sides: number, opts: { caps?: boolean; closed?: boolean; crease?: number } = {}): Geo {
+  if (hollow) return emptyGeo();
   const { caps = true, closed = false, crease = 0.9 } = opts;
   const n = path.length;
   const rings: V3[][] = [];
@@ -175,6 +191,7 @@ export function cylinder(a: V3, b: V3, r: number, sides = 16, bevel = 0): Geo {
 
 /** Une boîte aux arêtes arrondies, centrée. */
 export function roundBox(sx: number, sy: number, sz: number, r: number, seg = 2): Geo {
+  if (hollow) return emptyGeo();
   const hx = sx / 2, hy = sy / 2, hz = sz / 2;
   r = Math.min(r, hx, hy, hz);
   const out = emptyGeo();

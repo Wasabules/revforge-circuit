@@ -9,3 +9,4 @@ mkdir -p dist/licences
 cp LICENSE dist/licences/revforge-circuit.txt
 cp vendor/revforge/LICENSE dist/licences/revforge.txt
 cp node_modules/three/LICENSE dist/licences/three.txt
+for police in big-shoulders-display inter-tight; do cp "node_modules/@fontsource/$police/LICENSE" "dist/licences/$police.txt"; done

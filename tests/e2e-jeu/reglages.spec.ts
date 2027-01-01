@@ -30,7 +30,7 @@ const row = (page: Page, key: string) => page.locator(`.row[data-setting="${key}
 const pick = (page: Page, key: string, value: string): Promise<void> => row(page, key).locator(`[data-value="${value}"]`).click();
 /** La puissance écrite (ch ou hp), une fois mesurée. */
 async function power(page: Page): Promise<number> {
-  const dd = page.locator('[data-figure="power"] dd');
+  const dd = page.locator('.tune [data-figure="power"] dd');
   await expect(dd).toHaveText(/\d+ (ch|hp)/, { timeout: 30_000 });
   return Number((await dd.textContent())!.replace(/\D/g, ''));
 }
@@ -40,11 +40,11 @@ test('régler la voiture, lire sa fiche, revenir à l’origine, la garder, la c
   const errors = watch(page);
   await page.goto(`${PAGE}&lang=fr`);
   await ready(page);
-  await expect(page.locator('.garage .spec')).toContainText(' ch', { timeout: 30_000 });
-  const before = await page.locator('.garage .spec').textContent();
+  await expect(page.locator('.sheet .facts')).toContainText(' ch', { timeout: 30_000 });
+  const before = await page.locator('.sheet .facts').textContent();
   await page.locator('.tune-open').click();
   await expect(page.locator('.tune')).toBeVisible();
-  await expect(page.locator('.maps')).toBeHidden();
+  await expect(page.locator('.dock')).toBeHidden();
   await expect(page.locator('.tune-state')).toHaveText('Telle qu’à l’origine');
   const stock = await power(page);
 
@@ -97,8 +97,8 @@ test('régler la voiture, lire sa fiche, revenir à l’origine, la garder, la c
   await page.keyboard.press('Escape');
   await expect(page.locator('.tune')).toHaveCount(0);
   await expect(page.locator('.tune-open .count')).toHaveText('5');
-  await expect(page.locator('.garage .spec')).toContainText(' ch', { timeout: 30_000 });
-  expect(await page.locator('.garage .spec').textContent()).not.toBe(before);
+  await expect(page.locator('.sheet .facts')).toContainText(' ch', { timeout: 30_000 });
+  expect(await page.locator('.sheet .facts').textContent()).not.toBe(before);
 
   // D'une visite à l'autre.
   await page.reload();
