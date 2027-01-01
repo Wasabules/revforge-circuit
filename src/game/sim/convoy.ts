@@ -1,11 +1,15 @@
 // Le mouvement des voitures du tunnel, le même pour l'image et pour le moteur qu'on entend. Une seule voie, et des allures de route : celle qui arrive
 // roule plus vite que l'autre et la rejoint en levant le pied ; celle qui part accélère comme elle le peut. Distances face à la place de la voiture (m).
 
+import { BEAT } from '../audio/score.ts';
+
 /** La voûte du tunnel (m) : la moitié de sa largeur et sa hauteur, pour ce qu'on en voit et pour ce que ses parois renvoient. */
 export const VAULT = { half: 7.4, rise: 5.5 };
 
-/** L'allure de croisière (m/s) : celle de la route à l'écran. */
-export const CRUISE = 23;
+/** Un arceau de lumière tous les neuf mètres : à l'allure de croisière, moins de trois passages par seconde (au-delà, un clignotement peut gêner). */
+export const ARCH = 9;
+/** L'allure de croisière (m/s) : celle de la route à l'écran, un arceau par temps de la musique (172 à la minute, d'où 93 km/h). */
+export const CRUISE = ARCH / BEAT;
 /** D'où vient une voiture (m derrière) : du fond de la brume, où l'on ne voit que ses phares ; et en combien de temps elle prend sa place (s). */
 export const FROM = 150, ARRIVAL = 7;
 /** Encore plus loin que cela (m), une voiture n'est que deux lueurs : elle ne traverse pas l'image pour s'en aller, la suivante prend sa place. */

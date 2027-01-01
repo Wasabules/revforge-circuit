@@ -5,9 +5,11 @@ import { CarModel } from '../../cars/car.ts';
 import type { PaintSpec } from '../../cars/materials.ts';
 import { isTwoWheeler, type CarPhysics } from '../../cars/physics.ts';
 import { poseState } from '../../cars/state.ts';
+import { SONG, hit, lag } from '../audio/score.ts';
+import { SWEEPS } from '../audio/music.ts';
 import type { GameSound, Guest } from '../audio/sound.ts';
 import type { CarSetup } from '../physics/carHost.ts';
-import { CRUISE, FAR, FROM, GAP, TAP, arrivalAt, arrivalTime, behind, clear, coasting, departure, partWays } from '../sim/convoy.ts';
+import { ARCH, CRUISE, FAR, FROM, GAP, TAP, arrivalAt, arrivalTime, behind, clear, coasting, departure, partWays } from '../sim/convoy.ts';
 import { Ride } from '../sim/ride.ts';
 import { Flame, Glow } from './flame.ts';
 import { drawnKey, type GameGarage } from './garage.ts';
@@ -24,6 +26,8 @@ const LEAD = 0.2, LEAD_MAX = 1.5;
 /** Les voitures à la fois sur la route : celle qui arrive, et celles qui partent. */
 const SLOTS = 4;
 
+/** Le plus long pas de la scène (s). */
+const STEP_MAX = 0.05;
 /** La place laissée à la voiture, en pixels de la page. */
 export interface Stage { left: number; right: number; top: number; bottom: number }
 
@@ -76,6 +80,9 @@ export class Parade {
   /** La dernière détonation : à quelles sorties, ce que sa flamme donne encore, et la lumière qu'on en voit (une salve fait une lueur qui tremble, pas
    *  un stroboscope). */
   readonly blast = { from: null as Actor | null, heat: 0, light: 0 };
+  /** La musique à l'image : ce que le tunnel prend d'allure pour passer un arceau à chaque temps (m/s), et la lumière des lampes. */
+  private nudge = 0;
+  private lit = 1;
   private readonly glow = new Glow();
   private readonly flash = new THREE.PointLight(0xff8c3a, 0, 9, 2);
   private readonly mouth = new THREE.Vector3();
@@ -180,11 +187,13 @@ export class Parade {
     if ((g.held || g.asked) && ready && g.age < 0) {
       g.age = 0;
       if (car.voice) this.sound.surge(car.voice, true);
+      this.sound.music?.push(true);
     } else if (g.age >= 0) {
       g.age += dt;
       if (!g.held && g.age > TAP) {
         g.age = -1;
         if (car?.voice) this.sound.surge(car.voice, false);
+        this.sound.music?.push(false);
       }
     }
     if (ready) g.asked = false;
@@ -426,6 +435,76 @@ export class Parade {
     this.tunnel.blast(this.mouth, b.light);
   }
 
+  private advance(dt: number): void {
+    this.time += dt;
+    this.rush(dt);
+    this.tunnel.update(dt, this.calm.matches ? 0 : CRUISE + this.gas.v + this.nudge);
+    for (const a of [...this.actors]) {
+      if (a.waiting && this.free(a)) {
+        partWays(a, { age: -1, v: this.gas.v, lead: 0, leadV: 0 });
+        this.go(a);
+      }
+      this.pose(a, dt);
+      if (a.leaving && a.x > GONE) this.remove(a);
+    }
+    for (const o of this.lost) {
+      o.age += dt;
+      o.v += departure(o.age, o.v, o.pull) * dt;
+      o.x += (o.v - this.gas.v) * dt;
+    }
+  }
+
+  /**
+   * La musique mène le tunnel, sans se faire remarquer. À l'allure de croisière il passe un arceau par temps : on y ajoute ou retire quelques km/h jusqu'à ce
+   * qu'il passe sur le temps, puis plus rien. Les lampes battent avec la batterie, d'un dixième ; et quand elle entre, une vague de lumière file devant.
+   */
+  private dance(dt: number): void {
+    const heard = this.calm.matches ? null : this.sound.music?.heard() ?? null;
+    let level = 1, x = 0, power = 0;
+    this.nudge = 0;
+    if (heard) {
+      if (!this.roused && this.gas.v < 0.3) this.nudge = Math.max(-1.8, Math.min(1.8, lag(heard.beat, this.tunnel.arch) * ARCH * 1.2));
+      // Ce que joue la batterie en ce moment, sur une mesure : sans elle, le tunnel se retient.
+      let drums = 0;
+      for (let k = 0; k < SONG.beats; k++) drums += hit(heard.beat - k) / SONG.beats;
+      level = 1 - heard.share * 0.26 * (1 - Math.min(1, drums / 0.5)) + 0.13 * heard.pulse;
+      for (const bar of SWEEPS) {
+        const q = heard.beat - bar * SONG.beats;
+        if (q >= 0 && q < 5) {
+          x = -40 + 42 * q;
+          power = 1.5 * heard.share * (1 - q / 5);
+        }
+      }
+    }
+    // Une lampe monte vite et retombe doucement.
+    this.lit += (level - this.lit) * (1 - Math.exp(-dt / (level > this.lit ? 0.02 : 0.1)));
+    this.tunnel.beat(this.lit, x, power);
+  }
+
+  /** Les programmes de dessin de ce qui est là, compilés d'avance. */
+  async warm(): Promise<void> {
+    await this.renderer.compileAsync(this.scene, this.camera);
+  }
+  /** Le rideau se lève : la route reprend au temps `beat` du morceau, vide, et la voiture y entre, tous phares allumés. */
+  open(e: Entry, beat: number): void {
+    for (const a of [...this.actors]) this.remove(a);
+    this.wanted++;
+    this.gas.held = this.gas.asked = false;
+    if (!this.calm.matches) this.tunnel.arch = beat;
+    this.placed = false;
+    this.here = this.enter(e, this.calm.matches ? 0 : FROM);
+    void this.refine();
+  }
+  /** Le dessin de la voiture voulue est là, au plus fin. */
+  async complete(): Promise<void> {
+    while (!this.here) await new Promise((r) => setTimeout(r, 20));
+    await this.refine();
+  }
+  /** La route se cale sur la musique pendant qu'on ne la voit pas. */
+  align(beat: number): void {
+    if (!this.calm.matches) this.tunnel.arch = beat;
+  }
+
   private aim(dt: number, stage: Stage): void {
     if (this.front) {
       // Par le plus court, même après plusieurs tours.
@@ -468,27 +547,17 @@ export class Parade {
   }
 
   frame(dt: number, stage: Stage): void {
-    this.time += dt;
-    this.rush(Math.min(dt, 0.05));
-    this.tunnel.update(dt, this.calm.matches ? 0 : CRUISE + this.gas.v);
-    for (const a of [...this.actors]) {
-      if (a.waiting && this.free(a)) {
-        partWays(a, { age: -1, v: this.gas.v, lead: 0, leadV: 0 });
-        this.go(a);
-      }
-      this.pose(a, dt);
-      if (a.leaving && a.x > GONE) this.remove(a);
-    }
-    this.burn(dt);
+    // Une image lente ne ralentit pas la scène : ce qu'elle doit se joue à petits pas.
+    for (let k = 0, n = Math.max(1, Math.ceil(dt / STEP_MAX)); k < n; k++) this.advance(dt / n);
+    // Un éclair, lui, dure au moins une image : il ne s'éteint pas entre deux.
+    this.burn(Math.min(dt, STEP_MAX));
+    this.dance(dt);
     const a = this.here, coming = a?.from ? Math.max(0, 1 - a.age / arrivalTime(a.from)) : 0;
     this.tunnel.wave(a?.x ?? 0, 0.9 * coming);
     this.aim(dt, stage);
     // L'oreille est la caméra.
     for (const o of this.actors) if (o.voice) this.sound.hear(o.voice, o.holder.position.x, o.holder.position.y, o.holder.position.z, this.camera, dt);
     for (const o of this.lost) {
-      o.age += dt;
-      o.v += departure(o.age, o.v, o.pull) * dt;
-      o.x += (o.v - this.gas.v) * dt;
       const bend = this.tunnel.at(o.x);
       if (o.x < SILENT) this.sound.hear(o.voice!, o.x, bend.y, bend.z, this.camera, dt);
       else this.sound.drop(o.voice!);

@@ -26,7 +26,7 @@ node scripts/captures.mjs folder         # screenshots; node scripts/film.mjs ba
 
 ## The Revforge package
 
-`vendor/revforge` holds the built npm package (`index.js`, `index.d.ts`, `revforge.wasm`), `presets.json` and the revision it comes from
+`vendor/revforge` holds the built npm package (`index.js`, `index.d.ts`, `revforge.wasm` and its vector variant `revforge-simd.wasm`), `presets.json` and the revision it comes from
 (`SOURCE`). The code imports it as `#revforge` (`imports` in `package.json`), which Node, Vite and TypeScript read alike. To rebuild it from
 a neighbouring checkout, in a copy (nothing is written there): `npm run paquet`, or `scripts/paquet.sh repository revision`.
 
@@ -169,11 +169,31 @@ npx playwright test -c playwright.jeu.config.ts    # smoke test in Chromium and 
   step); impulse collisions (`solver.ts`, `shapes.ts`, `boxes.ts`, `statics.ts`), objects that tip over (`props.ts`), the world (`world.ts`).
 - `sim/`: a session (player, opponents, gate timing), its snapshot, and the worker it runs in; `client.ts` interpolates for the image.
 - `audio/`: one library worklet per car you can hear (yours and the three nearest), fed straight from the worker; the listener is the camera. Flames
-  light at the pops the library reports. No sound files. `echo.ts` is what a tunnel sends back (on the home screen, and on the maps that have one): the
+  light at the pops the library reports. No car noise comes from a file. `echo.ts` is what a tunnel sends back (on the home screen, and on the maps that have one): the
   car mirrored in the walls, tens of thousands of times, each image weakened by its bounces and by the air. It is fed what the car radiates all around
   (`renderAround`), not what reaches the ear: the walls also hear the side you are not on. The level comes from the same sum, scaled down so as not to
-  cover the engine and its bangs; the browser applies it (`ConvolverNode`), and the output rounds off a bang that would clip.
+  cover the engine and its bangs; the browser applies it (`ConvolverNode`), and the output rounds off a bang that would clip. `quality.ts` holds the three
+  sound modes (full, balanced, light): the detail of each voice (`setDetail`), how many are heard, how long the echo lasts. On automatic, `bench.worker.ts`
+  measures what a voice costs on the device and `Pace` chooses; it steps down when sound goes missing (the audio clock falls behind) and only climbs back
+  after a long calm. What the worklet says of its own cost is not used: its clock counts in milliseconds, and a lightly loaded processor slows down. The
+  game loads `revforge-simd.wasm` where the browser can read it: the same sound, bit for bit, for a third less work.
+- `music/`: the only recording in the game, a track at 172 beats per minute, in four layers (drums, bass, keys, pad) cut into four-bar slices by
+  `scripts/musique.py`. `audio/score.ts` is the score, with no sound and no page: what follows each slice (the track loops without its ending: bars 140 and
+  32 sit on the same chord), and what is heard depending on the screen, the speed and the drift. `audio/music.ts` decodes the slices two and a half seconds
+  ahead and lays them to the sample on the audio clock; it only jumps from one place to another on a bar line.
 - `render/`: cars (meshes computed in workers), cameras, smoke, dust, marks, flames, headlights, the image pipeline. `ui/`: the screens, described below, and the text.
+
+### The opening, and the music in the picture
+
+`ui/gate.ts` is the curtain, at the opening and when entering a map. Behind it the library, the car at its finest, the fonts, the sound and its voices, the
+start of the music, the chosen map and its shaders get ready; then frames are drawn without being shown, until twenty in a row come without a hitch (three
+seconds at most). Nothing moves or plays before that. A browser only opens the sound on a gesture: it is the one that lifts the curtain, and the music and the
+road leave together, on the first beat. On a map, the curtain lifts on a bar line. A sound that fails to open holds nobody back;
+and every step has a deadline (thirty to sixty seconds): what fails or does not answer comes later, when it can.
+
+The tunnel has an arch every nine metres, and the cruise passes one per beat (`CRUISE`, 93 km/h): fewer than three a second, beyond which flicker can be
+uncomfortable. `Parade.dance` gently makes up any gap, after the throttle for instance, and makes the lamps beat with the drums, by a tenth. Whoever asks their
+system for less motion gets none of this. `?music=0` turns the music off, for the tests.
 
 ### The interface
 

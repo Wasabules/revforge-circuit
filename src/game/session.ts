@@ -7,6 +7,7 @@ import { isTwoWheeler, type BodyId, type CarPhysics } from '../cars/physics.ts';
 import { carKey, isTuned, type Changes } from '../cars/tuning.ts';
 import { detailTexture, noiseTexture } from '../maps/scene/textures.ts';
 import type { GameMap, GroundSample, MapScene } from '../maps/types.ts';
+import type { Drive } from './audio/score.ts';
 import type { GameSound } from './audio/sound.ts';
 import type { Controls } from './input.ts';
 import type { MapCache } from './mapCache.ts';
@@ -263,6 +264,10 @@ export class Session {
     this.renderer.render(scene, this.camera);
     await nextFrame();
     step('ready', 1);
+  }
+
+  /** Le rideau se lève : le temps part, et les voitures s'entendent. */
+  begin(): void {
     if (this.physics[0].preset.launchRpm !== undefined) this.hud.say(t('hud.launch'), 7);
     else if (this.physics[0].preset.boxKind === 'rollers') this.hud.say(t('hud.scooter'), 7);
     else if (this.physics[0].body === 'motorcycle' && this.controls.source !== 'touch') this.hud.say(t(this.controls.source === 'pad' ? 'hud.riderPad' : 'hud.rider').replace('{key}', keyName('KeyZ')), 9);
@@ -405,6 +410,13 @@ export class Session {
     this.client.send({ type: 'command', command: { name: 'restart' } });
     this.effects.clear();
     this.rig.jump();
+  }
+
+  /** Ce que la voiture du joueur donne à la musique : son allure (m/s), et si elle dérive ou ne touche plus le sol (0 à 1). */
+  get drive(): Drive {
+    const v = this.client.view, o = carAt(0), speed = Math.abs(v[o + CAR.speed]);
+    const flying = [0, 1, 2, 3].every((i) => v[wheelAt(0, i) + WHEEL.load] <= 0);
+    return { speed, wild: speed < 6 ? 0 : flying ? 1 : clamp((Math.abs(v[o + CAR.sideslip]) - 0.12) / 0.25, 0, 1) };
   }
 
   /** Les images montrées par seconde, et ce que chacune coûte à la carte graphique (ms). */

@@ -118,16 +118,23 @@ export function echoOf(b: Bore, x: number, rate: number, seconds: number): [Floa
   return [ears[0], ears[1]];
 }
 
-/** Les deux distances dont on calcule la réponse (m) : entre elles, on passe de l'une à l'autre. */
-export const NEAR = 8, AWAY = 90;
+/** Les deux distances dont on calcule la réponse (m) : entre elles, on passe de l'une à l'autre. Et celle qui les remplace, quand on n'en calcule qu'une. */
+export const NEAR = 8, AWAY = 90, BETWEEN = 27;
 /** La durée gardée (s). */
 export const TAIL = 3.4;
+/** Ce qu'on calcule d'un tunnel : une ou deux distances, et la durée gardée. Chacune coûte ce que dure sa réponse. */
+export interface EchoPlan {
+  at: readonly number[];
+  seconds: number;
+}
 /** La part du son renvoyé qu'on garde : tout entier, il couvrirait le moteur et ses détonations, comme dans un vrai tunnel où l'on ne s'entend plus. */
 const SHARE = 0.2;
 
-/** Combien envoyer à chacune des deux réponses de ce que la voiture rayonne tout autour d'elle (à 1 m) : son niveau ne dépend que du tunnel. */
-export function sends(b: Bore, distance: number): [number, number] {
+/** Combien envoyer à chacune des deux réponses de ce que la voiture rayonne tout autour d'elle (à 1 m) : son niveau ne dépend que du tunnel. `single` :
+ *  une seule réponse, qui prend tout. */
+export function sends(b: Bore, distance: number, single = false): [number, number] {
   const d = Math.max(distance, 2), w = Math.max(0, Math.min(1, Math.log(d / NEAR) / Math.log(AWAY / NEAR)));
   const level = SHARE * Math.sqrt(reverberant(b, d));
+  if (single) return [level, 0];
   return [level * Math.sqrt(1 - w), level * Math.sqrt(w)];
 }

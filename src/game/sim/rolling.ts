@@ -77,10 +77,11 @@ export class Rolling {
   /** Le pied suit l'allure voulue : l'accélérateur, ou un frein léger quand lever le pied ne suffit pas. */
   private follow(dt: number, speed: number): void {
     const late = speed - this.speed;
-    if (!this.arriving && this.extra < 0.5) this.hold = Math.max(0, Math.min(1, this.hold + late * 0.09 * dt));
-    const pedal = Math.max(0, Math.min(1, this.hold + late * 0.12));
-    // Après un coup de gaz, le pied se lève d'un coup : c'est là que l'échappement pétarade.
-    if (this.extra > 1) {
+    if (!this.arriving && this.extra < 0.5) this.hold = Math.max(0, Math.min(1, this.hold + late * 0.04 * dt));
+    // Il réagit tout de suite et ne cherche sa place que lentement : plus vif à la chercher, un turbo qui tarde le faisait pomper sans fin.
+    const pedal = Math.max(0, Math.min(1, this.hold + late * 0.2));
+    // Après un coup de gaz, le pied se lève d'un coup : c'est là que l'échappement pétarade. Il revient un peu avant l'allure si le moteur freine trop.
+    if (this.extra > 1 && !(this.extra < 4 && late > 0.5)) {
       this.drive(dt, Math.max(0, this.pedal - dt / 0.05), Math.max(0, Math.min(0.5, -0.09 * (late + 1.5))));
       return;
     }

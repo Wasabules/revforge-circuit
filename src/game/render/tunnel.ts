@@ -3,13 +3,12 @@
 //
 // Repère de three.js : x vers l'avant de la voiture, y vers le haut. C'est la route qui défile : un point de la route est à `x + uTravel`.
 import * as THREE from 'three';
-import { CRUISE, VAULT } from '../sim/convoy.ts';
+import { ARCH, CRUISE, VAULT } from '../sim/convoy.ts';
 
 /** La coupe : une ellipse (demi-largeur, demi-hauteur) dont le centre est un peu au-dessus de la route. */
 const { half: HALF, rise: RISE } = VAULT, CENTRE = 0.25;
-/** Un arceau tous les neuf mètres : à l'allure de croisière, moins de trois passages par seconde (au-delà, un clignotement peut gêner). */
-const STEP = 9;
-/** Une section : seize arceaux. Cinq sections, puis la suite recommence. */
+const STEP = ARCH;
+/** Une section : seize arceaux, donc quatre mesures. Cinq sections, puis la suite recommence. */
 const ARCHES = 16, SECTIONS = 5;
 export const PERIOD = STEP * ARCHES * SECTIONS;
 /** Ce qu'on voit du tunnel devant et derrière la voiture (m) : autant, on peut tourner autour d'elle. */
@@ -21,6 +20,7 @@ const LAMPS = `
 uniform float uTravel;
 uniform float uTime;
 uniform vec2 uWave;
+uniform vec3 uBeat;
 const float PACE = ${STEP}.0;
 const float QUARTER = 1.5707963;
 float archOf(float s) { return mod(floor(s / PACE), ${ARCHES * SECTIONS}.0); }
@@ -37,8 +37,12 @@ vec3 archLight(float k) {
   if (section < 3.5) return vec3(.62, .80, 1.) * .9;
   return mod(k, 2.) < .5 ? ember(.45) * 1.15 : vec3(.30, .58, 1.) * 1.0;
 }
-// La vague : les lampes s'embrasent autour de la voiture qui arrive.
-float wave(float s) { float q = (s - uTravel - uWave.x) / 11.; return 1. + uWave.y * exp(-q * q); }
+// Les vagues : les lampes s'embrasent autour de la voiture qui arrive, et là où passe celle de la musique (uBeat : sa force à chaque instant, puis où est
+// la vague, et la sienne).
+float wave(float s) {
+  float x = s - uTravel, q = (x - uWave.x) / 11., r = (x - uBeat.y) / 14.;
+  return uBeat.x * (1. + uWave.y * exp(-q * q) + uBeat.z * exp(-r * r));
+}
 // Une bande de demi-largeur w, floutée : son énergie ne change pas.
 float band(float d, float w, float soft) {
   return smoothstep(-soft, soft, d + w) - smoothstep(-soft, soft, d - w);
@@ -168,11 +172,11 @@ function wallGeometry(): THREE.BufferGeometry {
   return g;
 }
 
-interface Uniforms { uBlast: { value: THREE.Vector4 }; uTravel: { value: number }; uStretch: { value: number }; uTime: { value: number }; uWave: { value: THREE.Vector2 }; uBend: { value: THREE.Vector2 } }
+interface Uniforms { uBlast: { value: THREE.Vector4 }; uTravel: { value: number }; uStretch: { value: number }; uTime: { value: number }; uWave: { value: THREE.Vector2 }; uBeat: { value: THREE.Vector3 }; uBend: { value: THREE.Vector2 } }
 
 export class Tunnel {
   readonly root = new THREE.Group();
-  readonly uniforms: Uniforms = { uBlast: { value: new THREE.Vector4(0, 0.3, 0, 0) }, uTravel: { value: 0 }, uStretch: { value: 0 }, uTime: { value: 0 }, uWave: { value: new THREE.Vector2() }, uBend: { value: new THREE.Vector2() } };
+  readonly uniforms: Uniforms = { uBlast: { value: new THREE.Vector4(0, 0.3, 0, 0) }, uTravel: { value: 0 }, uStretch: { value: 0 }, uTime: { value: 0 }, uWave: { value: new THREE.Vector2() }, uBeat: { value: new THREE.Vector3(1, 0, 0) }, uBend: { value: new THREE.Vector2() } };
   private readonly walls: THREE.Mesh;
   private readonly road: THREE.Mesh;
   private readonly cars: { uCars: { value: THREE.Vector4[] }; uBody: { value: THREE.Vector4[] } };
@@ -314,12 +318,24 @@ void main() {
     this.uniforms.uWave.value.set(x, power);
   }
 
+  /** Ce que la musique fait aux lampes : leur force (1 : d'origine), et une vague qui les parcourt (où, de combien). */
+  beat(level: number, x = 0, power = 0): void {
+    this.uniforms.uBeat.value.set(level, x, power);
+  }
+  /** L'arceau au-dessus de la voiture : un nombre entier quand il la survole. */
+  get arch(): number {
+    return this.uniforms.uTravel.value / STEP - 0.5;
+  }
+  set arch(k: number) {
+    this.uniforms.uTravel.value = ((((k + 0.5) * STEP) % PERIOD) + PERIOD) % PERIOD;
+  }
+
   /** Les lampes se reflètent dans ce matériau, l'éclairent, et la brume l'efface au loin comme les murs. `inside` : l'habitacle, à l'ombre de son toit. */
   shine(m: THREE.Material, inside: boolean): void {
     const before = m.onBeforeCompile.bind(m), key = m.customProgramCacheKey.call(m);
     m.onBeforeCompile = (s, r) => {
       before(s, r);
-      Object.assign(s.uniforms, { uTravel: this.uniforms.uTravel, uTime: this.uniforms.uTime, uWave: this.uniforms.uWave });
+      Object.assign(s.uniforms, { uTravel: this.uniforms.uTravel, uTime: this.uniforms.uTime, uWave: this.uniforms.uWave, uBeat: this.uniforms.uBeat });
       s.fragmentShader = s.fragmentShader
         .replace('#include <common>', `#include <common>\n${LAMPS}\n${FOG.replace('vec3 fog(', 'vec3 tunnelFog(')}`)
         // L'œil est sept mètres devant sa place.

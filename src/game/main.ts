@@ -1,10 +1,13 @@
 // Le jeu : l'accueil, le chargement, la partie, la pause. La physique est dans un worker (`?worker=0` la garde dans la page, pour comparer).
 import * as THREE from 'three';
 import wasmUrl from '#revforge/revforge.wasm?url';
-import { Revforge, compileRevforge, wasmBytes } from '#revforge';
+import simdUrl from '#revforge/revforge-simd.wasm?url';
+import { Revforge, compileRevforge, supportsSimd, wasmBytes } from '#revforge';
 import { engineFor } from '../cars/library.ts';
 import { BODY_IDS, type BodyId } from '../cars/physics.ts';
 import { mixOf, type GameMix } from './audio/mix.ts';
+import { SOUND_MODES, type SoundMode } from './audio/quality.ts';
+import { BREATH, RACE, SONG, type Scene as Place } from './audio/score.ts';
 import { GameSound } from './audio/sound.ts';
 import { readTunings, writeTunings } from './garage/store.ts';
 import { Controls, type Action } from './input.ts';
@@ -21,11 +24,13 @@ import { SimClient } from './sim/client.ts';
 import type { PlayerInput } from './sim/protocol.ts';
 import { GAME_TYRES, HANDLINGS } from './sim/handling.ts';
 import { DEFAULT_SETTINGS } from './sim/settings.ts';
-import type { AudioDeps } from './ui/audio.ts';
+import type { AudioDeps, MusicSettings } from './ui/audio.ts';
+import { Gate, steady, tasks } from './ui/gate.ts';
 import { Home, type Screen } from './ui/home.ts';
 import { LEVELS } from './ui/hud.ts';
 import { fixed, initialLang, onLang, setLang, t } from './ui/i18n.ts';
 import { watchKeys } from './ui/keys.ts';
+import { mapTitle } from './ui/routes.ts';
 import { Pause } from './ui/pause.ts';
 import type { SettingsDeps } from './ui/settings.ts';
 
@@ -46,7 +51,7 @@ const gpu = gpuName(renderer.getContext());
 
 // ── Ce qu'on garde d'une visite à l'autre ──
 const STORE = 'revforge-circuit.game';
-interface Kept { options: RaceOptions; volume: number; mix: GameMix; graphics: Graphics; rumble: boolean }
+interface Kept { options: RaceOptions; volume: number; mix: GameMix; music: MusicSettings; sound: SoundMode; graphics: Graphics; rumble: boolean }
 /** La carte graphique, telle que le navigateur la nomme (Firefox n'en donne que la famille). */
 function gpuName(gl: WebGLRenderingContext | WebGL2RenderingContext): string {
   let name = String(gl.getParameter(gl.RENDERER) ?? '');
@@ -62,7 +67,8 @@ const maps: MapKey[] = [...MAPS.map((m) => m.key), ...(MAPS.length === 0 || para
 
 function restore(): Kept {
   const options: RaceOptions = { map: maps[0], body: 'compact', engines: {}, paint: 0, paints: {}, opponents: 0, pops: 'preset', quality: 'medium', hud: 'essential', settings: { ...DEFAULT_SETTINGS, aids: { ...DEFAULT_SETTINGS.aids } } };
-  let volume = 0.8, mix = mixOf(null), rumble = true;
+  let volume = 0.8, mix = mixOf(null), rumble = true, sound: SoundMode = 'auto';
+  const music: MusicSettings = { volume: 0.8, race: true };
   // Une puce intégrée part du préréglage bas ; les autres, du moyen.
   const first = modestGpu(gpu) ? 'low' : 'medium';
   let graphics = graphicsOf(first);
@@ -81,6 +87,9 @@ function restore(): Kept {
     if (typeof kept?.volume === 'number') volume = kept.volume;
     if (kept?.rumble === false) rumble = false;
     mix = mixOf(kept?.mix);
+    if (typeof kept?.music?.volume === 'number') music.volume = Math.max(0, Math.min(1, kept.music.volume));
+    if (kept?.music?.race === false) music.race = false;
+    if (kept?.sound && SOUND_MODES.includes(kept.sound)) sound = kept.sound;
     graphics = sanitized(kept?.graphics, graphics);
   } catch {
     // Rien de gardé : les réglages d'origine.
@@ -100,13 +109,16 @@ function restore(): Kept {
   if (!LEVELS.includes(options.hud)) options.hud = 'essential';
   const quality = params.get('quality') as Quality | null;
   if (quality && ['low', 'medium', 'high'].includes(quality)) options.quality = quality;
+  const mode = params.get('sound') as SoundMode | null;
+  if (mode && SOUND_MODES.includes(mode)) sound = mode;
+  if (params.has('music')) music.volume = Math.max(0, Math.min(1, Number(params.get('music')) || 0));
   if (params.has('opponents')) options.opponents = Math.max(0, Math.min(7, Number(params.get('opponents')) || 0));
   const set: Partial<Record<keyof Graphics, unknown>> = {};
   for (const key of Object.keys(graphics) as (keyof Graphics)[]) {
     const v = params.get(`image.${key}`);
     if (v !== null) set[key] = /^-?[\d.]+$/.test(v) ? Number(v) : v === 'true' ? true : v === 'false' ? false : v;
   }
-  return { options, volume, mix, graphics: sanitized({ ...graphics, ...set }, graphics), rumble };
+  return { options, volume, mix, music, sound, graphics: sanitized({ ...graphics, ...set }, graphics), rumble };
 }
 const kept = restore();
 const keep = (): void => {
@@ -134,22 +146,31 @@ const keepTunings = (): void => {
   }
 };
 
+const gate = new Gate($('gate'));
+
 async function main(): Promise<void> {
-  const bytes = await wasmBytes(wasmUrl);
-  const library = new Revforge(await compileRevforge(bytes));
+  gate.show(t('title'));
+  // La part de chaque tâche suit le temps qu'elle prend sur un ordinateur ordinaire.
+  const load = tasks(100, (text, share) => gate.step(text, share));
+  const bytes = await load(t('gate.engine'), 8, wasmBytes(supportsSimd() ? simdUrl : wasmUrl));
+  const library = new Revforge(await load(t('gate.engine'), 4, compileRevforge(bytes)));
   const client = new SimClient(params.get('worker') !== '0');
   const garage = new GameGarage();
   const mapCache = new MapCache();
-  // Commun à toutes les cartes : prêt avant qu'on en choisisse une.
-  void prepareTextures();
   const sound = new GameSound(client, bytes, library.module);
   sound.setVolume(kept.volume);
   sound.setMix(kept.mix);
+  sound.setMode(kept.sound);
+  sound.setMusic(kept.music.volume);
+  /** L'écran où l'on est, pour la musique. */
+  const enter = (place: Place, seconds?: number): void => sound.music?.enter(place, seconds);
   const controls = new Controls(window, () => undefined);
   controls.bindTouch(canvas);
   let session: Session | null = null;
   let loading = false;
   let last = 0;
+  /** Le rideau de l'ouverture est levé. */
+  let open = false;
 
   const setGraphics = (g: Graphics, scenery: Scenery): void => {
     kept.graphics = g;
@@ -171,6 +192,20 @@ async function main(): Promise<void> {
       sound.setMix(m);
       keep();
     },
+    music: () => kept.music,
+    setMusic: (m) => {
+      kept.music = m;
+      sound.setMusic(m.volume);
+      sound.music?.setRacing(m.race);
+      keep();
+    },
+    mode: () => kept.sound,
+    setMode: (m) => {
+      kept.sound = m;
+      sound.setMode(m);
+      keep();
+    },
+    tier: () => sound.tier,
   };
   controls.rumble = kept.rumble;
   /** Les réglages, les mêmes à l'accueil et dans la pause. */
@@ -193,7 +228,7 @@ async function main(): Promise<void> {
   };
   const home = new Home({
     settings, renderer, library, garage, sound, scout: () => new SimClient(params.get('worker') !== '0'), root: $('home'), maps, options: kept.options, tunings, keepTunings,
-    go: () => void start(), changed: keep,
+    go: () => void start(), changed: keep, enter,
   });
   sound.setQuiet(false);
   const pause = new Pause($('pause'), {
@@ -234,7 +269,7 @@ async function main(): Promise<void> {
   };
   soundBadge.addEventListener('click', () => void sound.start());
   for (const type of ['pointerdown', 'keydown', 'touchend'] as const) window.addEventListener(type, () => {
-    if (sound.state === 'off') void sound.start();
+    if (open && sound.state === 'off') void sound.start();
   }, { capture: true });
   onLang(() => {
     showSound();
@@ -246,35 +281,45 @@ async function main(): Promise<void> {
     if (loading) return;
     loading = true;
     const t0 = performance.now();
-    const box = $('loading');
-    box.hidden = false;
+    gate.show(mapTitle(kept.options.map));
     home.setVisible(false);
     sound.setQuiet(true);
-    const label = box.querySelector('p')!, bar = box.querySelector('i')!;
-    box.classList.remove('failed');
+    enter('loading', 0.5);
+    void sound.music?.hold(RACE).catch((error: unknown) => console.warn(error));
     try {
       session?.dispose();
       session = null;
       session = await Session.create({ ...kept.options, tuning: tunings.changes[engineFor(kept.options.body, kept.options.engines[kept.options.body])], settings: { ...kept.options.settings, aids: { ...kept.options.settings.aids } } }, {
         renderer, pipeline, graphics: kept.graphics, client, controls, sound, garage, library, maps: mapCache, ui: $('ui'),
-        step: (key, share) => {
-          label.textContent = t(key);
-          bar.style.transform = `scaleX(${share})`;
-        },
+        step: (key, share) => gate.step(t(key), 0.9 * share),
       });
+      // Derrière le rideau, jusqu'à ce que l'image tienne sa cadence.
+      const playing = session;
+      resize();
+      gate.step(t('gate.warm'), 0.92);
+      await steady((now) => playing.frame(now));
+      gate.step(t('ready'), 1);
+      // La partie commence sur une barre de mesure : une montée, et le morceau repart.
+      const { music } = sound;
+      if (music?.playing && sound.state === 'on') {
+        const at = await music.jump(RACE, 0.8);
+        if (kept.music.race) music.launch(at);
+        await music.until(at);
+      }
+      enter('race', 0.08);
       // L'Échap qui a fermé un écran de l'accueil ne met pas la partie en pause.
       controls.take();
       controls.driving = true;
-      box.hidden = true;
+      session.begin();
+      gate.open();
       counter.hidden = !kept.graphics.counter;
       loadedMs = performance.now() - t0;
       showSound();
     } catch (error) {
       console.error(error);
-      label.textContent = `${t('loadError')} : ${error instanceof Error ? error.message : String(error)}`;
-      box.classList.add('failed');
+      gate.fail(`${t('loadError')} : ${error instanceof Error ? error.message : String(error)}`);
       setTimeout(() => {
-        box.hidden = true;
+        gate.open();
         home.setVisible(true);
         sound.setQuiet(false);
       }, 2500);
@@ -295,6 +340,9 @@ async function main(): Promise<void> {
     session = null;
     counter.hidden = true;
     resize();
+    // La respiration du morceau : on souffle aussi.
+    void sound.music?.jump(BREATH).then(() => home.align(sound.music!.beat)).catch((error: unknown) => console.warn(error));
+    home.align(sound.music?.beat ?? 0);
     home.setVisible(true, to);
     sound.setQuiet(false);
     showSound();
@@ -303,6 +351,7 @@ async function main(): Promise<void> {
   function setPaused(paused: boolean): void {
     if (!session) return;
     session.setPaused(paused);
+    enter(paused ? 'pause' : 'race', paused ? 0.12 : 0.2);
     controls.driving = !paused;
     controls.release();
     if (paused) pause.open();
@@ -391,6 +440,7 @@ async function main(): Promise<void> {
   document.addEventListener('visibilitychange', () => {
     if (document.hidden && session && !session.paused && !params.has('nopause')) setPaused(true);
     if (!session && !loading) sound.rest(document.hidden);
+    else sound.music?.rest(document.hidden);
   });
 
   function resize(): void {
@@ -400,6 +450,19 @@ async function main(): Promise<void> {
   window.addEventListener('resize', resize);
   resize();
 
+  /** Le décor d'une carte, et ses programmes de dessin, compilés d'avance sous la lumière et les lampes qu'aura la partie. */
+  async function prepareMap(key: MapKey, quality: Quality): Promise<void> {
+    const { map: ground, scene } = await mapCache.scene(key, quality);
+    if (session || loading) return;
+    const warm = new THREE.Scene();
+    warm.add(scene.root, new THREE.PointLight(0xffffff, 0));
+    scene.light(warm, renderer, ground.spawns[0].position);
+    const eye = new THREE.PerspectiveCamera(58, innerWidth / innerHeight, 0.12, 4500), p = ground.spawns[0].position;
+    eye.position.set(p[0], p[2] + 2, -p[1]);
+    await renderer.compileAsync(warm, eye);
+    if (scene.root.parent === warm) warm.remove(scene.root);
+  }
+
   // Quand on ne touche à rien, la carte choisie se prépare : le départ ne l'attend plus. Son sol, dans le worker ; son décor occupe la page plusieurs
   // secondes, et ne se construit que sous un écran qui cache le tunnel : rien ne fige une voiture qui roule.
   let idleSince = performance.now(), prepared = '';
@@ -408,35 +471,30 @@ async function main(): Promise<void> {
   }, { passive: true });
   setInterval(() => {
     const { map, quality } = kept.options;
-    if (session || loading || document.hidden || mapCache.has(map, quality) || performance.now() - idleSince < 1600 || !home.settled) return;
+    if (!open || session || loading || document.hidden || mapCache.has(map, quality) || performance.now() - idleSince < 1600 || !home.settled) return;
     idleSince = performance.now() + 2000;
     if (prepared !== map) client.send({ type: 'prepare', map });
     prepared = map;
     if (home.staged) return;
-    void mapCache.scene(map, quality).then(async ({ map: ground, scene }) => {
-      if (session || loading) return;
-      // Les programmes de dessin du décor, compilés d'avance, sous la lumière et les lampes qu'aura la partie.
-      const warm = new THREE.Scene();
-      warm.add(scene.root, new THREE.PointLight(0xffffff, 0));
-      scene.light(warm, renderer, ground.spawns[0].position);
-      const eye = new THREE.PerspectiveCamera(58, innerWidth / innerHeight, 0.12, 4500);
-      const p = ground.spawns[0].position;
-      eye.position.set(p[0], p[2] + 2, -p[1]);
-      await renderer.compileAsync(warm, eye);
-      if (scene.root.parent === warm) warm.remove(scene.root);
-    }).catch((error: unknown) => console.warn(map, error));
+    void prepareMap(map, quality).catch((error: unknown) => console.warn(map, error));
   }, 400);
 
   // Le tunnel tient sa cadence : une puce modeste le calcule moins fin plutôt que par à-coups.
   const gpuTimes = new GpuTimes(renderer.getContext() as WebGL2RenderingContext), easy = new DynamicScale();
   let owed = 0;
+  const tunnel = (dt: number): void => {
+    pipeline.page(() => home.draw(dt), easy.share);
+    gpuTimes.submitted();
+  };
   renderer.setAnimationLoop((now) => {
-    const dt = last ? Math.min((now - last) / 1000, 0.1) : 1 / 60;
+    if (!open) return;
+    const spent = last ? (now - last) / 1000 : 1 / 60, dt = Math.min(spent, 0.1);
     last = now;
     if (session && !loading) {
       for (const a of controls.take()) act(a);
       touchBar.hidden = controls.source !== 'touch' || session.paused;
       session.frame(now);
+      sound.music?.follow(session.drive);
       // Le regard revient quand on lâche la souris.
       if (!drag && session.rig) {
         session.rig.yaw *= Math.exp(-dt / 0.35);
@@ -445,25 +503,22 @@ async function main(): Promise<void> {
     } else if (!loading) {
       home.tick(dt);
       // Les cartes et les réglages couvrent le tunnel : il ne se dessine pas dessous.
-      owed = home.staged ? Math.min(owed + dt, 0.1) : 0;
+      // À moins de quatre images par seconde seulement, il ralentit.
+      owed = home.staged ? Math.min(owed + spent, 0.25) : 0;
       if (!home.staged || gpuTimes.waiting > 1) return;
-      pipeline.page(() => home.draw(owed), easy.share);
-      gpuTimes.submitted();
-      if (home.settled && !document.hidden) easy.frame(1000 * owed, gpuTimes.ms, 1000 / 60, 0.8);
+      tunnel(owed);
+      if (home.settled && !document.hidden) easy.frame(1000 * Math.min(owed, 0.1), gpuTimes.ms, 1000 / 60, 0.8);
       owed = 0;
     }
   });
-
-  $('boot').remove();
-  showSound();
-  if (params.has('go')) void start();
 
   // Pour les essais et les captures.
   (globalThis as unknown as { game: unknown }).game = {
     start, leave, act, setPaused, options: kept.options, tunings, get graphics() { return kept.graphics; }, setGraphics: (g: Partial<Graphics>) => setGraphics({ ...kept.graphics, ...g }, kept.options.quality), home, client, renderer, pipeline,
     get session() { return session; },
     get loadedMs() { return loadedMs; },
-    get sound() { return { state: sound.state, rms: sound.rms(), peak: sound.peak(), stats: sound.stats(), voices: sound.voices }; },
+    get sound() { return { state: sound.state, rms: sound.rms(), peak: sound.peak(), stats: sound.stats(), voices: sound.voices, details: sound.details, tier: sound.tier, ...sound.pacing }; },
+    get music() { return sound.music; },
     startSound: () => sound.start(),
     cameras: CAMERAS,
     setCamera: (m: CameraMode, wheel = 0) => session?.setCamera(m, wheel),
@@ -478,10 +533,45 @@ async function main(): Promise<void> {
       session?.rig.jump();
     },
   };
+
+  // ── Le rideau ──
+  // Rien ne se montre ni ne joue avant que tout soit là : la voiture au plus fin, les cartes, le son et le début de la musique ; puis l'image, stable.
+  // Ce qui échoue ou ne répond pas ne retient personne : passé son délai (ms), on ouvre sans lui, et il arrive quand il peut.
+  const optional = (work: Promise<unknown>, most = 30_000): Promise<unknown> => Promise.race([work.catch((error: unknown) => console.warn(error)), new Promise((r) => setTimeout(r, most))]);
+  const { map, quality } = kept.options;
+  await Promise.all([
+    load(t('gate.car'), 30, optional(home.ready(), 45_000)),
+    load(t('gate.look'), 8, Promise.all([optional(prepareTextures()), ...['800 40px "Big Shoulders Display"', '700 21px "Big Shoulders Display"', '400 14px "Inter Tight"', '600 14px "Inter Tight"'].map((font) => optional(document.fonts.load(font)))])),
+    load(t('gate.sound'), 20, optional(sound.prepare([0, SONG.slice]))),
+    load(t('gate.map'), 20, optional(prepareMap(map, quality), 60_000)),
+  ]);
+  await load(t('gate.warm'), 10, (async () => {
+    await optional(home.warm());
+    await steady((_, interval) => {
+      tunnel(0);
+      easy.frame(interval, gpuTimes.ms, 1000 / 60, 0.8);
+    });
+  })());
+  sound.music?.setRacing(kept.music.race);
+  if (params.has('go')) {
+    home.reveal(0);
+    open = true;
+    await start();
+    return;
+  }
+  await gate.ask(t('gate.start'), t('gate.note'));
+  // Le geste ouvre le son ; la musique et la route partent ensemble, sur le premier temps.
+  const opening = sound.start(), { music } = sound;
+  music?.set('home');
+  await Promise.race([optional(Promise.all([opening, music?.jump(0)])), new Promise((r) => setTimeout(r, 1500))]);
+  home.reveal(music?.beat ?? 0);
+  last = 0;
+  open = true;
+  gate.open();
+  showSound();
 }
 
 main().catch((error: unknown) => {
   console.error(error);
-  const box = document.getElementById('boot');
-  if (box) box.textContent = `${t('loadError')} : ${error instanceof Error ? error.message : String(error)}`;
+  gate.fail(`${t('loadError')} : ${error instanceof Error ? error.message : String(error)}`);
 });

@@ -7,7 +7,7 @@ import { DESIGNS } from '../../cars/designs/index.ts';
 import type { PaintSpec } from '../../cars/materials.ts';
 import { engineFor, presetOf } from '../../cars/library.ts';
 import { SECTION_IDS, baseOf, carKey, changedIn, configOf, isTuned, type CarConfig, type Changes } from '../../cars/tuning.ts';
-import { REPOSITORY } from '../../links.ts';
+import { SOURCES } from '../../links.ts';
 import { Bench } from '../garage/bench.ts';
 import { VEHICLES, vehicleName, vehicleOf, type Vehicle } from '../garage/fleet.ts';
 import type { Figures } from '../garage/measure.ts';
@@ -16,6 +16,7 @@ import type { MapKey } from '../maps.ts';
 import type { GameGarage } from '../render/garage.ts';
 import { Parade, type Entry, type Stage } from '../render/parade.ts';
 import { drawPhysics, keepPhysics, knownPhysics, type RaceOptions } from '../session.ts';
+import type { Scene } from '../audio/score.ts';
 import type { GameSound } from '../audio/sound.ts';
 import type { SimClient } from '../sim/client.ts';
 import { pullOf } from '../sim/convoy.ts';
@@ -43,6 +44,8 @@ interface HomeDeps {
   keepTunings: () => void;
   go: () => void;
   changed: () => void;
+  /** L'écran a changé : la musique le suit. */
+  enter: (scene: Scene) => void;
 }
 
 export type Screen = 'home' | 'cars' | 'maps' | 'settings';
@@ -113,9 +116,33 @@ export class Home {
     addEventListener('resize', () => this.visible && this.screen !== 'settings' && this.redraw());
     onLang(() => this.build());
     this.o.paint = this.paintOf(vehicleOf(this.engine));
+    d.root.dataset.veiled = '';
+    d.root.inert = true;
     this.build();
     void this.parade.wear(this.entry(this.read()));
-    void this.describe();
+    this.described = this.describe();
+  }
+
+  private readonly described: Promise<void>;
+  /** Tout ce que montre l'accueil est là : la voiture au plus fin, sa fiche, et le tracé de chaque carte. */
+  async ready(): Promise<void> {
+    await Promise.all([this.parade.complete(), this.described]);
+    // Une voiture réglée se mesure dans un worker : sa fiche, sans attendre sans fin.
+    for (const end = performance.now() + 12_000; !this.figures && performance.now() < end;) await new Promise((r) => setTimeout(r, 40));
+  }
+  /** Les programmes de dessin du tunnel et de sa voiture, compilés d'avance. */
+  warm(): Promise<void> {
+    return this.parade.warm();
+  }
+  /** Le rideau se lève : la route au temps `beat` de la musique, la voiture au loin, et ce qu'on choisit un instant après. */
+  reveal(beat: number): void {
+    this.parade.open(this.entry(this.read()), beat);
+    delete this.d.root.dataset.veiled;
+    this.d.root.inert = false;
+  }
+  /** La route se cale sur la musique, avant qu'on la revoie. */
+  align(beat: number): void {
+    this.parade.align(beat);
   }
 
   private get o(): RaceOptions {
@@ -228,9 +255,11 @@ export class Home {
   }
 
   private openTuner(): void {
+    this.d.enter('tune');
     this.tuner.open(this.d.root);
   }
   private closeTuner(): void {
+    this.d.enter(this.screen);
     this.tuner.close(this.d.root);
     this.build();
     this.d.root.querySelector<HTMLElement>('.tune-open')?.focus({ preventScroll: true });
@@ -257,6 +286,7 @@ export class Home {
   show(screen: Screen, tab?: Tab): void {
     if (screen !== this.screen && screen === 'home') this.parade.cut(false);
     this.screen = screen;
+    this.d.enter(screen);
     if (tab) this.panel.tab = tab;
     this.build();
     this.d.root.querySelector<HTMLElement>(screen === 'home' ? '.go' : screen === 'settings' ? '.go' : '.back')?.focus({ preventScroll: true });
@@ -295,8 +325,8 @@ export class Home {
     const nav = add('nav', '', top);
     button('', nav, t('settings'), () => this.show('settings', 'drive')).dataset.open = 'settings';
     button('', nav, t('controls'), () => this.show('settings', 'keys')).dataset.open = 'keys';
-    const source = add('a', 'source', nav, t('source'));
-    Object.assign(source, { href: REPOSITORY, target: '_blank', rel: 'noopener', title: t('source.title') });
+    // Sur un téléphone, ces deux liens sont au pied des réglages.
+    for (const s of SOURCES) Object.assign(add('a', 'source', nav, t(s.name)), { href: s.href, target: '_blank', rel: 'noopener', title: t(s.title) }).dataset.source = s.id;
     button('lang', nav, t('language'), () => setLang(currentLang() === 'fr' ? 'en' : 'fr'));
     this.speaker(nav);
     this.pedal(add('div', 'clear', page));
