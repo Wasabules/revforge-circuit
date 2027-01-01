@@ -12,6 +12,7 @@ export const CAR_PRESETS: Readonly<Record<BodyId, string>> = {
   supercar: 'v12',
   van: 'diesel_four',
   retro: 'retro_coupe',
+  sedan: 'sedan_16v',
   motorcycle: 'bike_four',
   formula: 'formula_v6',
   scooter: 'scooter_50',

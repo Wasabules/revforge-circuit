@@ -1,9 +1,10 @@
 // Le visualiseur des cartes : vol libre, vue d'avion, tour de caméra le long du tracé, carte des revêtements. Aucun son.
-// cartes.html?carte=circuit&qualite=medium&bare=1 ; `globalThis.cartes` sert aux captures et aux mesures.
+// cartes.html?carte=circuit&qualite=medium&bare=1&voiture=coupe&teinte=0&detail=1 ; `globalThis.cartes` sert aux captures et aux mesures.
 import * as THREE from 'three';
 import { GROUNDS, type GroundName } from '#revforge';
 import wasmUrl from '#revforge/revforge.wasm?url';
 import { BODY_IDS, CAR_PRESETS, CarModel, DESIGNS, Garage, loadLibrary, physicsFor, poseState, type BodyId } from '../../cars/index.ts';
+import type { Lod } from '../../cars/body/kit.ts';
 import type { V3 } from '../../cars/kit/vec.ts';
 import { MAPS, MAP_NAMES, mapEntry, type GameMap, type GroundSample, type MapScene, type MapSceneOptions, type ShadowLevel } from '../index.ts';
 
@@ -80,7 +81,7 @@ async function parkCar(body: BodyId): Promise<void> {
   const vehicle = library.createVehicle({ preset: CAR_PRESETS[body] });
   const physics = physicsFor(library, vehicle, CAR_PRESETS[body]);
   vehicle.destroy();
-  car = new CarModel(physics, new Garage(), { paint: DESIGNS[body].paints[0], lod: 1 });
+  car = new CarModel(physics, new Garage(), { paint: DESIGNS[body].paints[Number(q.get('teinte') ?? 0)], lod: Number(q.get('detail') ?? 1) as Lod });
 }
 /** Pose la voiture au sol, dans ce cap, à plat sur la pente. */
 function placeCar(x: number, y: number, heading: number): void {

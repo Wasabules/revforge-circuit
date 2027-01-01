@@ -88,7 +88,8 @@ export interface GrilleSpec {
   lines: [number, number][][];
   /** Où est la peau pour un point du dessin. */
   spot: (a: number, b: number) => Spot;
-  look: Look;
+  /** La matière des barreaux ; rien : la teinte de la carrosserie. */
+  look?: Look;
   /** Largeur et épaisseur des barreaux ; leur retrait sous la peau. */
   bar: [number, number];
   recess: number;
@@ -114,7 +115,11 @@ export function grille(kit: BodyKit, g: Panel, knife: Field, o: GrilleSpec): Pan
     // Les morceaux de la ligne qui sont dans l'ouverture.
     let run: Spot[] = [];
     const flush = (): void => {
-      if (run.length >= 2) kit.out.trim.addBoth(ribbon(kit.trace(run, -o.recess), run.map((s) => s.n), w, t), o.look);
+      if (run.length >= 2) {
+        const g = ribbon(kit.trace(run, -o.recess), run.map((s) => s.n), w, t);
+        if (o.look) kit.out.trim.addBoth(g, o.look);
+        else kit.out.paint.addBoth(g, { color: 0xffffff, rough: 0.4, metal: 0 });
+      }
       run = [];
     };
     for (const [a, b] of line) {
@@ -223,6 +228,8 @@ export interface MirrorSpec {
   size?: V3;
   /** La coque : peinte, noire, ou le bas noir. */
   cap?: 'paint' | 'black' | 'accent';
+  /** La matière d'une coque noire ; rien : un noir laqué. */
+  look?: Look;
   stalk?: number;
   square?: number;
 }
@@ -255,7 +262,7 @@ export function doorMirror(kit: BodyKit, o: MirrorSpec): void {
   const m = chain(translation(c), rotZ(-0.12));
   const look: Look = { color: 0xffffff, rough: 0.4, metal: 0 };
   const target = o.cap === 'black' ? kit.out.trim : o.cap === 'accent' ? kit.out.accent : kit.out.paint;
-  target.addBoth(fixOut(creased(p, t, 2.5), [0, 0, 0]), o.cap === 'black' ? LOOK.piano : look, { m });
+  target.addBoth(fixOut(creased(p, t, 2.5), [0, 0, 0]), o.cap === 'black' ? (o.look ?? LOOK.piano) : look, { m });
   kit.out.trim.addBoth(fixOut(creased(p, low, 2.5), [0, 0, 0]), LOOK.blackPlastic, { m });
   // Le bord et le miroir.
   const rim: V3[] = [];

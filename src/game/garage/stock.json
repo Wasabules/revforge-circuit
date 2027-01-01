@@ -29,5 +29,6 @@
   "bike_supercharged": {"massKg":313,"gears":6,"dead":false,"powerKw":184.3,"powerRpm":11994,"torqueNm":147.15,"torqueRpm":11994,"hundredS":4.74,"overall":[11.691,9.3089,7.7537,6.5479,5.7186]},
   "formula_v6": {"massKg":800,"gears":8,"dead":false,"powerKw":456.3,"powerRpm":10744,"torqueNm":426.99,"torqueRpm":6660.4,"hundredS":2.82,"overall":[16.948,12.059,9.5782,8.2135,6.9007,6.0402]},
   "formula_v10": {"massKg":605,"gears":7,"dead":false,"powerKw":700.92,"powerRpm":18411,"torqueNm":372.47,"torqueRpm":17316,"hundredS":2.68,"overall":[19.843,15.21,12.441,10.481,9.1529,8.0384]},
-  "scooter_50": {"massKg":150,"gears":2,"dead":false,"powerKw":2.8319,"powerRpm":7191.5,"torqueNm":4.0626,"torqueRpm":5490.4,"hundredS":null,"overall":[9.5398]}
+  "scooter_50": {"massKg":150,"gears":2,"dead":false,"powerKw":2.8319,"powerRpm":7191.5,"torqueNm":4.0626,"torqueRpm":5490.4,"hundredS":null,"overall":[9.5398]},
+  "sedan_16v": {"massKg":1300,"gears":5,"dead":false,"powerKw":85.924,"powerRpm":5808.4,"torqueNm":165.8,"torqueRpm":3899.1,"hundredS":11.44,"overall":[13.156,6.9514,4.9017,5.0376]}
 }

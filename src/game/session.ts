@@ -53,7 +53,7 @@ export interface RaceOptions {
 
 /** Ce que montre la caméra du capot, sur ce qui n'a pas de capot. */
 const VIEW_LABEL: Partial<Record<BodyId, Partial<Record<CameraMode, TextKey>>>> = { motorcycle: { hood: 'cam.bars', cabin: 'cam.rider' }, scooter: { hood: 'cam.bars', cabin: 'cam.rider' }, formula: { hood: 'cam.airbox' } };
-const OTHERS: readonly BodyId[] = ['supercar', 'coupe', 'compact', 'retro', 'city', 'van'];
+const OTHERS: readonly BodyId[] = ['supercar', 'coupe', 'compact', 'retro', 'sedan', 'city', 'van'];
 /** `?fixe` : la résolution ne bouge pas (captures). */
 const FIXED = new URLSearchParams(location.search).has('fixe');
 /** L'échelle automatique ne descend pas sous cette part des pixels de l'écran, en long et en large. */

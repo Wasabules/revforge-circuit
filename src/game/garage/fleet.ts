@@ -15,8 +15,8 @@ export interface Vehicle {
   id: string;
   body: BodyId;
   family: Family;
-  /** La ou les voitures connues dont il s'inspire. */
-  like: string;
+  /** La ou les voitures connues dont il s'inspire, s'il en cite. */
+  like?: string;
   rimInch: number;
   /** Mesurée d'avance (`tests/parc.test.ts` la refait) : de quoi comparer sans rien calculer dans la page. */
   stock: Figures;
@@ -24,7 +24,7 @@ export interface Vehicle {
   paint: number;
 }
 
-interface Listed { id: string; name: string; category: Family; inspiredBy: string; rimInch: number }
+interface Listed { id: string; name: string; category: Family; inspiredBy?: string; rimInch: number }
 const LISTED = new Map((presets as unknown as Listed[]).map((p) => [p.id, p]));
 /** Un rapport qu'on n'a pas passé ne se mesure pas : le JSON l'écrit `null`. */
 export const STOCK: Readonly<Record<string, Figures>> = Object.fromEntries(Object.entries(stock as unknown as Record<string, Omit<Figures, 'overall'> & { overall: (number | null)[] }>)
@@ -78,5 +78,6 @@ const FRENCH: Readonly<Record<string, string>> = {
   formula_v6: 'Formule 1 V6 turbo',
   formula_v10: 'Formule 1 V10',
   scooter_50: 'Scooter 50 deux temps',
+  sedan_16v: 'Berline 2.0 16V des années 90',
 };
 export const vehicleName = (id: string, lang: 'en' | 'fr'): string => (lang === 'fr' ? FRENCH[id] : undefined) ?? LISTED.get(id)?.name ?? id;

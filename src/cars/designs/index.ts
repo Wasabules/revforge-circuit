@@ -5,11 +5,12 @@ import { compact } from './compact.ts';
 import { coupe } from './coupe.ts';
 import { supercar } from './supercar.ts';
 import { retro } from './retro.ts';
+import { sedan } from './sedan.ts';
 import { van } from './van.ts';
 import type { Design } from './design.ts';
 
 /** Le dessin de chaque voiture fermée : une coque, un habitacle, un châssis. */
-export const CLOSED_DESIGNS: Readonly<Record<ClosedBodyId, Design>> = { compact, city, coupe, supercar, van, retro };
+export const CLOSED_DESIGNS: Readonly<Record<ClosedBodyId, Design>> = { compact, city, coupe, supercar, van, retro, sedan };
 /** Le nom et les teintes de chaque carrosserie, engins à ciel ouvert compris. */
 export const DESIGNS: Readonly<Record<BodyId, Pick<Design, 'name' | 'paints'>>> = { ...CLOSED_DESIGNS, ...OPEN_DESIGNS };
 export type { Design, BuiltDesign } from './design.ts';

@@ -4,14 +4,14 @@ import type { VehicleMount } from '#revforge';
 import type { V3 } from './kit/vec.ts';
 
 /** Les voitures : une coque, des portes, un habitacle. */
-export const CLOSED_BODIES = ['city', 'compact', 'coupe', 'supercar', 'van', 'retro'] as const;
+export const CLOSED_BODIES = ['city', 'compact', 'coupe', 'supercar', 'van', 'retro', 'sedan'] as const;
 /** Les engins à ciel ouvert : une moto et son pilote, une monoplace, un scooter. */
 export const OPEN_BODIES = ['motorcycle', 'formula', 'scooter'] as const;
 export type ClosedBodyId = (typeof CLOSED_BODIES)[number];
 export type OpenBodyId = (typeof OPEN_BODIES)[number];
 export type BodyId = ClosedBodyId | OpenBodyId;
 /** Dans l'ordre des codes de la bibliothèque (`REVFORGE_BODY_*`). */
-export const BODY_IDS: readonly BodyId[] = [...CLOSED_BODIES, ...OPEN_BODIES];
+export const BODY_IDS: readonly BodyId[] = ['city', 'compact', 'coupe', 'supercar', 'van', 'retro', 'motorcycle', 'formula', 'scooter', 'sedan'];
 /** Ce qui a deux roues, une fourche et un pilote qui le tient debout. */
 export const TWO_WHEELERS = ['motorcycle', 'scooter'] as const satisfies readonly OpenBodyId[];
 export const isTwoWheeler = (body: BodyId): boolean => (TWO_WHEELERS as readonly string[]).includes(body);
@@ -30,6 +30,7 @@ export const SUSPENSIONS: Readonly<Record<BodyId, readonly [SuspensionKind, Susp
   supercar: ['doubleWishbone', 'multiLink'],
   van: ['macpherson', 'twistBeam'],
   retro: ['macpherson', 'rigidAxle'],
+  sedan: ['macpherson', 'twistBeam'],
   motorcycle: ['fork', 'swingArm'],
   formula: ['doubleWishbone', 'doubleWishbone'],
   scooter: ['fork', 'swingArm'],
@@ -43,6 +44,7 @@ const TYRE_WIDTH: Readonly<Record<BodyId, readonly [number, number]>> = {
   supercar: [0.245, 0.305],
   van: [0.215, 0.215],
   retro: [0.195, 0.195],
+  sedan: [0.195, 0.195],
   motorcycle: [0.12, 0.19],
   formula: [0.305, 0.405],
   scooter: [0.08, 0.08],

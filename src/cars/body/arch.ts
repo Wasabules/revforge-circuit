@@ -24,7 +24,8 @@ export interface Arch {
 const CLEAR = 0.005;
 const LINER_CLEAR = 0.008;
 
-export function archOf(p: CarPhysics, axle: 0 | 1): Arch {
+/** `room` : ce que l'ouverture monte de plus que le débattement ne demande (m). */
+export function archOf(p: CarPhysics, axle: 0 | 1, room = 0): Arch {
   const R = p.tyreRadius[axle], w = p.tyreWidth[axle], rim = p.rimRadius[axle];
   const d = p.width / 2 - p.halfTrack[axle];
   const inset = d - w / 2;
@@ -69,11 +70,11 @@ export function archOf(p: CarPhysics, axle: 0 | 1): Arch {
     axle,
     x: p.axleX[axle],
     wheelZ: p.wheelZ[axle],
-    raise: best.raise,
+    raise: best.raise + room,
     radius: best.radius,
     lip,
     linerRadius: reach,
-    linerRaise: bump,
+    linerRaise: bump + room,
     innerY: p.halfTrack[axle] - sweep - 0.02,
     inner: (t) => p.halfTrack[axle] - (R * Math.abs(Math.cos(t)) * Math.sin(lock) + (w / 2) * (Math.abs(Math.cos(t)) * Math.cos(lock) + 1 - Math.abs(Math.cos(t)))) - 0.022,
   };
