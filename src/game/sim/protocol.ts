@@ -44,11 +44,17 @@ export const wheelAt = (car: number, i: number): number => carAt(car) + CAR_HEAD
 /** Ce que fait le joueur : des touches, une manette ou un écran tactile. Les pédales et le volant d'un clavier se dosent au pas de la physique. */
 export interface PlayerInput {
   keys: boolean;
-  /** Touches : −1 (droite), 0 ou 1 (gauche) ; manette : le stick, de −1 à 1 (positif à gauche). */
+  /** Touches : −1 (droite), 0 ou 1 (gauche) ; manette : le stick, de −1 à 1 (positif à gauche) ; volant : sa part de la course. */
   steer: number;
+  /** Un vrai volant : son angle au bout de sa course, d'un côté (rad) ; infini, il va jusqu'à la butée de celui de la voiture ; 0, ce n'est pas un volant. */
+  wheel: number;
   throttle: number;
   brake: number;
   handbrake: number;
+  /** La pédale d'embrayage : 1 enfoncée. */
+  clutch: number;
+  /** Le levier d'une grille en H : le rapport où il est, 0 au point mort, −1 en marche arrière ; nul, sans levier. */
+  lever: number | null;
   /** Le poids du pilote d'une moto : 1 en arrière (elle cabre), −1 en avant (elle lève l'arrière). */
   shift: number;
 }
@@ -61,6 +67,8 @@ export interface Aids {
 
 export interface PlayerSettings {
   manual: boolean;
+  /** En manuelle, l'embrayage tout au pied : le jeu ne le presse plus à la place du joueur, et le moteur peut caler. */
+  clutchFoot: boolean;
   shiftMode: ShiftModeName;
   aids: Aids;
   steeringAssist: boolean;

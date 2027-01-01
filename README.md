@@ -46,6 +46,8 @@ On a laptop with two graphics chips, browsers usually pick the slower one; the *
 | Arrows, or W A S D | Throttle, brake (then reverse), steer |
 | Space | Handbrake |
 | E, Q | Shift up, down |
+| 1 to 8, 9, 0 | Straight to a gear, like an H-pattern shifter; reverse; neutral |
+| Tab | Clutch, with the manual gearbox |
 | Shift, Z | On the motorcycle: weight back, forward |
 | G, M | Automatic or manual, shift mode |
 | C, V | Next, previous camera |
@@ -60,6 +62,8 @@ On a laptop with two graphics chips, browsers usually pick the slower one; the *
 A gamepad works too (analogue triggers, left stick, pulled or pushed for the rider's weight), and there is a basic touch mode.
 
 Everything can be changed in **Settings, Controls**, on the home screen and in the pause menu: a ready-made layout (Revforge, Forza Horizon, BeamNG.drive, Gran Turismo 7), then each key and each button, two per control. Only Esc always stays on pause.
+
+**A wheel, pedals and an H-pattern shifter** are set up in the same place, in the Wheel tab: “Set up my wheel” and “Set up my shifter” ask for each movement in turn. They can be several USB devices, working together; what they lack stays on the keyboard. The car's steering wheel turns by the same angle as yours, unassisted, or spreads its whole travel over yours. The shifter goes straight to the gear, and a clutch pedal can stall the engine: **Driving, Clutch, With the pedal**, with the manual gearbox. There is no force feedback: browsers have no function for that of wheels. All of this has only been tried with simulated devices: if yours misbehaves, [tell us](https://github.com/Wasabules/revforge-circuit/issues), with its name and your browser.
 
 ## How it works
 

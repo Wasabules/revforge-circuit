@@ -172,6 +172,8 @@ async function main(): Promise<void> {
   let session: Session | null = null;
   let loading = false;
   let last = 0;
+  /** Où était le levier d'une grille en H. */
+  let slot: number | null = null;
   /** Le rideau de l'ouverture est levé. */
   let open = false;
 
@@ -502,6 +504,10 @@ async function main(): Promise<void> {
     last = now;
     if (session && !loading) {
       for (const a of controls.take()) act(a);
+      // Un levier qu'on engage demande une boîte manuelle.
+      const { lever } = controls.input;
+      if (lever !== slot && lever && !session.paused && !kept.options.settings.manual) act('gearbox');
+      slot = lever;
       touchBar.hidden = controls.source !== 'touch' || session.paused;
       session.frame(now);
       sound.music?.follow(session.drive);

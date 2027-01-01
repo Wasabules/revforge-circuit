@@ -168,9 +168,9 @@ test('au téléphone et en anglais, rien ne déborde', async ({ page }) => {
 
 test('les commandes : une touche changée, une disposition, une pédale, à l’accueil comme dans la pause', async ({ page }) => {
   const errors = watch(page);
-  // Un volant que le navigateur ne reconnaît pas : sa pédale est un axe, à −1 au repos.
+  // Une manette que le navigateur ne reconnaît pas : sa gâchette est un axe, à −1 au repos.
   await page.addInitScript(() => {
-    const pad = { index: 0, id: 'Volant', connected: true, mapping: '', axes: [0, 0, 0, 0, 0, -1], buttons: Array.from({ length: 12 }, () => ({ pressed: false, touched: false, value: 0 })), timestamp: 0 };
+    const pad = { index: 0, id: 'Manette ancienne', connected: true, mapping: '', axes: [0, 0, 0, 0, 0, -1], buttons: Array.from({ length: 12 }, () => ({ pressed: false, touched: false, value: 0 })), timestamp: 0 };
     (globalThis as unknown as { pad: unknown }).pad = pad;
     Object.defineProperty(navigator, 'getGamepads', { value: () => [pad] });
   });
@@ -233,5 +233,78 @@ test('les commandes : une touche changée, une disposition, une pédale, à l’
   await page.locator('.keybar > .reset').click();
   await expect(keys('camera')).toHaveText(['Bouton 4']);
   await expect(page.locator('.keybar > .reset')).toHaveCount(0);
+  expect(errors).toEqual([]);
+});
+
+test('un volant, un pédalier et un levier : réglés geste par geste, puis la voiture les suit', async ({ page }) => {
+  const errors = watch(page);
+  // Trois appareils sans nom de boutons, muets jusqu'au premier signe, comme les rend Chrome ; aucun vrai n'est branché ici.
+  await page.addInitScript(() => {
+    const device = (index: number, id: string, axes: number, buttons: number) => ({ index, id, connected: true, mapping: '', axes: Array.from({ length: axes }, () => 0), buttons: Array.from({ length: buttons }, () => ({ pressed: false, touched: false, value: 0 })), timestamp: 0 });
+    const rig = [device(0, 'G29 Racing Wheel (Vendor: 046d Product: c24f)', 1, 12), device(1, 'ClubSport Pedals (Vendor: 0eb7 Product: 1839)', 3, 0), device(2, 'TH8A shifter (Vendor: 044f Product: b660)', 0, 10)];
+    (globalThis as unknown as { rig: unknown }).rig = rig;
+    Object.defineProperty(navigator, 'getGamepads', { value: () => rig });
+  });
+  type Rig = { rig: { axes: number[]; buttons: { value: number }[] }[] };
+  const axis = (d: number, i: number, v: number): Promise<void> => page.evaluate(([k, a, x]) => void ((globalThis as unknown as Rig).rig[k].axes[a] = x), [d, i, v]);
+  const press = (d: number, i: number, v: number): Promise<void> => page.evaluate(([k, b, x]) => void ((globalThis as unknown as Rig).rig[k].buttons[b].value = x), [d, i, v]);
+  await openGame(page, `${PAGE}&lang=fr`);
+  await page.locator('[data-open="settings"]').click();
+  await page.locator('#home [data-tab="keys"]').first().click();
+  await page.locator('[data-field="controls-device"] [data-value="wheel"]').click();
+  await expect(page.locator('.note.pad')).toContainText('G29 Racing Wheel, ClubSport Pedals, TH8A shifter');
+  const says = page.locator('.says'), key = (command: string) => page.locator(`[data-command="${command}"] .key:not(.more)`);
+  await page.locator('[data-guide="wheel"]').click();
+  await expect(says).toContainText('Tournez votre volant vers la gauche');
+  // Les pédales disent enfin leur repos : ce n'est pas le geste demandé.
+  for (const i of [0, 1, 2]) await axis(1, i, 1);
+  await page.waitForTimeout(400);
+  await expect(says).toContainText('vers la gauche');
+  await axis(0, 0, -0.25);
+  await expect(says).toContainText('Accélérer');
+  await axis(0, 0, 0);
+  for (const [i, next] of [[0, 'Freiner'], [1, 'Embrayage'], [2, 'Rapport supérieur']] as const) {
+    await axis(1, i, -1);
+    await expect(says).toContainText(next);
+    await axis(1, i, 1);
+  }
+  await press(0, 4, 1);
+  await expect(says).toContainText('Rapport inférieur');
+  await press(0, 4, 0);
+  for (let k = 0; k < 2; k++) await page.locator('.ways button').first().click();
+  await expect(says).toContainText('réglé');
+  await expect(key('left')).toHaveText(['G29 axe 1 −']);
+  await expect(key('right')).toHaveText(['G29 axe 1 +']);
+  await expect(key('clutch')).toHaveText(['ClubSport axe 3 −']);
+  await expect(key('shiftDown')).toHaveCount(0);
+  await page.locator('[data-guide="lever"]').click();
+  for (const g of [1, 2, 3]) {
+    await expect(says).toContainText(`Levier en ${g}`);
+    await press(2, g - 1, 1);
+    await expect(key(`gear${g}`)).toHaveText([`TH8A bouton ${g}`]);
+    await press(2, g - 1, 0);
+  }
+  await page.locator('.ways button').last().click();
+  await expect(page.locator('.ways')).toHaveCount(0);
+  await page.locator('[data-field="wheel-degrees"] select').selectOption('540');
+  // En piste : le levier en première demande une manuelle, l'accélérateur pousse, le volant tourne.
+  await openGame(page, `${PAGE}&lang=fr`);
+  for (const i of [0, 1, 2]) await axis(1, i, 1);
+  await page.locator('.dock .go').click();
+  await racing(page);
+  const report = (): Promise<{ speedKmh: number; gear: number }> => page.evaluate(() => (globalThis as unknown as { game: { report(): { speedKmh: number; gear: number } } }).game.report());
+  await press(2, 0, 1);
+  await axis(1, 0, -1);
+  await expect.poll(async () => (await report()).speedKmh, { timeout: 30_000 }).toBeGreaterThan(15);
+  expect((await report()).gear).toBe(1);
+  await press(2, 0, 0);
+  await press(2, 1, 1);
+  await expect.poll(async () => (await report()).gear).toBe(2);
+  await press(2, 1, 0);
+  await expect.poll(async () => (await report()).gear).toBe(0);
+  // Les chiffres du clavier font de même, sans levier.
+  await page.keyboard.press('Digit3');
+  await expect.poll(async () => (await report()).gear).toBe(3);
+  await axis(1, 0, 1);
   expect(errors).toEqual([]);
 });

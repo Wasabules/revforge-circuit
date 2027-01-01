@@ -3,7 +3,7 @@
 // appliquer dans ce même pas. Les chocs s'ajoutent entre les vitesses et les positions (world.ts).
 import type { Revforge, RevforgeVehicle, TyreName, VehicleInput, VehicleOutput } from '#revforge';
 import { engineFor, physicsFor, presetOf } from '../../cars/library.ts';
-import { isTwoWheeler, type BodyId, type CarPhysics } from '../../cars/physics.ts';
+import { hasPedal, isTwoWheeler, type BodyId, type CarPhysics } from '../../cars/physics.ts';
 import { carJson, isTuned, type Changes } from '../../cars/tuning.ts';
 import type { GameMap } from '../../maps/types.ts';
 import { Body } from './body.ts';
@@ -60,6 +60,8 @@ export class CarHost {
   readonly bike: boolean;
   /** Un variateur à galets n'a pas de marche arrière : son pilote recule en poussant des pieds, de 0 à 1 (monté sur une voiture, à la main). */
   readonly footed: boolean;
+  /** Sa boîte a une pédale d'embrayage, ou sa poignée. */
+  readonly pedal: boolean;
   walk = 0;
   readonly controls: HostControls = { steeringWheelRad: 0, throttle: 0, brake: 0, handbrake: 0, ignitionOff: false };
   out: VehicleOutput;
@@ -95,6 +97,7 @@ export class CarHost {
     this.shape = carShape(this.physics);
     this.bike = isTwoWheeler(this.physics.body);
     this.footed = this.physics.preset.boxKind === 'rollers';
+    this.pedal = hasPedal(this.physics.preset);
     const m = this.vehicle.mount;
     this.invSprung = 1 / m.sprungMassKg;
     this.inertia = [...m.inertia];

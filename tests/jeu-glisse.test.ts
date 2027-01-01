@@ -78,6 +78,33 @@ test('les touches de rapport marchent sur une automatique, qui reprend la main e
   s.destroy();
 });
 
+test('une pression ne change que d’un rapport, et deux, de deux', async () => {
+  for (const body of ['compact', 'coupe', 'supercar'] as const) {
+    const s = await rolling(body, 60, { manual: true }), gear = (): number => s.player.vehicle.carState().gear;
+    for (let k = 0; k < 8 && gear() !== 4; k++) {
+      const was = gear();
+      s.command({ name: 'shift', direction: was < 4 ? 1 : -1 });
+      play(s, 2, () => ({ throttle: 0.4 }));
+      // Du point mort, en roulant, la boîte prend le premier rapport qui convient.
+      if (was > 0) expect(gear() - was, `${body}, depuis ${was}`).toBe(was < 4 ? 1 : -1);
+    }
+    expect(gear(), body).toBe(4);
+    s.command({ name: 'shift', direction: -1 });
+    play(s, 2, () => ({ throttle: 0.2 }));
+    expect(gear(), body).toBe(3);
+    // Assez lente pour la première ; la seconde pression tombe pendant le passage.
+    for (let k = 0; k < 40 && s.player.forwardSpeed > 9; k++) play(s, 0.1, () => ({ brake: 0.5 }));
+    expect(gear(), body).toBe(3);
+    for (let k = 0; k < 2; k++) {
+      s.command({ name: 'shift', direction: -1 });
+      play(s, 0.03, () => ({ throttle: 0.2 }));
+    }
+    play(s, 1.5, () => ({ throttle: 0.2 }));
+    expect(gear(), body).toBe(1);
+    s.destroy();
+  }
+});
+
 test('un rétrogradage demandé trop tôt attend que la vitesse le permette', async () => {
   const s = await rolling('coupe', 70, { manual: true }), gear = (): number => s.player.vehicle.carState().gear;
   play(s, 1, () => ({}));

@@ -205,8 +205,12 @@ Revforge vehicle driven in its own worker (`sim/rolling.ts`). `sim/ride.ts` lift
 thrust outweighs the load on the front wheel, a rider who holds the angle, a fork that takes the landing. Each bang the library reports lights a flame at the car's outlets
 (`render/flame.ts`, the same as in a race), and throws its light on the road and the walls. The tunnel (`render/tunnel.ts`) is one shader, lit by the cars' own lamps and its rings,
 over dry asphalt; it renders at a reduced scale when the graphics chip cannot hold 60 frames. `settings.ts` is the same panel on the home screen and in the pause menu.
-Which key does what is data, in `src/game/bindings.ts`: the layouts, what the player changed in each, and how a gamepad button or axis is read or caught. `input.ts` reads
-it every frame, `controls.ts` edits it, and messages name the key or button the player really has (`commandKey`). `routes.ts` draws
+Which key does what is data, in `src/game/bindings.ts`: the layouts, what the player changed in each, and the wheel, apart, with no defaults.
+`pads.ts` reads the devices plugged in, several at once, each named by its vendor and product numbers, and recognises the movement being waited for: an axis silent until the first
+sign, a pedal resting at one end, a hat switch. `input.ts` reads all that every frame, `controls.ts` edits it, and messages name the key or button the player really has (`commandKey`).
+A wheel gives the car an angle, without the steering assist or the game's foot; an H-pattern shifter gives a gear (`tendLever` in `simulation.ts`), which the gearbox takes as soon as it can;
+and the foot clutch (`clutchFoot`) takes away the pedal the game usually presses, except until the player has taken it after a start, a return to the track or a turn of the starter.
+None of this has met a real wheel: `tests/jeu-volant.test.ts` and `reglages.spec.ts` simulate three devices. `routes.ts` draws
 the maps from the very routes the physics reads. `hud.ts` has three levels (H): essential, full, none; messages always show. Stock figures and mounts come
 from `garage/stock.json` and `garage/drawn.json`, so that choosing a car never builds one on the page; `tests/parc.test.ts` compares both with the library.
 

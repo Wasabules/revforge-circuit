@@ -46,6 +46,8 @@ Sur un portable à deux cartes graphiques, les navigateurs prennent souvent la p
 | Flèches, ou W A S D | Accélérer, freiner (puis reculer), tourner |
 | Espace | Frein à main |
 | E, Q | Rapport supérieur, inférieur |
+| 1 à 8, 9, 0 | Droit au rapport, comme un levier en H ; marche arrière ; point mort |
+| Tab | Embrayage, en boîte manuelle |
 | Maj, Z (W en AZERTY) | À moto : le poids en arrière, en avant |
 | G, M | Automatique ou manuelle, mode de boîte |
 | C, V | Caméra suivante, précédente |
@@ -60,6 +62,8 @@ Sur un portable à deux cartes graphiques, les navigateurs prennent souvent la p
 Une manette marche aussi (gâchettes progressives, stick gauche, tiré ou poussé pour le poids à moto), et il y a un mode tactile sommaire.
 
 Tout se change dans **Réglages, Commandes**, à l'accueil comme dans la pause : une disposition toute faite (Revforge, Forza Horizon, BeamNG.drive, Gran Turismo 7), puis chaque touche et chaque bouton un à un, deux par commande. Seul Échap reste à la pause.
+
+**Un volant, un pédalier et un levier en H** se règlent au même endroit, dans l'onglet Volant : « Régler mon volant » et « Régler mon levier » demandent chaque geste, un à un. Ce peuvent être plusieurs appareils USB, qui servent ensemble ; ce qu'ils n'ont pas reste au clavier. Le volant de la voiture prend le même angle que le vôtre, sans aide, ou répartit toute sa course sur la vôtre. Le levier va droit au rapport, et une pédale d'embrayage peut faire caler le moteur : **Conduite, Embrayage, À la pédale**, boîte manuelle. Il n'y a pas de retour de force : les navigateurs n'ont pas de fonction pour celui des volants. Tout cela n'a été essayé qu'avec des appareils simulés : si le vôtre se comporte mal, [dites-le](https://github.com/Wasabules/revforge-circuit/issues), avec son nom et le navigateur.
 
 ## Comment ça marche
 

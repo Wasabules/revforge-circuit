@@ -1,4 +1,5 @@
 // Les réglages : un seul écran, le même depuis l'accueil et depuis la pause. Cinq volets : la conduite, les aides, le son, l'image, les commandes.
+import type { Command } from '../bindings.ts';
 import type { PlayerSettings } from '../sim/protocol.ts';
 import { GAME_TYRES, HANDLINGS, tyreFor } from '../sim/handling.ts';
 import type { MapKey } from '../maps.ts';
@@ -9,6 +10,7 @@ import { add, button } from './dom.ts';
 import { field, picker, segments, toggle } from './fields.ts';
 import { imageSettings, type ImageDeps } from './image.ts';
 import { t } from './i18n.ts';
+import { commandKey } from './keys.ts';
 
 export const TABS = ['drive', 'aids', 'sound', 'image', 'keys'] as const;
 export type Tab = (typeof TABS)[number];
@@ -98,7 +100,11 @@ export class SettingsPanel {
     field(pane, 'gearbox', t('gearbox'), segments([[false, t('gearbox.auto')], [true, t('gearbox.manual')]], s.manual, (v) => {
       s.manual = v;
       again('[data-field="gearbox"]');
-    }));
+    }), s.manual ? this.byHand() : '');
+    if (s.manual) field(pane, 'clutch', t('clutch'), segments([[false, t('clutch.auto')], [true, t('clutch.foot')]], s.clutchFoot, (v) => {
+      s.clutchFoot = v;
+      d.apply();
+    }), t('clutch.note').replace('{key}', commandKey(d.commands.controls, 'clutch')));
     // En manuelle, c'est vous qui choisissez : le mode n'y change rien.
     if (!s.manual) field(pane, 'mode', t('mode'), segments((['normal', 'eco', 'sport', 'track', 'paddles'] as const).map((m) => [m, t(`mode.${m}`)] as const), s.shiftMode as 'normal', (v) => {
       s.shiftMode = v;
@@ -117,6 +123,12 @@ export class SettingsPanel {
       before.pops = v;
       d.apply();
     }));
+  }
+
+  /** Les façons de passer un rapport à la main, avec les touches du joueur. */
+  private byHand(): string {
+    const key = (c: Command): string => commandKey(this.d.commands.controls, c);
+    return t('gearbox.manual.note').replace('{up}', key('shiftUp')).replace('{down}', key('shiftDown')).replace('{first}', key('gear1')).replace('{last}', key('gear8')).replace('{neutral}', key('gearN'));
   }
 
   private aids(pane: HTMLElement): void {

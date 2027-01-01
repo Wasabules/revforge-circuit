@@ -69,6 +69,9 @@ export interface PresetCar {
   launchRpm?: number;
 }
 
+/** Sa boîte a une pédale d'embrayage, ou la poignée d'une moto. */
+export const hasPedal = (p: PresetCar): boolean => !p.electric && ['synchro', 'dog', 'sequential'].includes(p.boxKind ?? 'synchro');
+
 export interface Outlet {
   at: V3;
   radius: number;

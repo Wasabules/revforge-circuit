@@ -1,6 +1,6 @@
 // Le nom des touches, et des boutons d'une manette. Le jeu lit leur place (`code`), et montre la lettre que porte le clavier de qui joue : celle que dit le navigateur
 // (Chromium), sinon celle qu'il a vue frapper, sinon l'AZERTY d'un navigateur français, sinon la disposition américaine.
-import { axisOf, buttonOf, sourcesOf, type Command } from '../bindings.ts';
+import { GEARS, axisOf, buttonOf, partsOf, sourcesOf, type Command } from '../bindings.ts';
 import type { Controls } from '../input.ts';
 import { t, type TextKey } from './i18n.ts';
 
@@ -33,6 +33,8 @@ export function keyName(code: string): string {
   if (NAMES[code]) return NAMES[code];
   if (WORDS[code]) return t(WORDS[code]);
   if (/^Numpad\d$/.test(code)) return `Num ${code.slice(6)}`;
+  // Sur un AZERTY, la touche du 1 rend « & » : c'est pourtant le 1 qu'on y lit.
+  if (/^Digit\d$/.test(code)) return code.slice(5);
   // Une seule touche vue suffit à trancher entre les deux dispositions courantes.
   const azerty = seen.get('KeyW') === 'Z' || seen.get('KeyQ') === 'A' || seen.get('KeyA') === 'Q' || (!seen.has('KeyW') && !seen.has('KeyQ') && !seen.has('KeyA') && french());
   return (layout?.get(code) ?? seen.get(code) ?? (azerty ? AZERTY[code] : undefined) ?? code.replace(/^(Key|Digit)/, '')).toUpperCase();
@@ -56,13 +58,18 @@ export function commandKey(controls: Controls, command: Command): string {
   const { source } = controls;
   if (source === 'touch') return t(`key.${command}` as TextKey);
   // Ce que la manette n'a pas se fait encore au clavier.
+  if (source === 'wheel') {
+    const [own] = sourcesOf(controls.bindings, 'wheel', command);
+    if (own !== undefined) return padName(partsOf(own)[1], { name: null, standard: false });
+  }
   const button = source === 'pad' ? sourcesOf(controls.bindings, 'pad', command)[0] : undefined, key = sourcesOf(controls.bindings, 'keys', command)[0];
   return button !== undefined ? padName(button, { name: controls.padName, standard: controls.padStandard }) : key !== undefined ? keyName(key) : t('keys.none');
 }
 
 /** Le volet des commandes : chacune, une fois. */
 export const SHEET: readonly (readonly [TextKey, readonly Command[]])[] = [
-  ['keys.drive', ['throttle', 'brake', 'left', 'right', 'handbrake', 'shiftUp', 'shiftDown', 'reverse', 'gearbox', 'mode', 'auto']],
+  ['keys.drive', ['throttle', 'brake', 'left', 'right', 'handbrake', 'clutch', 'shiftUp', 'shiftDown', 'reverse', 'gearbox', 'mode', 'auto']],
+  ['keys.lever', [...GEARS, 'gearN']],
   ['keys.see', ['camera', 'cameraBack', 'lookLeft', 'lookRight', 'lookUp', 'lookDown', 'display', 'physics', 'lights', 'ghost', 'slow']],
   ['keys.bike', ['leanBack', 'leanForward']],
   ['keys.help', ['rescue', 'restart', 'crank', 'mute', 'pause']],

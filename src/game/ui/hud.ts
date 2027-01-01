@@ -32,6 +32,8 @@ export interface HudState {
   bike: boolean;
   mode: TextKey;
   slow: boolean;
+  /** L'embrayage au pied attend le joueur. */
+  clutch: boolean;
   forces: boolean;
   touch: boolean;
 }
@@ -228,6 +230,7 @@ export class Hud {
     else if (now < this.message.until) notice = this.message.text;
     else if (v[o + CAR.roof] > 0.6) notice = state.bike ? t('hud.fallen') : t('hud.roof').replace('{key}', this.key('rescue'));
     else if ((flags & STATE_FLAGS.stalled) !== 0) notice = t('hud.stalled').replace('{key}', this.key('crank'));
+    else if (state.clutch) notice = t('hud.clutch').replace('{key}', this.key('clutch'));
     else if (v[HEAD.wrongWay] > 0) notice = t('hud.wrong');
     else if (state.slow) notice = t('hud.slow');
     put(this.notice, notice);

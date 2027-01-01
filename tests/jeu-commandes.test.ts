@@ -1,6 +1,7 @@
 // Les commandes : les dispositions toutes faites, ce qu'on y change, ce qu'on garde, et ce qu'on saisit d'une manette.
 import { expect, test } from 'vitest';
-import { ACTIONS, COMMANDS, DEFAULT_BINDINGS, PRESETS, PadCatcher, TABLES, bind, changed, isCentred, readBindings, reset, sourcesOf, unbind, valueOf, type Bindings, type Device, type PresetId } from '../src/game/bindings.ts';
+import { ACTIONS, COMMANDS, DEFAULT_BINDINGS, PRESETS, TABLES, bind, changed, readBindings, reset, sourcesOf, unbind, type Bindings, type Device, type PresetId } from '../src/game/bindings.ts';
+import { PadCatcher, catchingOf, valueOf } from '../src/game/pads.ts';
 import { TEXTS } from '../src/game/ui/i18n.ts';
 import { SHEET, padName } from '../src/game/ui/keys.ts';
 
@@ -8,7 +9,7 @@ const of = (preset: PresetId): Bindings => ({ ...DEFAULT_BINDINGS, preset });
 const pad = (axes: number[], pressed: number[] = []) => ({ axes, buttons: Array.from({ length: 17 }, (_, i) => ({ value: pressed.includes(i) ? 1 : 0 })) });
 
 test('chaque disposition donne une touche à tout, et une touche n’y fait qu’une chose', () => {
-  for (const p of PRESETS) for (const device of ['keys', 'pad'] as Device[]) {
+  for (const p of PRESETS) for (const device of ['keys', 'pad'] as const) {
     const all = COMMANDS.flatMap((c) => sourcesOf(of(p), device, c));
     expect(new Set(all).size, `${p} ${device}`).toBe(all.length);
     expect(all).not.toContain('Escape');
@@ -42,7 +43,7 @@ test('une touche prise à une commande la quitte, et l’on sait laquelle', () =
   expect(sourcesOf(bind(b, 'keys', 'camera', 1, 'F2').bindings, 'keys', 'camera')).toEqual(['KeyE', 'F2']);
   expect(sourcesOf(bind(DEFAULT_BINDINGS, 'keys', 'throttle', 5, 'F2').bindings, 'keys', 'throttle')).toEqual(['ArrowUp', 'F2']);
   expect(sourcesOf(bind(DEFAULT_BINDINGS, 'keys', 'throttle', 0, 'KeyW').bindings, 'keys', 'throttle')).toEqual(['KeyW']);
-  expect(bind(DEFAULT_BINDINGS, 'keys', 'throttle', 1, 'KeyW')).toEqual({ bindings: { preset: 'revforge', changes: { revforge: { keys: {}, pad: {} } } }, from: null });
+  expect(bind(DEFAULT_BINDINGS, 'keys', 'throttle', 1, 'KeyW')).toEqual({ bindings: { ...DEFAULT_BINDINGS, changes: { revforge: { keys: {}, pad: {} } } }, from: null });
 });
 
 test('revenir à la touche d’origine n’est plus un changement, et chaque disposition garde les siens', () => {
@@ -51,7 +52,7 @@ test('revenir à la touche d’origine n’est plus un changement, et chaque dis
   expect(changed(bind(b, 'keys', 'throttle', 1, 'KeyW').bindings)).toBe(0);
   b = { ...b, preset: 'forza' };
   expect(changed(b)).toBe(0);
-  b = bind(b, 'pad', 'camera', 0, 'b11').bindings;
+  b = bind(b, 'pad', 'camera', 0, 'b16').bindings;
   expect(changed(b)).toBe(1);
   expect(changed(reset(b))).toBe(0);
   expect(changed({ ...reset(b), preset: 'revforge' })).toBe(1);
@@ -76,7 +77,7 @@ test('le stick et les gâchettes d’office rendent ce qu’ils donnaient', () =
 
 test('on saisit un bouton, un stick ou une pédale, et rien d’autre', () => {
   const play = (frames: ReturnType<typeof pad>[], centred = false): string | null => {
-    const c = new PadCatcher(frames[0], centred);
+    const c = new PadCatcher(frames[0], { ...catchingOf('throttle', false), centred });
     for (const f of frames.slice(1)) {
       const s = c.poll(f, 1 / 60);
       if (s) return s;
@@ -90,13 +91,16 @@ test('on saisit un bouton, un stick ou une pédale, et rien d’autre', () => {
   expect(play([pad([0], [0]), pad([0]), pad([0], [0])])).toBe('b0');
   // Un stick qui tremble ou qu'on effleure : rien ; poussé et tenu : son sens.
   expect(play([...hold(0), ...hold(0.3), ...hold(-0.2)])).toBeNull();
-  expect(play([...hold(0), ...hold(-0.95)])).toBe('a1:0:-1');
+  expect(play([...hold(0), ...hold(-0.5, 2), ...hold(-0.95)])).toBe('a1:0:-1');
+  // D'un seul coup, ce peut être une pédale qui dit enfin où elle est : on attend de voir s'il revient au milieu.
+  expect(play([...hold(0), ...hold(-0.95)])).toBeNull();
+  expect(play([...hold(0), ...hold(-0.95), ...hold(0)])).toBe('a1:0:-1');
   // Une pédale au repos à −1, ou qui dit 0 tant qu'on n'y a pas touché.
   expect(play([...hold(-1), ...hold(1)])).toBe('a1:-1:1');
   expect(play([...hold(0), ...hold(-0.98, 2), ...hold(1)])).toBe('a1:-1:1');
   // Un stick agité, pour tourner ou sur une manette standard, part toujours de son milieu.
   expect(play([...hold(0), ...hold(-1, 3), ...hold(1)], true)).toBe('a1:0:1');
-  expect([isCentred('left', false), isCentred('throttle', false), isCentred('throttle', true)]).toEqual([true, false, true]);
+  expect([catchingOf('left', false).centred, catchingOf('throttle', false).centred, catchingOf('throttle', true).centred]).toEqual([true, false, true]);
   // Une pédale et un stick sur le même axe se gênent ; les deux sens d'un stick, non.
   const wheel = bind(DEFAULT_BINDINGS, 'pad', 'throttle', 0, 'a2:-1:1').bindings;
   expect([sourcesOf(wheel, 'pad', 'lookLeft'), sourcesOf(wheel, 'pad', 'lookRight'), sourcesOf(wheel, 'pad', 'lookUp')]).toEqual([[], [], ['a3:0:-1']]);
