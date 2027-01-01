@@ -5,6 +5,7 @@ import simdUrl from '#revforge/revforge-simd.wasm?url';
 import { Revforge, compileRevforge, supportsSimd, wasmBytes } from '#revforge';
 import { engineFor } from '../cars/library.ts';
 import { BODY_IDS, type BodyId } from '../cars/physics.ts';
+import { DEFAULT_BINDINGS, readBindings, type Bindings } from './bindings.ts';
 import { mixOf, type GameMix } from './audio/mix.ts';
 import { SOUND_MODES, type SoundMode } from './audio/quality.ts';
 import { BREATH, RACE, SONG, type Scene as Place } from './audio/score.ts';
@@ -51,7 +52,7 @@ const gpu = gpuName(renderer.getContext());
 
 // ── Ce qu'on garde d'une visite à l'autre ──
 const STORE = 'revforge-circuit.game';
-interface Kept { options: RaceOptions; volume: number; mix: GameMix; music: MusicSettings; sound: SoundMode; graphics: Graphics; rumble: boolean }
+interface Kept { options: RaceOptions; volume: number; mix: GameMix; music: MusicSettings; sound: SoundMode; graphics: Graphics; rumble: boolean; controls: Bindings }
 /** La carte graphique, telle que le navigateur la nomme (Firefox n'en donne que la famille). */
 function gpuName(gl: WebGLRenderingContext | WebGL2RenderingContext): string {
   let name = String(gl.getParameter(gl.RENDERER) ?? '');
@@ -69,6 +70,7 @@ function restore(): Kept {
   const options: RaceOptions = { map: maps[0], body: 'compact', engines: {}, paint: 0, paints: {}, opponents: 0, pops: 'preset', quality: 'medium', hud: 'essential', settings: { ...DEFAULT_SETTINGS, aids: { ...DEFAULT_SETTINGS.aids } } };
   let volume = 0.8, mix = mixOf(null), rumble = true, sound: SoundMode = 'auto';
   const music: MusicSettings = { volume: 0.8, race: true };
+  let controls = DEFAULT_BINDINGS;
   // Une puce intégrée part du préréglage bas ; les autres, du moyen.
   const first = modestGpu(gpu) ? 'low' : 'medium';
   let graphics = graphicsOf(first);
@@ -86,6 +88,7 @@ function restore(): Kept {
     }
     if (typeof kept?.volume === 'number') volume = kept.volume;
     if (kept?.rumble === false) rumble = false;
+    controls = readBindings(kept?.controls);
     mix = mixOf(kept?.mix);
     if (typeof kept?.music?.volume === 'number') music.volume = Math.max(0, Math.min(1, kept.music.volume));
     if (kept?.music?.race === false) music.race = false;
@@ -118,7 +121,7 @@ function restore(): Kept {
     const v = params.get(`image.${key}`);
     if (v !== null) set[key] = /^-?[\d.]+$/.test(v) ? Number(v) : v === 'true' ? true : v === 'false' ? false : v;
   }
-  return { options, volume, mix, music, sound, graphics: sanitized({ ...graphics, ...set }, graphics), rumble };
+  return { options, volume, mix, music, sound, graphics: sanitized({ ...graphics, ...set }, graphics), rumble, controls };
 }
 const kept = restore();
 const keep = (): void => {
@@ -208,6 +211,7 @@ async function main(): Promise<void> {
     tier: () => sound.tier,
   };
   controls.rumble = kept.rumble;
+  controls.bindings = kept.controls;
   /** Les réglages, les mêmes à l'accueil et dans la pause. */
   const settings: SettingsDeps = {
     image: { graphics: () => kept.graphics, scenery: () => kept.options.quality, set: setGraphics, about: () => ({ gpu, inside: session ? [pipeline.resolution.x, pipeline.resolution.y] : null }), playing: () => session !== null },
@@ -220,10 +224,16 @@ async function main(): Promise<void> {
     before: () => kept.options,
     playing: () => session !== null,
     map: () => kept.options.map,
-    rumble: () => controls.rumble,
-    setRumble: (v) => {
-      controls.rumble = kept.rumble = v;
-      keep();
+    commands: {
+      controls,
+      set: (b) => {
+        controls.bindings = kept.controls = b;
+        keep();
+      },
+      setRumble: (v) => {
+        controls.rumble = kept.rumble = v;
+        keep();
+      },
     },
   };
   const home = new Home({

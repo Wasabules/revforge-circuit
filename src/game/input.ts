@@ -1,17 +1,11 @@
 // Les commandes : le clavier (la touche brute, que `assistKeys` change en virage), la manette (gâchettes et stick tels quels, vibration si elle
-// en a une) et l'écran tactile (deux pouces). Elles rendent une intention ; rien de la physique n'est ici.
+// en a une) et l'écran tactile (deux pouces). Elles rendent une intention ; rien de la physique n'est ici. Quelle touche fait quoi : bindings.ts.
+import { ACTIONS, DEFAULT_BINDINGS, HELD, sourcesOf, strongest, type Action, type Bindings, type Command, type Held } from './bindings.ts';
 import type { PlayerInput } from './sim/protocol.ts';
 
-export type Action = 'shiftUp' | 'shiftDown' | 'reverse' | 'camera' | 'cameraBack' | 'physics' | 'rescue' | 'restart' | 'pause' | 'lights' | 'slow' | 'gearbox' | 'mode' | 'crank' | 'display' | 'ghost' | 'mute' | 'auto';
+export type { Action };
 
-/** Les codes des touches : leur place sur le clavier, pas leur lettre (ZQSD et WASD sont les mêmes touches). */
-const HELD = { throttle: ['ArrowUp', 'KeyW'], brake: ['ArrowDown', 'KeyS'], left: ['ArrowLeft', 'KeyA'], right: ['ArrowRight', 'KeyD'], handbrake: ['Space'], leanBack: ['ShiftLeft', 'ShiftRight'], leanForward: ['KeyZ', 'IntlBackslash', 'Period'] } as const;
-const PRESSED: Readonly<Record<string, Action>> = {
-  KeyE: 'shiftUp', KeyQ: 'shiftDown', KeyX: 'reverse', KeyC: 'camera', KeyV: 'cameraBack', KeyF: 'physics', KeyR: 'rescue', Backspace: 'restart', Escape: 'pause', KeyP: 'pause',
-  KeyL: 'lights', KeyT: 'slow', KeyG: 'gearbox', KeyM: 'mode', KeyI: 'crank', KeyH: 'display', KeyB: 'ghost', KeyN: 'mute', KeyY: 'auto',
-};
-/** La manette standard : RB, LB, B, Y, X, Start, Back, croix. */
-const PAD: Readonly<Record<number, Action>> = { 5: 'shiftUp', 4: 'shiftDown', 1: 'reverse', 3: 'camera', 2: 'rescue', 9: 'pause', 8: 'restart', 12: 'lights', 13: 'slow', 14: 'mode', 15: 'physics' };
+const isHeld = (c: Command): c is Held => (HELD as readonly Command[]).includes(c);
 
 export class Controls {
   readonly input: PlayerInput = { keys: true, steer: 0, throttle: 0, brake: 0, handbrake: 0, shift: 0 };
@@ -19,12 +13,18 @@ export class Controls {
   readonly look = { x: 0, y: 0 };
   source: 'keys' | 'pad' | 'touch' = 'keys';
   padName: string | null = null;
+  /** La manette a-t-elle la disposition standard ? Sinon ses boutons n'ont que des numéros. */
+  padStandard = true;
   rumble = true;
   /** Une commande imposée (essais) : remplace tout. */
   script: ((seconds: number) => Partial<PlayerInput>) | null = null;
   private readonly held = new Set<string>();
   private readonly events: Action[] = [];
-  private buttons: number[] = [];
+  private bound = DEFAULT_BINDINGS;
+  /** Ce que fait chaque touche ; ce que chaque commande a sur la manette ; et les actions de la manette tenues à l'image d'avant. */
+  private readonly keys = new Map<string, Command>();
+  private pad!: Readonly<Record<Command, readonly string[]>>;
+  private readonly pressed = new Set<Action>(ACTIONS);
   private padIndex: number | null = null;
   private lastRumble = 0;
   private readonly touches = new Map<number, { kind: 'steer' | 'throttle' | 'brake' | 'handbrake'; x0: number; x: number; y0: number; y: number }>();
@@ -32,18 +32,23 @@ export class Controls {
   driving = false;
 
   constructor(target: Window, private readonly changed: () => void) {
+    this.bindings = DEFAULT_BINDINGS;
     target.addEventListener('keydown', (e) => {
       if (!this.driving && e.code !== 'Escape') return;
       const el = e.target as HTMLElement | null;
       if (el && (el.tagName === 'SELECT' || el.tagName === 'INPUT') && e.code !== 'Escape') return;
-      const known = Object.values(HELD).some((c) => (c as readonly string[]).includes(e.code));
-      if (known || PRESSED[e.code]) e.preventDefault();
-      if (known) {
+      const command = this.keys.get(e.code);
+      if (!command) return;
+      // Un raccourci du navigateur reste le sien, sauf si l'on tient déjà la voiture.
+      if (isHeld(command)) {
+        e.preventDefault();
         this.held.add(e.code);
         this.source = 'keys';
         this.changed();
+      } else if (!e.ctrlKey && !e.metaKey && !e.altKey) {
+        e.preventDefault();
+        if (!e.repeat) this.events.push(command);
       }
-      if (!e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey && PRESSED[e.code]) this.events.push(PRESSED[e.code]);
     });
     target.addEventListener('keyup', (e) => {
       if (this.held.delete(e.code)) this.changed();
@@ -52,6 +57,7 @@ export class Controls {
     target.addEventListener('gamepadconnected', (e) => {
       this.padIndex = e.gamepad.index;
       this.padName = e.gamepad.id;
+      this.padStandard = e.gamepad.mapping === 'standard';
     });
     target.addEventListener('gamepaddisconnected', () => {
       this.padIndex = null;
@@ -60,10 +66,29 @@ export class Controls {
     });
   }
 
-  /** Tout lâcher : un menu s'ouvre, la fenêtre perd le clavier. */
+  get bindings(): Bindings {
+    return this.bound;
+  }
+  set bindings(b: Bindings) {
+    this.bound = b;
+    this.keys.clear();
+    for (const c of [...HELD, ...ACTIONS]) for (const code of sourcesOf(b, 'keys', c)) this.keys.set(code, c);
+    // Échap ouvre toujours la pause : c'est de là qu'on change tout le reste.
+    this.keys.set('Escape', 'pause');
+    this.pad = Object.fromEntries([...HELD, ...ACTIONS].map((c) => [c, sourcesOf(b, 'pad', c)])) as unknown as Record<Command, readonly string[]>;
+    this.release();
+  }
+
+  /** La manette branchée, telle qu'elle est à cet instant. */
+  get gamepad(): Gamepad | null {
+    return this.padIndex === null ? null : navigator.getGamepads?.()[this.padIndex] ?? null;
+  }
+
+  /** Tout lâcher : un menu s'ouvre, la fenêtre perd le clavier. Un bouton tenu à ce moment ne comptera qu'une fois relâché. */
   release(): void {
     this.held.clear();
     this.touches.clear();
+    for (const a of ACTIONS) this.pressed.add(a);
     Object.assign(this.input, { steer: 0, throttle: 0, brake: 0, handbrake: 0, shift: 0 });
     this.changed();
   }
@@ -104,23 +129,20 @@ export class Controls {
     el.addEventListener('touchcancel', end);
   }
 
-  private down(codes: readonly string[]): boolean {
-    return codes.some((c) => this.held.has(c));
+  private down(command: Held): 0 | 1 {
+    return sourcesOf(this.bound, 'keys', command).some((c) => this.held.has(c)) ? 1 : 0;
   }
 
   private pollPad(): Gamepad | null {
-    if (this.padIndex === null) return null;
-    const pad = navigator.getGamepads?.()[this.padIndex] ?? null;
+    const pad = this.gamepad;
     if (!pad) return null;
-    pad.buttons.forEach((b, i) => {
-      if (b.value > 0.5 && (this.buttons[i] ?? 0) <= 0.5) {
-        const action = PAD[i];
-        if (action) this.events.push(action);
-      }
-      this.buttons[i] = b.value;
-    });
-    const stick = Math.abs(pad.axes[0] ?? 0);
-    if (stick > 0.2 || (pad.buttons[7]?.value ?? 0) > 0.1 || (pad.buttons[6]?.value ?? 0) > 0.1) this.source = 'pad';
+    for (const a of ACTIONS) {
+      const on = strongest(pad, this.pad[a]) > 0.5;
+      if (on && !this.pressed.has(a)) this.events.push(a);
+      if (on) this.pressed.add(a);
+      else this.pressed.delete(a);
+    }
+    if (strongest(pad, this.pad.left) > 0.2 || strongest(pad, this.pad.right) > 0.2 || strongest(pad, this.pad.throttle) > 0.1 || strongest(pad, this.pad.brake) > 0.1) this.source = 'pad';
     return pad;
   }
 
@@ -134,17 +156,18 @@ export class Controls {
       return i;
     }
     if (this.source === 'pad' && pad) {
+      const at = (c: Held): number => strongest(pad, this.pad[c]);
       i.keys = false;
-      i.steer = -(pad.axes[0] ?? 0);
-      i.throttle = pad.buttons[7]?.value ?? 0;
-      i.brake = pad.buttons[6]?.value ?? 0;
-      i.handbrake = pad.buttons[0]?.value ?? 0;
+      i.steer = at('left') - at('right');
+      i.throttle = at('throttle');
+      i.brake = at('brake');
+      i.handbrake = at('handbrake');
       const dead = (v: number): number => (Math.abs(v) < 0.15 ? 0 : v);
       // Le stick tiré vers soi met le poids en arrière ; franchement, pour qu'un virage ne le fasse pas.
-      const pull = pad.axes[1] ?? 0;
+      const pull = at('leanBack') - at('leanForward');
       i.shift = Math.abs(pull) < 0.4 ? 0 : (Math.sign(pull) * (Math.abs(pull) - 0.4)) / 0.6;
-      this.look.x = dead(pad.axes[2] ?? 0);
-      this.look.y = dead(pad.axes[3] ?? 0);
+      this.look.x = dead(at('lookRight') - at('lookLeft'));
+      this.look.y = dead(at('lookDown') - at('lookUp'));
       return i;
     }
     if (this.source === 'touch') {
@@ -158,11 +181,13 @@ export class Controls {
       return i;
     }
     i.keys = true;
-    i.steer = (this.down(HELD.left) ? 1 : 0) - (this.down(HELD.right) ? 1 : 0);
-    i.throttle = this.down(HELD.throttle) ? 1 : 0;
-    i.brake = this.down(HELD.brake) ? 1 : 0;
-    i.handbrake = this.down(HELD.handbrake) ? 1 : 0;
-    i.shift = (this.down(HELD.leanBack) ? 1 : 0) - (this.down(HELD.leanForward) ? 1 : 0);
+    i.steer = this.down('left') - this.down('right');
+    i.throttle = this.down('throttle');
+    i.brake = this.down('brake');
+    i.handbrake = this.down('handbrake');
+    i.shift = this.down('leanBack') - this.down('leanForward');
+    this.look.x = this.down('lookRight') - this.down('lookLeft');
+    this.look.y = this.down('lookDown') - this.down('lookUp');
     return i;
   }
 
@@ -170,7 +195,7 @@ export class Controls {
   vibrate(low: number, high: number, now: number): void {
     if (!this.rumble || this.source !== 'pad' || this.padIndex === null || now - this.lastRumble < 60) return;
     this.lastRumble = now;
-    const pad = navigator.getGamepads?.()[this.padIndex] as (Gamepad & { vibrationActuator?: { playEffect?: (type: string, o: object) => Promise<unknown> } }) | null;
+    const pad = this.gamepad as (Gamepad & { vibrationActuator?: { playEffect?: (type: string, o: object) => Promise<unknown> } }) | null;
     if (low < 0.02 && high < 0.02) return;
     void pad?.vibrationActuator?.playEffect?.('dual-rumble', { duration: 90, strongMagnitude: Math.min(low, 0.6), weakMagnitude: Math.min(high, 0.5) })?.catch?.(() => undefined);
   }

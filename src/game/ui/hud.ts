@@ -6,6 +6,7 @@ import { CAR, HEAD, WHEEL, carAt, wheelAt } from '../sim/protocol.ts';
 import { add, heat } from './dom.ts';
 import { currentLang, fixed, lapTime, signed, t, type TextKey } from './i18n.ts';
 import { keyName } from './keys.ts';
+import type { Command } from '../bindings.ts';
 import { horses } from './tuning.ts';
 
 /** Ce qu'on montre : l'essentiel ; tout ; rien, pour regarder. Ce que le jeu doit dire (calé, sens interdit) passe toujours. */
@@ -61,6 +62,7 @@ export class Hud {
   private readonly camera: HTMLElement;
   private readonly hint: HTMLElement;
   private readonly levelName: HTMLElement;
+  private readonly hintKey: HTMLElement;
   private readonly trail: { x: number; y: number }[] = [];
   private map: GameMap | null = null;
   private path: { base: HTMLCanvasElement; scale: number; x: number; y: number } | null = null;
@@ -82,7 +84,8 @@ export class Hud {
     if (this.map) this.trace(this.map);
   };
 
-  constructor(parent: HTMLElement, level: HudLevel = 'essential') {
+  /** `key` : la touche ou le bouton d'une commande, sur ce que le joueur a en main. */
+  constructor(parent: HTMLElement, level: HudLevel, private readonly key: (command: Command) => string) {
     const root = this.root = add('div', 'hud', parent);
     const surface = (cls: string, label: string): Surface => {
       const canvas = add('canvas', cls, root);
@@ -118,7 +121,7 @@ export class Hud {
     this.notice.setAttribute('role', 'status');
     this.camera = add('div', 'camname', root);
     const hint = this.hint = add('div', 'hint', root);
-    add('kbd', '', hint, keyName('KeyH'));
+    this.hintKey = add('kbd', '', hint);
     hint.append(` ${t('hud.level')} : `);
     this.levelName = add('span', '', hint);
     add('kbd', 'next', hint, keyName('Escape'));
@@ -135,6 +138,7 @@ export class Hud {
     this.shownLevel = level;
     this.root.dataset.level = level;
     this.levelName.textContent = t(`hud.${level}`);
+    this.hintKey.textContent = this.key('display');
     this.hintUntil = performance.now() + 1000 * seconds;
     this.measure();
   }
@@ -222,8 +226,8 @@ export class Hud {
     let notice = '';
     if (launching(v, o, physics)) notice = t('hud.launchHeld');
     else if (now < this.message.until) notice = this.message.text;
-    else if (v[o + CAR.roof] > 0.6) notice = t(state.bike ? 'hud.fallen' : 'hud.roof');
-    else if ((flags & STATE_FLAGS.stalled) !== 0) notice = t('hud.stalled');
+    else if (v[o + CAR.roof] > 0.6) notice = state.bike ? t('hud.fallen') : t('hud.roof').replace('{key}', this.key('rescue'));
+    else if ((flags & STATE_FLAGS.stalled) !== 0) notice = t('hud.stalled').replace('{key}', this.key('crank'));
     else if (v[HEAD.wrongWay] > 0) notice = t('hud.wrong');
     else if (state.slow) notice = t('hud.slow');
     put(this.notice, notice);

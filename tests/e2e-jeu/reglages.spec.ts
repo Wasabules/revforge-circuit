@@ -165,3 +165,73 @@ test('au téléphone et en anglais, rien ne déborde', async ({ page }) => {
   }
   expect(errors).toEqual([]);
 });
+
+test('les commandes : une touche changée, une disposition, une pédale, à l’accueil comme dans la pause', async ({ page }) => {
+  const errors = watch(page);
+  // Un volant que le navigateur ne reconnaît pas : sa pédale est un axe, à −1 au repos.
+  await page.addInitScript(() => {
+    const pad = { index: 0, id: 'Volant', connected: true, mapping: '', axes: [0, 0, 0, 0, 0, -1], buttons: Array.from({ length: 12 }, () => ({ pressed: false, touched: false, value: 0 })), timestamp: 0 };
+    (globalThis as unknown as { pad: unknown }).pad = pad;
+    Object.defineProperty(navigator, 'getGamepads', { value: () => [pad] });
+  });
+  const axis = (i: number, v: number): Promise<void> => page.evaluate(([k, x]) => void ((globalThis as unknown as { pad: { axes: number[] } }).pad.axes[k] = x), [i, v]);
+  const press = (i: number, v: number): Promise<void> => page.evaluate(([k, x]) => void ((globalThis as unknown as { pad: { buttons: { value: number }[] } }).pad.buttons[k].value = x), [i, v]);
+  const camera = (): Promise<string> => page.evaluate(() => (globalThis as unknown as { game: { report(): { camera: string } } }).game.report().camera);
+  await openGame(page, `${PAGE}&lang=fr`);
+  await page.locator('[data-open="settings"]').click();
+  await page.locator('#home [data-tab="keys"]').first().click();
+  const keys = (command: string) => page.locator(`[data-command="${command}"] .key:not(.more)`);
+  const choose = (field: string, value: string): Promise<void> => page.locator(`[data-field="controls-${field}"] [data-value="${value}"]`).click();
+  // E passe à la caméra, et quitte le rapport supérieur ; Échap n'est jamais pris.
+  await keys('camera').first().click();
+  await page.keyboard.press('KeyE');
+  await expect(keys('camera')).toHaveText(['E']);
+  await expect(keys('shiftUp')).toHaveCount(0);
+  await expect(page.locator('.says')).toContainText('Rapport supérieur');
+  await keys('mute').first().click();
+  await page.keyboard.press('Escape');
+  await expect(keys('mute')).toHaveText(['N']);
+  // Une touche déjà à sa place, la barre d'espace, ne relance pas l'attente en se relâchant.
+  await keys('handbrake').first().click();
+  await page.keyboard.press('Space');
+  await expect(keys('handbrake')).toHaveText(['Espace']);
+  // Une disposition toute faite n'efface pas ce qu'on avait changé.
+  await choose('preset', 'beamng');
+  await expect(keys('shiftUp')).toHaveText(['X']);
+  await choose('preset', 'revforge');
+  await expect(keys('camera')).toHaveText(['E']);
+  // La pédale, d'un bout à l'autre.
+  await page.evaluate(() => window.dispatchEvent(Object.assign(new Event('gamepadconnected'), { gamepad: (globalThis as unknown as { pad: unknown }).pad })));
+  await choose('device', 'pad');
+  await keys('throttle').first().click();
+  await axis(5, 1);
+  await expect(keys('throttle')).toHaveText(['Axe 6 +']);
+  await axis(5, -1);
+  // Gardé à la visite suivante.
+  await openGame(page, `${PAGE}&lang=fr`);
+  await page.evaluate(() => window.dispatchEvent(Object.assign(new Event('gamepadconnected'), { gamepad: (globalThis as unknown as { pad: unknown }).pad })));
+  await page.locator('.dock .go').click();
+  await racing(page);
+  const before = await camera();
+  await page.keyboard.press('KeyC');
+  await page.waitForTimeout(300);
+  expect(await camera()).toBe(before);
+  await page.keyboard.press('KeyE');
+  await expect.poll(camera).not.toBe(before);
+  await axis(5, 1);
+  await expect.poll(() => page.evaluate(() => (globalThis as unknown as Global).game.report().speedKmh), { timeout: 30_000 }).toBeGreaterThan(10);
+  await axis(5, -1);
+  // Dans la pause : le bouton qu'on saisit ne fait pas repartir la course.
+  await page.keyboard.press('Escape');
+  await page.locator('#pause [data-tab="keys"]').first().click();
+  await choose('device', 'pad');
+  await keys('camera').first().click();
+  await press(9, 1);
+  await expect(keys('camera')).toHaveText(['Bouton 10']);
+  await press(9, 0);
+  await expect(page.locator('#pause')).toBeVisible();
+  await page.locator('.keybar > .reset').click();
+  await expect(keys('camera')).toHaveText(['Bouton 4']);
+  await expect(page.locator('.keybar > .reset')).toHaveCount(0);
+  expect(errors).toEqual([]);
+});

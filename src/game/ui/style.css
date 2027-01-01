@@ -229,9 +229,16 @@ kbd { font: 600 12px/1 var(--body); padding: 4px 7px; background: var(--high); c
 .keysheet { columns: 2; column-gap: 48px; }
 .keysheet section { break-inside: avoid; margin-bottom: 22px; }
 .keysheet h3 { font: 700 21px/1 var(--display); text-transform: uppercase; color: var(--dim); margin-bottom: 9px; }
-.keysheet dl { display: grid; grid-template-columns: 116px 1fr; gap: 7px 12px; }
-.keysheet dt { display: flex; flex-wrap: wrap; gap: 3px; justify-content: flex-end; align-content: start; }
-.keysheet .field { border: 0; }
+.keysheet dl { display: grid; grid-template-columns: 1fr auto; gap: 5px 12px; align-items: center; }
+.keysheet dd { display: flex; gap: 3px; justify-content: flex-end; }
+.keysheet .key { min-width: 32px; padding: 7px 9px; font: 600 12px/1 var(--body); background: var(--high); color: var(--text); }
+.keysheet .key:hover { background: var(--control); color: var(--on-control); }
+.keysheet .key.wait { background: var(--control); color: var(--on-control); }
+.keysheet .key.more { background: none; color: var(--quiet); }
+.keysheet .key.more:hover { background: var(--high); color: var(--text); }
+.keybar { position: sticky; top: 0; z-index: 1; display: flex; align-items: center; justify-content: space-between; gap: 8px 24px; min-height: 52px; margin-bottom: 10px; background: var(--bg); }
+.says { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; color: var(--dim); font-size: 14px; }
+.keybar .reset { flex: none; margin: 0; }
 
 /* ── Le chargement, le son, les pouces ── */
 /* Le rideau : les arceaux du tunnel s'allument du fond vers soi, puis on y entre. */

@@ -28,7 +28,7 @@ import { CAR, HEAD, PROPS_AT, PROP_SIZE, WHEEL, carAt, wheelAt, type BestLap, ty
 import { drawnStock } from './garage/fleet.ts';
 import { Hud, type HudLevel } from './ui/hud.ts';
 import { t, type TextKey } from './ui/i18n.ts';
-import { keyName } from './ui/keys.ts';
+import { commandKey } from './ui/keys.ts';
 
 export type Quality = 'low' | 'medium' | 'high';
 
@@ -181,7 +181,7 @@ export class Session {
     ui: HTMLElement,
   ) {
     this.settings = options.settings;
-    this.hud = new Hud(ui, options.hud);
+    this.hud = new Hud(ui, options.hud, (command) => commandKey(controls, command));
     this.gpu = new GpuTimes(renderer.getContext() as WebGL2RenderingContext);
   }
 
@@ -270,7 +270,7 @@ export class Session {
   begin(): void {
     if (this.physics[0].preset.launchRpm !== undefined) this.hud.say(t('hud.launch'), 7);
     else if (this.physics[0].preset.boxKind === 'rollers') this.hud.say(t('hud.scooter'), 7);
-    else if (this.physics[0].body === 'motorcycle' && this.controls.source !== 'touch') this.hud.say(t(this.controls.source === 'pad' ? 'hud.riderPad' : 'hud.rider').replace('{key}', keyName('KeyZ')), 9);
+    else if (this.physics[0].body === 'motorcycle' && this.controls.source !== 'touch') this.hud.say(t('hud.rider').replace('{back}', commandKey(this.controls, 'leanBack')).replace('{forward}', commandKey(this.controls, 'leanForward')), 9);
     this.client.send({ type: 'pause', paused: false });
     this.sound.setQuiet(false);
   }

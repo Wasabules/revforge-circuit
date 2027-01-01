@@ -57,7 +57,9 @@ On a laptop with two graphics chips, browsers usually pick the slower one; the *
 | Brake and throttle together, at a standstill | Launch control, on the cars that have it: let go of the brake to leave |
 | Esc or P | Pause and settings |
 
-A standard gamepad works (analogue triggers, left stick, pulled or pushed for the rider's weight), and there is a basic touch mode.
+A gamepad works too (analogue triggers, left stick, pulled or pushed for the rider's weight), and there is a basic touch mode.
+
+Everything can be changed in **Settings, Controls**, on the home screen and in the pause menu: a ready-made layout (Revforge, Forza Horizon, BeamNG.drive, Gran Turismo 7), then each key and each button, two per control. Only Esc always stays on pause.
 
 ## How it works
 
@@ -85,4 +87,4 @@ See [CONTRIBUTING.md](CONTRIBUTING.md).
 
 [MIT](LICENSE). [three.js](https://threejs.org) (MIT) draws the scene; `vendor/revforge` is the built Revforge package, under its own MIT license. The interface is set in [Big Shoulders Display](https://fontsource.org/fonts/big-shoulders-display) and [Inter Tight](https://fontsource.org/fonts/inter-tight) (SIL Open Font License). The music, in `src/game/music`, is not under the MIT license: [all rights reserved](src/game/music/LICENSE). Nothing else is bundled.
 
-The cars named after “Inspired by” belong to their makers. Revforge is not affiliated with any of them.
+The cars named after “Inspired by” belong to their makers. Revforge is not affiliated with any of them, nor with the games a control layout is named after.

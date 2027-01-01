@@ -17,6 +17,7 @@ import type { GameGarage } from '../render/garage.ts';
 import { Parade, type Entry, type Stage } from '../render/parade.ts';
 import { drawPhysics, keepPhysics, knownPhysics, type RaceOptions } from '../session.ts';
 import type { Scene } from '../audio/score.ts';
+import { sourcesOf } from '../bindings.ts';
 import type { GameSound } from '../audio/sound.ts';
 import type { SimClient } from '../sim/client.ts';
 import { pullOf } from '../sim/convoy.ts';
@@ -51,8 +52,8 @@ interface HomeDeps {
 export type Screen = 'home' | 'cars' | 'maps' | 'settings';
 
 /** Un haut-parleur et ses ondes, ou barré. */
-/** Les touches qui accélèrent dans le tunnel, comme sur la route (par leur place au clavier). */
-const GAS: readonly string[] = ['ArrowUp', 'KeyW'];
+/** Les touches qui font marcher la page : elles n'y servent pas à autre chose. */
+const PAGE: readonly string[] = ['Space', 'Enter', 'NumpadEnter', 'Tab', 'ArrowLeft', 'ArrowRight'];
 const SPEAKER = '<svg viewBox="0 0 20 20" aria-hidden="true"><path class="cone" d="M3 7.5h3L10.5 4v12L6 12.5H3z"/><path class="waves" d="M13 7.2a4 4 0 0 1 0 5.6M15.2 5a7 7 0 0 1 0 10"/><path class="cut" d="m13 7.6 4.8 4.8m0-4.8L13 12.4"/></svg>';
 
 export class Home {
@@ -110,7 +111,7 @@ export class Home {
     this.turnable(this.stage);
     addEventListener('keydown', (e) => this.key_(e));
     addEventListener('keyup', (e) => {
-      if (GAS.includes(e.code)) this.gas(false);
+      if (this.does('throttle', e)) this.gas(false);
     });
     addEventListener('blur', () => this.gas(false));
     addEventListener('resize', () => this.visible && this.screen !== 'settings' && this.redraw());
@@ -496,10 +497,15 @@ export class Home {
 
   // ── Les gestes ──
 
+  /** Les touches de la route valent ici aussi, pour accélérer et couper le son. */
+  private does(command: 'throttle' | 'mute', e: KeyboardEvent): boolean {
+    return !PAGE.includes(e.code) && sourcesOf(this.d.settings.commands.controls.bindings, 'keys', command).includes(e.code);
+  }
+
   private key_(e: KeyboardEvent): void {
     if (!this.visible || this.tuner.isOpen || e.ctrlKey || e.metaKey || e.altKey) return;
-    if (e.code === 'KeyN' && !e.repeat) this.mute();
-    if (GAS.includes(e.code) && (this.screen === 'home' || this.screen === 'cars') && !(e.target as HTMLElement | null)?.closest?.('input, select')) {
+    if (this.does('mute', e) && !e.repeat) this.mute();
+    if (this.does('throttle', e) && (this.screen === 'home' || this.screen === 'cars') && !(e.target as HTMLElement | null)?.closest?.('input, select')) {
       e.preventDefault();
       if (!e.repeat) this.gas(true);
     }

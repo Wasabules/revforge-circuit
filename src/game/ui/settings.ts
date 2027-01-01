@@ -4,11 +4,11 @@ import { GAME_TYRES, HANDLINGS, tyreFor } from '../sim/handling.ts';
 import type { MapKey } from '../maps.ts';
 import { audioSettings, type AudioDeps } from './audio.ts';
 import { SOURCES } from '../../links.ts';
+import { ControlsPanel, type ControlsDeps } from './controls.ts';
 import { add, button } from './dom.ts';
 import { field, picker, segments, toggle } from './fields.ts';
 import { imageSettings, type ImageDeps } from './image.ts';
-import { t, type TextKey } from './i18n.ts';
-import { keyName } from './keys.ts';
+import { t } from './i18n.ts';
 
 export const TABS = ['drive', 'aids', 'sound', 'image', 'keys'] as const;
 export type Tab = (typeof TABS)[number];
@@ -25,30 +25,20 @@ export interface SettingsDeps {
   before: () => { opponents: number; pops: (typeof POPS)[number] };
   playing: () => boolean;
   map: () => MapKey;
-  rumble: () => boolean;
-  setRumble: (v: boolean) => void;
+  commands: ControlsDeps;
 }
 
 /** Les pneus que « selon la carte » monte sur celle-ci. */
 export const mountedOn = (map: MapKey): string => t(`tyre.${tyreFor('auto', map)}`);
 
-/** Les touches, par leur place : la lettre que porte le clavier de qui joue. */
-const KEYS: readonly (readonly [TextKey, readonly (readonly [TextKey, readonly string[]])[]])[] = [
-  ['keys.drive', [
-    ['key.throttle', ['ArrowUp', 'KeyW']], ['key.brake', ['ArrowDown', 'KeyS']], ['key.steer', ['ArrowLeft', 'ArrowRight', 'KeyA', 'KeyD']], ['key.handbrake', ['Space']], ['key.shift', ['KeyQ', 'KeyE']],
-    ['key.reverse', ['KeyX']], ['key.gearbox', ['KeyG']], ['key.mode', ['KeyM']], ['key.weight', ['ShiftLeft', 'KeyZ']], ['key.auto', ['KeyY']],
-  ]],
-  ['keys.see', [['key.camera', ['KeyC', 'KeyV']], ['key.display', ['KeyH']], ['key.physics', ['KeyF']], ['key.lights', ['KeyL']], ['key.ghost', ['KeyB']], ['key.slow', ['KeyT']]]],
-  ['keys.help', [['key.rescue', ['KeyR']], ['key.restart', ['Backspace']], ['key.crank', ['KeyI']], ['key.mute', ['KeyN']], ['key.pause', ['Escape', 'KeyP']]]],
-];
-/** La manette standard, par le nom de ses boutons. */
-const PAD: readonly (readonly [TextKey, readonly string[]])[] = [['pad.pedals', ['RT', 'LT']], ['pad.steer', ['L']], ['pad.look', ['R']], ['pad.shift', ['LB', 'RB']], ['pad.handbrake', ['A']], ['pad.camera', ['Y']], ['pad.rescue', ['X']], ['pad.reverse', ['B']]];
-
 export class SettingsPanel {
   tab: Tab = 'drive';
   private root: HTMLElement | null = null;
+  private readonly commands: ControlsPanel;
 
-  constructor(private readonly d: SettingsDeps) {}
+  constructor(private readonly d: SettingsDeps) {
+    this.commands = new ControlsPanel(d.commands);
+  }
 
   /** Construit les volets dans `parent` ; celui qu'on regardait reste ouvert. */
   build(parent: HTMLElement): void {
@@ -75,13 +65,14 @@ export class SettingsPanel {
   }
 
   private fill(pane: HTMLElement): void {
+    this.commands.close();
     pane.replaceChildren();
     switch (this.tab) {
       case 'drive': this.drive(pane); break;
       case 'aids': this.aids(pane); break;
       case 'sound': audioSettings(pane, this.d.audio); break;
       case 'image': imageSettings(pane, this.d.image); break;
-      case 'keys': this.keys(pane); break;
+      case 'keys': this.commands.build(pane); break;
     }
   }
 
@@ -142,25 +133,5 @@ export class SettingsPanel {
     line('steer', () => s.steeringAssist, (v) => { s.steeringAssist = v; });
     line('slide', () => s.slides, (v) => { s.slides = v; });
     line('reverse', () => s.autoReverse, (v) => { s.autoReverse = v; });
-  }
-
-  private keys(pane: HTMLElement): void {
-    const sheet = add('div', 'keysheet', pane);
-    const group = (title: string, lines: readonly (readonly [TextKey, readonly string[]])[]): HTMLElement => {
-      const s = add('section', '', sheet);
-      add('h3', '', s, title);
-      const dl = add('dl', '', s);
-      for (const [label, names] of lines) {
-        const dt = add('dt', '', dl);
-        for (const n of names) add('kbd', '', dt, n);
-        add('dd', '', dl, t(label));
-      }
-      return s;
-    };
-    for (const [title, lines] of KEYS) group(t(title), lines.map(([label, codes]) => [label, codes.map(keyName)] as const));
-    field(group(t('keys.pad'), PAD), 'rumble', t('rumble'), toggle(this.d.rumble, this.d.setRumble), '', true);
-    const touch = add('section', '', sheet);
-    add('h3', '', touch, t('keys.touch'));
-    add('p', 'note', touch, t('touch.note'));
   }
 }

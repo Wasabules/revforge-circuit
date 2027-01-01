@@ -211,7 +211,9 @@ voiture qu'on y entend est un vrai véhicule de Revforge, conduit dans son worke
 l'envers, qui quitte le sol quand la poussée l'emporte sur la charge de la roue avant, un pilote qui tient l'angle, une fourche qui encaisse le retour. Chaque
 détonation que signale la bibliothèque allume une flamme aux sorties de la voiture (`render/flame.ts`, la même qu'en course), et jette sa lumière sur la route et les murs. Le tunnel (`render/tunnel.ts`) est un seul nuanceur, éclairé
 par les phares des voitures et par ses anneaux, sur un enrobé sec ; il se calcule à une échelle réduite quand la carte graphique ne tient pas 60 images par seconde. `settings.ts` est le même panneau à
-l'accueil et dans la pause. `routes.ts` dessine les cartes des tracés mêmes que lit la physique. `hud.ts` a trois niveaux (H) : essentiel, complet, aucun ; les
+l'accueil et dans la pause. Quelle touche fait quoi est une donnée, dans `src/game/bindings.ts` : les dispositions, ce que le joueur a changé à chacune, et comment se lit ou se
+saisit un bouton ou un axe de manette. `input.ts` la lit à chaque image, `controls.ts` la change, et les messages nomment la touche ou le bouton que le joueur a vraiment
+(`commandKey`). `routes.ts` dessine les cartes des tracés mêmes que lit la physique. `hud.ts` a trois niveaux (H) : essentiel, complet, aucun ; les
 messages passent toujours. Les fiches et les montages d'origine viennent de `garage/stock.json` et `garage/drawn.json`, pour que choisir une voiture n'en
 construise jamais une dans la page ; `tests/parc.test.ts` compare les deux à la bibliothèque.
 

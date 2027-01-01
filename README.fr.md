@@ -57,7 +57,9 @@ Sur un portable à deux cartes graphiques, les navigateurs prennent souvent la p
 | Frein et accélérateur ensemble, à l'arrêt | Launch control, sur les voitures qui l'ont : lâcher le frein pour partir |
 | Échap ou P | Pause et réglages |
 
-Une manette standard marche (gâchettes progressives, stick gauche, tiré ou poussé pour le poids à moto), et il y a un mode tactile sommaire.
+Une manette marche aussi (gâchettes progressives, stick gauche, tiré ou poussé pour le poids à moto), et il y a un mode tactile sommaire.
+
+Tout se change dans **Réglages, Commandes**, à l'accueil comme dans la pause : une disposition toute faite (Revforge, Forza Horizon, BeamNG.drive, Gran Turismo 7), puis chaque touche et chaque bouton un à un, deux par commande. Seul Échap reste à la pause.
 
 ## Comment ça marche
 
@@ -85,4 +87,4 @@ Voir [CONTRIBUTING.md](CONTRIBUTING.md) (en anglais).
 
 [MIT](LICENSE). [three.js](https://threejs.org) (MIT) dessine ; `vendor/revforge` est le paquet Revforge construit, sous sa propre licence MIT. L'interface est composée en [Big Shoulders Display](https://fontsource.org/fonts/big-shoulders-display) et [Inter Tight](https://fontsource.org/fonts/inter-tight) (SIL Open Font License). La musique, dans `src/game/music`, n'est pas sous licence MIT : [tous droits réservés](src/game/music/LICENSE). Rien d'autre n'est embarqué.
 
-Les voitures citées après « Inspiré de » appartiennent à leurs constructeurs. Revforge n'est lié à aucun d'eux.
+Les voitures citées après « Inspiré de » appartiennent à leurs constructeurs. Revforge n'est lié à aucun d'eux, ni aux jeux dont une disposition de commandes porte le nom.
