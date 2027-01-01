@@ -24,6 +24,8 @@ const LEAD = 0.2, LEAD_MAX = 1.5;
 /** Les voitures à la fois sur la route : celle qui arrive, et celles qui partent. */
 const SLOTS = 4;
 
+/** Le plus long pas de la scène (s). */
+const STEP_MAX = 0.05;
 /** La place laissée à la voiture, en pixels de la page. */
 export interface Stage { left: number; right: number; top: number; bottom: number }
 
@@ -426,6 +428,25 @@ export class Parade {
     this.tunnel.blast(this.mouth, b.light);
   }
 
+  private advance(dt: number): void {
+    this.time += dt;
+    this.rush(dt);
+    this.tunnel.update(dt, this.calm.matches ? 0 : CRUISE + this.gas.v);
+    for (const a of [...this.actors]) {
+      if (a.waiting && this.free(a)) {
+        partWays(a, { age: -1, v: this.gas.v, lead: 0, leadV: 0 });
+        this.go(a);
+      }
+      this.pose(a, dt);
+      if (a.leaving && a.x > GONE) this.remove(a);
+    }
+    for (const o of this.lost) {
+      o.age += dt;
+      o.v += departure(o.age, o.v, o.pull) * dt;
+      o.x += (o.v - this.gas.v) * dt;
+    }
+  }
+
   private aim(dt: number, stage: Stage): void {
     if (this.front) {
       // Par le plus court, même après plusieurs tours.
@@ -468,27 +489,16 @@ export class Parade {
   }
 
   frame(dt: number, stage: Stage): void {
-    this.time += dt;
-    this.rush(Math.min(dt, 0.05));
-    this.tunnel.update(dt, this.calm.matches ? 0 : CRUISE + this.gas.v);
-    for (const a of [...this.actors]) {
-      if (a.waiting && this.free(a)) {
-        partWays(a, { age: -1, v: this.gas.v, lead: 0, leadV: 0 });
-        this.go(a);
-      }
-      this.pose(a, dt);
-      if (a.leaving && a.x > GONE) this.remove(a);
-    }
-    this.burn(dt);
+    // Une image lente ne ralentit pas la scène : ce qu'elle doit se joue à petits pas.
+    for (let k = 0, n = Math.max(1, Math.ceil(dt / STEP_MAX)); k < n; k++) this.advance(dt / n);
+    // Un éclair, lui, dure au moins une image : il ne s'éteint pas entre deux.
+    this.burn(Math.min(dt, STEP_MAX));
     const a = this.here, coming = a?.from ? Math.max(0, 1 - a.age / arrivalTime(a.from)) : 0;
     this.tunnel.wave(a?.x ?? 0, 0.9 * coming);
     this.aim(dt, stage);
     // L'oreille est la caméra.
     for (const o of this.actors) if (o.voice) this.sound.hear(o.voice, o.holder.position.x, o.holder.position.y, o.holder.position.z, this.camera, dt);
     for (const o of this.lost) {
-      o.age += dt;
-      o.v += departure(o.age, o.v, o.pull) * dt;
-      o.x += (o.v - this.gas.v) * dt;
       const bend = this.tunnel.at(o.x);
       if (o.x < SILENT) this.sound.hear(o.voice!, o.x, bend.y, bend.z, this.camera, dt);
       else this.sound.drop(o.voice!);

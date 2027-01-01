@@ -26,7 +26,7 @@ node scripts/captures.mjs dossier        # les captures ; node scripts/film.mjs 
 
 ## Le paquet de Revforge
 
-`vendor/revforge` contient le paquet npm construit (`index.js`, `index.d.ts`, `revforge.wasm`), `presets.json` et la révision d'où il vient
+`vendor/revforge` contient le paquet npm construit (`index.js`, `index.d.ts`, `revforge.wasm` et sa variante vectorielle `revforge-simd.wasm`), `presets.json` et la révision d'où il vient
 (`SOURCE`). Le code l'importe par `#revforge` (`imports` de `package.json`), que Node, Vite et TypeScript lisent pareil. Pour le
 reconstruire depuis le dépôt d'à côté, dans une copie (rien n'est écrit chez lui) : `npm run paquet`, ou `scripts/paquet.sh dépôt révision`.
 
@@ -178,7 +178,11 @@ npx playwright test -c playwright.jeu.config.ts    # la fumée sous Chromium et 
   sur les cartes qui en ont un) : la voiture vue dans ses parois comme dans des miroirs, des dizaines de milliers de fois, chaque image affaiblie par ses
   rebonds et par l'air. Il reçoit ce que la voiture rayonne tout autour d'elle (`renderAround`), et non ce qui arrive à l'oreille : les parois
   entendent aussi le côté où l'on n'est pas. Le niveau vient de la même somme, réduit pour ne pas couvrir le moteur et ses détonations ; le navigateur
-  l'applique (`ConvolverNode`), et la sortie arrondit un coup qui s'écrêterait.
+  l'applique (`ConvolverNode`), et la sortie arrondit un coup qui s'écrêterait. `quality.ts` a les trois modes du son (complet, équilibré, léger) : le
+  détail de chaque voix (`setDetail`), combien on en entend, la longueur de l'écho. En automatique, `bench.worker.ts` mesure ce que coûte une voix sur
+  l'appareil, et `Pace` choisit ; il descend quand le son manque (l'horloge du son prend du retard), et ne remonte qu'après un long calme. Le coût que le
+  worklet dit de lui-même ne sert pas : son horloge compte en millisecondes, et un processeur peu chargé ralentit. Le jeu prend `revforge-simd.wasm` là où
+  le navigateur sait le lire : le même son, au bit près, pour un tiers de calcul en moins.
 - `render/` : les voitures (maillages calculés dans des workers), caméras, fumée, poussière, marques, flammes, phares. `ui/` : les écrans, décrits plus bas, et les textes.
 
 ### L'interface

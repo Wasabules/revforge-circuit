@@ -297,6 +297,15 @@ test('les réglages : chaque volet dans les deux langues, à toutes les tailles,
     }
   }
   await page.setViewportSize({ width: 1280, height: 720 });
+  // Le détail du son : il prend effet tout de suite, et se retient.
+  await page.locator('[data-open="settings"]').click();
+  await page.locator('#home [data-tab="sound"]').first().click();
+  for (const mode of ['full', 'light', 'balanced']) {
+    await page.locator(`#home [data-field="sound-mode"] [data-value="${mode}"]`).click();
+    expect(await page.evaluate('globalThis.game.sound.tier')).toBe(mode);
+    expect(await page.evaluate('Object.values(localStorage).join()')).toContain(`"sound":"${mode}"`);
+  }
+  await page.keyboard.press('Escape');
   await page.locator('.to-setup').click();
   await page.locator('.styles [data-value="arcade"]').click();
   await page.locator('#home .acts .go').click();

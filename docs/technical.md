@@ -26,7 +26,7 @@ node scripts/captures.mjs folder         # screenshots; node scripts/film.mjs ba
 
 ## The Revforge package
 
-`vendor/revforge` holds the built npm package (`index.js`, `index.d.ts`, `revforge.wasm`), `presets.json` and the revision it comes from
+`vendor/revforge` holds the built npm package (`index.js`, `index.d.ts`, `revforge.wasm` and its vector variant `revforge-simd.wasm`), `presets.json` and the revision it comes from
 (`SOURCE`). The code imports it as `#revforge` (`imports` in `package.json`), which Node, Vite and TypeScript read alike. To rebuild it from
 a neighbouring checkout, in a copy (nothing is written there): `npm run paquet`, or `scripts/paquet.sh repository revision`.
 
@@ -172,7 +172,11 @@ npx playwright test -c playwright.jeu.config.ts    # smoke test in Chromium and 
   light at the pops the library reports. No sound files. `echo.ts` is what a tunnel sends back (on the home screen, and on the maps that have one): the
   car mirrored in the walls, tens of thousands of times, each image weakened by its bounces and by the air. It is fed what the car radiates all around
   (`renderAround`), not what reaches the ear: the walls also hear the side you are not on. The level comes from the same sum, scaled down so as not to
-  cover the engine and its bangs; the browser applies it (`ConvolverNode`), and the output rounds off a bang that would clip.
+  cover the engine and its bangs; the browser applies it (`ConvolverNode`), and the output rounds off a bang that would clip. `quality.ts` holds the three
+  sound modes (full, balanced, light): the detail of each voice (`setDetail`), how many are heard, how long the echo lasts. On automatic, `bench.worker.ts`
+  measures what a voice costs on the device and `Pace` chooses; it steps down when sound goes missing (the audio clock falls behind) and only climbs back
+  after a long calm. What the worklet says of its own cost is not used: its clock counts in milliseconds, and a lightly loaded processor slows down. The
+  game loads `revforge-simd.wasm` where the browser can read it: the same sound, bit for bit, for a third less work.
 - `render/`: cars (meshes computed in workers), cameras, smoke, dust, marks, flames, headlights, the image pipeline. `ui/`: the screens, described below, and the text.
 
 ### The interface

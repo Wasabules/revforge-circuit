@@ -16,7 +16,7 @@ if ! command -v emcmake >/dev/null 2>&1; then
 fi
 "$work/packages/revforge/build.sh"
 mkdir -p "$here/vendor/revforge"
-for f in index.js index.d.ts worklet.js package.json revforge.wasm; do cp "$work/packages/revforge/$f" "$here/vendor/revforge/"; done
+for f in index.js index.d.ts worklet.js package.json revforge.wasm revforge-simd.wasm; do cp "$work/packages/revforge/$f" "$here/vendor/revforge/"; done
 cp "$work/presets/presets.json" "$work/LICENSE" "$here/vendor/revforge/"
 git -C "$repo" log -1 --format='%H %cs' "$rev" > "$here/vendor/revforge/SOURCE"
 echo "vendor/revforge : $(cat "$here/vendor/revforge/SOURCE")"

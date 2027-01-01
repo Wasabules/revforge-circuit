@@ -1,10 +1,12 @@
 // Le jeu : l'accueil, le chargement, la partie, la pause. La physique est dans un worker (`?worker=0` la garde dans la page, pour comparer).
 import * as THREE from 'three';
 import wasmUrl from '#revforge/revforge.wasm?url';
-import { Revforge, compileRevforge, wasmBytes } from '#revforge';
+import simdUrl from '#revforge/revforge-simd.wasm?url';
+import { Revforge, compileRevforge, supportsSimd, wasmBytes } from '#revforge';
 import { engineFor } from '../cars/library.ts';
 import { BODY_IDS, type BodyId } from '../cars/physics.ts';
 import { mixOf, type GameMix } from './audio/mix.ts';
+import { SOUND_MODES, type SoundMode } from './audio/quality.ts';
 import { GameSound } from './audio/sound.ts';
 import { readTunings, writeTunings } from './garage/store.ts';
 import { Controls, type Action } from './input.ts';
@@ -46,7 +48,7 @@ const gpu = gpuName(renderer.getContext());
 
 // ── Ce qu'on garde d'une visite à l'autre ──
 const STORE = 'revforge-circuit.game';
-interface Kept { options: RaceOptions; volume: number; mix: GameMix; graphics: Graphics; rumble: boolean }
+interface Kept { options: RaceOptions; volume: number; mix: GameMix; sound: SoundMode; graphics: Graphics; rumble: boolean }
 /** La carte graphique, telle que le navigateur la nomme (Firefox n'en donne que la famille). */
 function gpuName(gl: WebGLRenderingContext | WebGL2RenderingContext): string {
   let name = String(gl.getParameter(gl.RENDERER) ?? '');
@@ -62,7 +64,7 @@ const maps: MapKey[] = [...MAPS.map((m) => m.key), ...(MAPS.length === 0 || para
 
 function restore(): Kept {
   const options: RaceOptions = { map: maps[0], body: 'compact', engines: {}, paint: 0, paints: {}, opponents: 0, pops: 'preset', quality: 'medium', hud: 'essential', settings: { ...DEFAULT_SETTINGS, aids: { ...DEFAULT_SETTINGS.aids } } };
-  let volume = 0.8, mix = mixOf(null), rumble = true;
+  let volume = 0.8, mix = mixOf(null), rumble = true, sound: SoundMode = 'auto';
   // Une puce intégrée part du préréglage bas ; les autres, du moyen.
   const first = modestGpu(gpu) ? 'low' : 'medium';
   let graphics = graphicsOf(first);
@@ -81,6 +83,7 @@ function restore(): Kept {
     if (typeof kept?.volume === 'number') volume = kept.volume;
     if (kept?.rumble === false) rumble = false;
     mix = mixOf(kept?.mix);
+    if (kept?.sound && SOUND_MODES.includes(kept.sound)) sound = kept.sound;
     graphics = sanitized(kept?.graphics, graphics);
   } catch {
     // Rien de gardé : les réglages d'origine.
@@ -100,13 +103,15 @@ function restore(): Kept {
   if (!LEVELS.includes(options.hud)) options.hud = 'essential';
   const quality = params.get('quality') as Quality | null;
   if (quality && ['low', 'medium', 'high'].includes(quality)) options.quality = quality;
+  const mode = params.get('sound') as SoundMode | null;
+  if (mode && SOUND_MODES.includes(mode)) sound = mode;
   if (params.has('opponents')) options.opponents = Math.max(0, Math.min(7, Number(params.get('opponents')) || 0));
   const set: Partial<Record<keyof Graphics, unknown>> = {};
   for (const key of Object.keys(graphics) as (keyof Graphics)[]) {
     const v = params.get(`image.${key}`);
     if (v !== null) set[key] = /^-?[\d.]+$/.test(v) ? Number(v) : v === 'true' ? true : v === 'false' ? false : v;
   }
-  return { options, volume, mix, graphics: sanitized({ ...graphics, ...set }, graphics), rumble };
+  return { options, volume, mix, sound, graphics: sanitized({ ...graphics, ...set }, graphics), rumble };
 }
 const kept = restore();
 const keep = (): void => {
@@ -135,7 +140,7 @@ const keepTunings = (): void => {
 };
 
 async function main(): Promise<void> {
-  const bytes = await wasmBytes(wasmUrl);
+  const bytes = await wasmBytes(supportsSimd() ? simdUrl : wasmUrl);
   const library = new Revforge(await compileRevforge(bytes));
   const client = new SimClient(params.get('worker') !== '0');
   const garage = new GameGarage();
@@ -145,6 +150,7 @@ async function main(): Promise<void> {
   const sound = new GameSound(client, bytes, library.module);
   sound.setVolume(kept.volume);
   sound.setMix(kept.mix);
+  sound.setMode(kept.sound);
   const controls = new Controls(window, () => undefined);
   controls.bindTouch(canvas);
   let session: Session | null = null;
@@ -171,6 +177,13 @@ async function main(): Promise<void> {
       sound.setMix(m);
       keep();
     },
+    mode: () => kept.sound,
+    setMode: (m) => {
+      kept.sound = m;
+      sound.setMode(m);
+      keep();
+    },
+    tier: () => sound.tier,
   };
   controls.rumble = kept.rumble;
   /** Les réglages, les mêmes à l'accueil et dans la pause. */
@@ -431,7 +444,7 @@ async function main(): Promise<void> {
   const gpuTimes = new GpuTimes(renderer.getContext() as WebGL2RenderingContext), easy = new DynamicScale();
   let owed = 0;
   renderer.setAnimationLoop((now) => {
-    const dt = last ? Math.min((now - last) / 1000, 0.1) : 1 / 60;
+    const spent = last ? (now - last) / 1000 : 1 / 60, dt = Math.min(spent, 0.1);
     last = now;
     if (session && !loading) {
       for (const a of controls.take()) act(a);
@@ -445,11 +458,12 @@ async function main(): Promise<void> {
     } else if (!loading) {
       home.tick(dt);
       // Les cartes et les réglages couvrent le tunnel : il ne se dessine pas dessous.
-      owed = home.staged ? Math.min(owed + dt, 0.1) : 0;
+      // À moins de quatre images par seconde seulement, il ralentit.
+      owed = home.staged ? Math.min(owed + spent, 0.25) : 0;
       if (!home.staged || gpuTimes.waiting > 1) return;
       pipeline.page(() => home.draw(owed), easy.share);
       gpuTimes.submitted();
-      if (home.settled && !document.hidden) easy.frame(1000 * owed, gpuTimes.ms, 1000 / 60, 0.8);
+      if (home.settled && !document.hidden) easy.frame(1000 * Math.min(owed, 0.1), gpuTimes.ms, 1000 / 60, 0.8);
       owed = 0;
     }
   });
@@ -463,7 +477,7 @@ async function main(): Promise<void> {
     start, leave, act, setPaused, options: kept.options, tunings, get graphics() { return kept.graphics; }, setGraphics: (g: Partial<Graphics>) => setGraphics({ ...kept.graphics, ...g }, kept.options.quality), home, client, renderer, pipeline,
     get session() { return session; },
     get loadedMs() { return loadedMs; },
-    get sound() { return { state: sound.state, rms: sound.rms(), peak: sound.peak(), stats: sound.stats(), voices: sound.voices }; },
+    get sound() { return { state: sound.state, rms: sound.rms(), peak: sound.peak(), stats: sound.stats(), voices: sound.voices, details: sound.details, tier: sound.tier, ...sound.pacing }; },
     startSound: () => sound.start(),
     cameras: CAMERAS,
     setCamera: (m: CameraMode, wheel = 0) => session?.setCamera(m, wheel),

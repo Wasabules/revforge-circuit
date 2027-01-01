@@ -1,7 +1,8 @@
 // Les volumes : le général, puis chaque famille de sons que Revforge calcule à part. Les mêmes à l'accueil et dans la pause, appliqués aussitôt.
 import { MIX_PARTS, type GameMix } from '../audio/mix.ts';
+import { SOUND_MODES, type SoundMode, type Tier } from '../audio/quality.ts';
 import { add, button } from './dom.ts';
-import { field } from './fields.ts';
+import { field, segments } from './fields.ts';
 import { fixed, t } from './i18n.ts';
 
 export interface AudioDeps {
@@ -9,6 +10,10 @@ export interface AudioDeps {
   setVolume: (v: number) => void;
   mix: () => GameMix;
   setMix: (m: GameMix) => void;
+  mode: () => SoundMode;
+  setMode: (m: SoundMode) => void;
+  /** Le mode à l'œuvre : ce que l'automatique a choisi. */
+  tier: () => Tier;
 }
 
 /** Au plus deux fois l'amplitude calculée (+6 dB) : de quoi faire ressortir un son, sans l'écraser au limiteur. */
@@ -34,6 +39,15 @@ export function audioSettings(root: HTMLElement, d: AudioDeps): void {
     box.removeAttribute('aria-label');
     row.dataset.level = id;
   };
+  const modes = segments(SOUND_MODES.map((m) => [m, t(`sound.mode.${m}`)] as const), d.mode(), (m) => {
+    d.setMode(m);
+    say();
+  });
+  const row = field(root, 'sound-mode', t('sound.mode'), modes, ' '), note = row.querySelector('p')!;
+  const say = (): void => {
+    note.textContent = d.mode() === 'auto' ? t('sound.mode.auto.note').replace('{now}', t(`sound.mode.${d.tier()}`).toLowerCase()) : t(`sound.mode.${d.mode()}.note`);
+  };
+  say();
   level('main', t('mix.main'), 1, d.volume, d.setVolume, t('mix.note'));
   for (const part of MIX_PARTS) level(part, t(`mix.${part}`), TOP, () => d.mix()[part], (v) => d.setMix({ ...d.mix(), [part]: v }));
   button('reset', root, t('mix.reset'), () => {
