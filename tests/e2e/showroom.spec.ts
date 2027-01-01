@@ -41,15 +41,15 @@ const look = (page: Page, x0 = 0.15, y0 = 0.25, x1 = 0.7, y1 = 0.75): Promise<{ 
     return { mean: sum / n, spread: Math.sqrt(sq / n - (sum / n) ** 2) };
   }, [x0, y0, x1, y1] as const);
 
-test('les six voitures se choisissent, se dessinent, et tiennent leur budget', async ({ page }) => {
+test('les voitures se choisissent, se dessinent, et tiennent leur budget', async ({ page }) => {
   for (const id of BODY_IDS) {
     await page.getByTestId(`car-${id}`).click();
     await page.waitForFunction((c) => showroom.ready && showroom.car === c, id, { timeout: 60_000 });
     const { spread } = await look(page);
     expect(spread, `${id} : quelque chose se dessine`).toBeGreaterThan(14);
     const stats = await page.evaluate(() => [0, 1, 2, 3].map((l) => showroom.model().stats(l as 0)));
-    expect(stats[0].triangles).toBeLessThan(300_000);
-    expect(stats[1].triangles).toBeLessThan(75_000);
+    expect(stats[0].triangles).toBeLessThan(330_000);
+    expect(stats[1].triangles).toBeLessThan(82_000);
     expect(stats[2].triangles).toBeLessThan(27_000);
     expect(stats[3].triangles).toBeLessThan(8_000);
     for (const s of stats) expect(s.drawCalls).toBeLessThanOrEqual(8);

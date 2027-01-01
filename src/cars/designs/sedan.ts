@@ -262,7 +262,7 @@ function build(p: CarPhysics, lod: Lod, style = 0): BuiltDesign {
   // Les ailes, que les optiques entament encore.
   let wings = r2;
   // Les poignées : une platine noire aux coins ronds, sa niche, et la palette qui la coiffe.
-  for (const [x, z] of [[-0.05, 0.765], [-1.19, 0.778]] as const) {
+  if (lod <= 2) for (const [x, z] of [[-0.05, 0.765], [-1.19, 0.778]] as const) {
     const m = frame(kit.onSide(x, z));
     if (record) {
       // Affleurantes : il n'en reste que le contour.
@@ -282,7 +282,7 @@ function build(p: CarPhysics, lod: Lod, style = 0): BuiltDesign {
     kit.out.trim.add(mirrored(tube(kit.trace(ring, 0.001), 0.0021, 5)), LOOK.cavity);
   }
   // Le répétiteur, sur l'aile.
-  if (!record) {
+  if (!record && lod <= 2) {
     const rep = [1.006, 1.02, 1.036, 1.052, 1.066].map((x) => kit.onSide(x, 0.712));
     kit.out.trim.addBoth(blade(rep, [[-0.002, -0.014], [0.005, -0.013], [0.007, 0], [0.005, 0.013], [-0.002, 0.014]]), { color: 0xd8660a, rough: 0.14, metal: 0.2, glow: GLOW.indicator });
   }
@@ -298,6 +298,8 @@ function build(p: CarPhysics, lod: Lod, style = 0): BuiltDesign {
   // La jupe : une prise d'air à lames, deux antibrouillards rectangulaires.
   const mouth = polygon([[0, 0.632], [0.338, 0.632], [0.352, 0.688], [-0.352, 0.688], [-0.338, 0.632]], 0.008);
   let nose = bumper(kit.refine(kit.nose(), beam, winker, (_x, y, z) => mouth(y, z)), true, (skirt) => {
+    // De loin, rien de tout cela ne se voit sous le pare-chocs.
+    if (lod === 3) return skirt;
     const low = box2(0, 0.365, 0.43, 0.033, 0.01), fog = box2(0.605, 0.367, 0.078, 0.032, 0.012);
     const g = grille(kit, kit.refine(skirt, (_x, y, z) => low(y, z), (_x, y, z) => fog(y, z)), (_x, y, z) => low(y, z), { depth: 0.04, lines: rowsOf(-0.003, 0.45, 0.349, 0.385, 0.018), spot: E, look: rubber, bar: [0.006, 0.012], recess: 0.006 });
     // À la place des antibrouillards, l'air des freins.
@@ -323,8 +325,9 @@ function build(p: CarPhysics, lod: Lod, style = 0): BuiltDesign {
       // Allumée, c'est le fond de la parabole qui brille ; son tour ne fait que refléter.
       const half = kit.keep(g, (_x, y) => (k === 0 ? y - 0.573 : 0.573 - y));
       const [lit, around] = kit.split(half, (_x, y, z) => Math.hypot((y - c) / r, (z - 0.667) / 0.047) - 0.6);
-      reflector(kit, lit, bowl, { ...mirror, glow: GLOW.head });
-      reflector(kit, around, bowl, mirror);
+      // De près, la tôle resserrée autour des découpes est déjà assez fine.
+      reflector(kit, lit, bowl, { ...mirror, glow: GLOW.head }, 1);
+      reflector(kit, around, bowl, mirror, 1);
     }
   });
   nose = across(nose, winker, { depth: 0.045, rim: 0.004, bezel: clear }, 1, (g) => lightPanel(kit, g, 0.022, 0xe2e3e0, GLOW.indicator));
@@ -351,18 +354,18 @@ function build(p: CarPhysics, lod: Lod, style = 0): BuiltDesign {
     lightPanel(kit, kit.keep(g, (_x, _y, z) => z - floorAt), 0.012, 0xc8090f, low);
     lightPanel(kit, kit.keep(g, (_x, _y, z) => floorAt - z), 0.012, tint, high);
   };
-  const niche = box2(0, 0.772, 0.378, 0.094, 0.018);
-  let skin = across(bumper(kit.refine(kit.tail(), inner, outer, (_x, y, z) => niche(y, z)), false), outer, tailLamp(0x433a37), -1, floors(GLOW.stop, GLOW.indicator, 0x6b5a54));
+  const niche = box2(0, 0.772, 0.378, 0.094, 0.018), sunk = !record && lod <= 2;
+  let skin = across(bumper(kit.refine(kit.tail(), inner, outer, ...(sunk ? [(_x: number, y: number, z: number) => niche(y, z)] : [])), false), outer, tailLamp(0x433a37), -1, floors(GLOW.stop, GLOW.indicator, 0x6b5a54));
   skin = across(skin, inner, tailLamp(0x4a4340), -1, floors(GLOW.tail, GLOW.reverse, 0x8a817c));
   const hatch: Field = (_x, y, z) => y - (z > lampTop - 0.004 ? 0.735 + 0.05 * (z - lampTop) : seam);
-  if (!record) {
+  if (sunk) {
     const [mid, t1] = kit.split(skin, (_x, y, z) => niche(y, z), 0.0008);
     // Le logement de la plaque, peint comme le reste ; ses bords restent dans l'ombre.
     kit.paint(offset(mid, -0.022));
     kit.pocket(skin, (_x, y, z) => niche(y, z), 0.022, rubber);
     skin = t1;
-    plate(kit, [T(0, 0.765).p[0] + 0.012, 0, 0.765], [-1, 0, 0.03], 0.5, 0.108);
   }
+  if (!record) plate(kit, [T(0, 0.765).p[0] + (sunk ? 0.012 : -0.03), 0, 0.765], [-1, 0, 0.03], 0.5, 0.108);
   const [back, corners] = kit.split(skin, hatch, 0.002);
   // Le troisième feu de stop de la version sport : une barre rouge sur le hayon, sous la lame.
   const bar = box2(0, 0.926, 0.14, 0.0095, 0.006);

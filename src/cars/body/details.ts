@@ -95,11 +95,11 @@ export function lightPanel(kit: BodyKit, g: Panel, depth: number, color: number,
 }
 
 /** Un réflecteur : un morceau de la peau repoussé vers l'intérieur de `depth(y, z)`, lisse, qui brille quand le feu s'allume. */
-export function reflector(kit: BodyKit, g: Panel, depth: (y: number, z: number) => number, look: Look): void {
+export function reflector(kit: BodyKit, g: Panel, depth: (y: number, z: number) => number, look: Look, passes = kit.lod === 0 ? 2 : 1): void {
   if (g.t.length === 0) return;
-  // Un creux de quelques centimètres demande un maillage plus fin que la tôle : chaque triangle en donne quatre, deux fois de près.
+  // Un creux de quelques centimètres demande un maillage plus fin que la tôle : chaque triangle en donne quatre, deux fois de près (`passes`).
   let p = [...g.p], n = [...g.n], t = [...g.t];
-  for (let pass = kit.lod === 0 ? 2 : 1; pass > 0; pass--) {
+  for (let pass = passes; pass > 0; pass--) {
     const mid = new Map<string, number>(), q: number[] = [];
     const half = (a: number, b: number): number => {
       const key = a < b ? `${a},${b}` : `${b},${a}`;

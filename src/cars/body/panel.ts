@@ -124,13 +124,13 @@ export function orient(g: Panel): void {
 }
 
 /**
- * La même tôle, ses arêtes ramenées sous `size` là où `where` le demande : une découpe plus petite que le pas du maillage perdrait ses coins. Une
+ * La même tôle, ses arêtes ramenées sous `size` là où `where` le demande (le milieu d'une arête et sa longueur : une découpe qui en passe plus loin ne
+ * la coupe pas) : une découpe plus petite que le pas du maillage perdrait ses coins. Une
  * arête se coupe pareil pour ses deux triangles, donc rien ne s'ouvre ; ses nouveaux points sont posés sur la surface.
  */
-export function refine(g: Panel, f: Field, where: (x: number, y: number, z: number) => boolean, size: number): Panel {
+export function refine(g: Panel, f: Field, where: (x: number, y: number, z: number, edge: number) => boolean, size: number): Panel {
   const out: Panel = { p: [...g.p], n: [...g.n], t: g.t, cut: [...g.cut] };
   const { p, n } = out;
-  const near = (i: number): boolean => where(p[3 * i], p[3 * i + 1], p[3 * i + 2]);
   for (let pass = 0; pass < 5; pass++) {
     const nv = out.cut.length, split = new Map<number, number>(), t: number[] = [];
     const middle = (i: number, j: number): number => {
@@ -138,7 +138,8 @@ export function refine(g: Panel, f: Field, where: (x: number, y: number, z: numb
       const known = split.get(key);
       if (known !== undefined) return known;
       let x = (p[3 * i] + p[3 * j]) / 2, y = (p[3 * i + 1] + p[3 * j + 1]) / 2, z = (p[3 * i + 2] + p[3 * j + 2]) / 2;
-      if (d2(p, i, j) <= size * size || !(near(i) || near(j) || where(x, y, z))) {
+      const edge = Math.sqrt(d2(p, i, j));
+      if (edge <= size || !where(x, y, z, edge)) {
         split.set(key, -1);
         return -1;
       }

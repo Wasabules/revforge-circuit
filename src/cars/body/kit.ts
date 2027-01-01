@@ -120,8 +120,7 @@ export class BodyKit {
   /** Resserre le maillage le long de ces découpes, pour que leurs coins restent nets. */
   refine(g: Panel, ...knives: Field[]): Panel {
     // De loin aussi : une découpe plus petite qu'une maille, sans aucun point dedans, passerait inaperçue, et la voiture perdrait ses feux.
-    const size = [0.009, 0.02, 0.05, 0.08][this.lod], reach = size * 1.3;
-    return refine(g, this.F, (x, y, z) => knives.some((k) => Math.abs(k(x, y, z)) < reach), size);
+    return refine(g, this.F, (x, y, z, edge) => knives.some((k) => Math.abs(k(x, y, z)) < edge * 0.75), [0.016, 0.04, 0.07, 0.13][this.lod]);
   }
   keep(g: Panel, knife: Field): Panel {
     return keep(g, this.F, knife);
