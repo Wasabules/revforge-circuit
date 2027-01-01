@@ -97,6 +97,8 @@ export class GameSound {
   state: SoundState = 'off';
   onstate: ((state: SoundState) => void) | null = null;
   onpop: ((car: number, force: number) => void) | null = null;
+  /** Une détonation d'une voiture du tunnel de l'accueil. */
+  onblast: ((guest: Guest, force: number) => void) | null = null;
   private context: AudioContext | null = null;
   private master: GainNode | null = null;
   private analyser: AnalyserNode | null = null;
@@ -214,6 +216,8 @@ export class GameSound {
     const slot: Slot = { node, level: level.offset, cabin, echo, sent: [0, 0], car: -1, jump: true };
     node.onpop = (force) => {
       if (slot.car >= 0) this.onpop?.(slot.car, force);
+      const guest = this.home ? this.guests[index] : null;
+      if (guest?.ready) this.onblast?.(guest, force);
     };
     const channel = new MessageChannel();
     node.node.port.postMessage({ type: 'port', port: channel.port2 }, [channel.port2]);

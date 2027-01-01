@@ -9,6 +9,7 @@ import type { GameSound, Guest } from '../audio/sound.ts';
 import type { CarSetup } from '../physics/carHost.ts';
 import { CRUISE, FAR, FROM, GAP, TAP, arrivalAt, arrivalTime, behind, clear, coasting, departure, partWays } from '../sim/convoy.ts';
 import { Ride } from '../sim/ride.ts';
+import { Flame, Glow } from './flame.ts';
 import { drawnKey, type GameGarage } from './garage.ts';
 import { HeadlightFlare, Tunnel, tunnelEnvironment } from './tunnel.ts';
 
@@ -40,6 +41,7 @@ interface Actor {
   model: CarModel;
   holder: THREE.Group;
   flares: HeadlightFlare[];
+  flames: Flame[];
   slot: number;
   /** Un deux-roues : sa roue avant qui se lève, sa fourche, et l'élan de son pilote (m). */
   ride: Ride | null;
@@ -71,6 +73,13 @@ export class Parade {
   /** Le coup de gaz : tenu, depuis quand il agit (s ; négatif, pas encore), ce qu'on roule de plus que l'allure (m/s) et l'élan (m/s²) ; l'avance de la
    *  voiture sur la caméra (m) et sa vitesse, et l'angle d'une moto sur sa roue arrière (rad). */
   private readonly gas = { held: false, asked: false, age: -1, v: 0, a: 0, lead: 0, leadV: 0, lift: 0 };
+  /** La dernière détonation : à quelles sorties, ce que sa flamme donne encore, et la lumière qu'on en voit (une salve fait une lueur qui tremble, pas
+   *  un stroboscope). */
+  readonly blast = { from: null as Actor | null, heat: 0, light: 0 };
+  private readonly glow = new Glow();
+  private readonly flash = new THREE.PointLight(0xff8c3a, 0, 9, 2);
+  private readonly mouth = new THREE.Vector3();
+  private readonly jet = new THREE.Vector3();
   /** Le regard : l'angle autour de la voiture, que la souris ajoute ; il suit un peu celle qui part, et passe d'une taille à l'autre sans saut. */
   private turn = 0;
   private tilt = 0;
@@ -90,7 +99,8 @@ export class Parade {
     const key = new THREE.DirectionalLight(0xfff1e4, 1.5), rim = new THREE.DirectionalLight(0xffc9a0, 1.1);
     key.position.set(6, 5, 7);
     rim.position.set(-7, 5, -5);
-    this.scene.add(key, rim);
+    this.scene.add(key, rim, this.flash, this.glow.mesh);
+    sound.onblast = (guest, force) => this.pop(guest, force);
   }
 
   /** La voiture qu'on regarde est là, ou en chemin. */
@@ -262,8 +272,13 @@ export class Parade {
       h.add(f.mesh);
       return f;
     });
+    const flames = model.exhaustOutlets.map((o) => {
+      const f = new Flame((o.userData.radius as number) ?? 0.03);
+      o.add(f.group);
+      return f;
+    });
     this.scene.add(holder);
-    const a: Actor = { physics: p, setup, pull, voice: voice ?? this.sound.roll(setup, { from: from || undefined, still: this.calm.matches }), from, model, holder, flares, slot, ride: rideOf(p), sway: 0, leaving: false, waiting: false, age: 0, x: -from, v: from ? arrivalAt(0, from).v : 0, a: 0, phase: Math.random() * 20 };
+    const a: Actor = { physics: p, setup, pull, voice: voice ?? this.sound.roll(setup, { from: from || undefined, still: this.calm.matches }), from, model, holder, flares, flames, slot, ride: rideOf(p), sway: 0, leaving: false, waiting: false, age: 0, x: -from, v: from ? arrivalAt(0, from).v : 0, a: 0, phase: Math.random() * 20 };
     this.actors.push(a);
     this.pose(a, 0);
     return a;
@@ -302,6 +317,8 @@ export class Parade {
     if (a.voice && a.leaving) this.lost.push(a);
     else if (a.voice) this.sound.drop(a.voice);
     for (const f of a.flares) f.dispose();
+    for (const f of a.flames) f.dispose();
+    if (this.blast.from === a) Object.assign(this.blast, { from: null, heat: 0 });
     a.model.dispose();
     a.holder.removeFromParent();
     this.actors.splice(this.actors.indexOf(a), 1);
@@ -374,6 +391,41 @@ export class Parade {
     this.tunnel.setCar(a.slot, true, at, 0, [p.length / 2, p.width / 2], lit, s.brake);
   }
 
+  /** Une détonation qu'on entend : une flamme à ses sorties, et sa lumière sur la route et les murs. */
+  private pop(guest: Guest, force: number): void {
+    const a = this.actors.find((o) => o.voice === guest);
+    if (!a?.flames.length) return;
+    // L'œil compresse : un coup quatre fois plus faible paraît à peine moitié moins lumineux.
+    const power = Math.min(1, Math.max(force, 0)) ** 0.6;
+    // D'une ligne double, les deux bouches ne crachent pas toujours ensemble.
+    a.flames.forEach((f, i) => {
+      if (i === 0 || Math.random() > 0.35) f.fire(Math.max(0.3, power));
+    });
+    this.blast.from = a;
+    this.blast.heat = Math.max(this.blast.heat, power);
+  }
+
+  private burn(dt: number): void {
+    const b = this.blast;
+    for (const a of this.actors) for (const f of a.flames) f.step(dt);
+    b.heat *= Math.exp(-dt / 0.07);
+    if (b.heat < 0.004) b.heat = 0;
+    b.light += (b.heat - b.light) * (1 - Math.exp(-dt / (b.heat > b.light ? 0.006 : 0.09)));
+    if (b.light < 0.004 && !b.heat) b.light = 0;
+    if (b.from) {
+      // Entre ses sorties, un peu derrière elles : là où la flamme est la plus grosse.
+      const outlets = b.from.model.exhaustOutlets;
+      this.mouth.set(0, 0, 0);
+      for (const o of outlets) this.mouth.add(o.localToWorld(this.jet.set(0.22, 0, 0)));
+      this.mouth.divideScalar(outlets.length);
+    }
+    this.flash.position.copy(this.mouth);
+    this.flash.intensity = 9 * b.light;
+    this.glow.mesh.position.copy(this.mouth);
+    this.glow.set(b.light);
+    this.tunnel.blast(this.mouth, b.light);
+  }
+
   private aim(dt: number, stage: Stage): void {
     if (this.front) {
       // Par le plus court, même après plusieurs tours.
@@ -427,6 +479,7 @@ export class Parade {
       this.pose(a, dt);
       if (a.leaving && a.x > GONE) this.remove(a);
     }
+    this.burn(dt);
     const a = this.here, coming = a?.from ? Math.max(0, 1 - a.age / arrivalTime(a.from)) : 0;
     this.tunnel.wave(a?.x ?? 0, 0.9 * coming);
     this.aim(dt, stage);

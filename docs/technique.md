@@ -188,7 +188,8 @@ polices (celles de Revforge). `home.ts` a quatre écrans (accueil, véhicules, c
 choisie roule, celle qu'on quitte s'en va, la suivante sort de la brume, 150 m derrière, à des allures de route et sur la même voie. L'accélérateur tenu (ou la
 flèche du haut), elle bondit, une moto sur sa roue arrière, et la caméra la rattrape. `sim/convoy.ts` tient ce mouvement, pour l'image et pour le son : chaque
 voiture qu'on y entend est un vrai véhicule de Revforge, conduit dans son worker (`sim/rolling.ts`). `sim/ride.ts` lève la moto : un pendule à
-l'envers, qui quitte le sol quand la poussée l'emporte sur la charge de la roue avant, un pilote qui tient l'angle, une fourche qui encaisse le retour. Le tunnel (`render/tunnel.ts`) est un seul nuanceur, éclairé
+l'envers, qui quitte le sol quand la poussée l'emporte sur la charge de la roue avant, un pilote qui tient l'angle, une fourche qui encaisse le retour. Chaque
+détonation que signale la bibliothèque allume une flamme aux sorties de la voiture (`render/flame.ts`, la même qu'en course), et jette sa lumière sur la route et les murs. Le tunnel (`render/tunnel.ts`) est un seul nuanceur, éclairé
 par les phares des voitures et par ses anneaux, sur un enrobé sec ; il se calcule à une échelle réduite quand la carte graphique ne tient pas 60 images par seconde. `settings.ts` est le même panneau à
 l'accueil et dans la pause. `routes.ts` dessine les cartes des tracés mêmes que lit la physique. `hud.ts` a trois niveaux (H) : essentiel, complet, aucun ; les
 messages passent toujours. Les fiches et les montages d'origine viennent de `garage/stock.json` et `garage/drawn.json`, pour que choisir une voiture n'en

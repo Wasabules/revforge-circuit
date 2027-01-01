@@ -182,7 +182,8 @@ own). `home.ts` has four screens (home, vehicles, maps, settings) over one endle
 drives off, the next one comes out of the haze 150 m behind, at road speeds and in the same lane. Hold the accelerator (or the up arrow) and it surges, a
 motorcycle on its rear wheel, the camera catching up. `sim/convoy.ts` holds that motion, for the picture and for the sound: each car heard there is a real
 Revforge vehicle driven in its own worker (`sim/rolling.ts`). `sim/ride.ts` lifts the motorcycle: an inverted pendulum that leaves the ground when the
-thrust outweighs the load on the front wheel, a rider who holds the angle, a fork that takes the landing. The tunnel (`render/tunnel.ts`) is one shader, lit by the cars' own lamps and its rings,
+thrust outweighs the load on the front wheel, a rider who holds the angle, a fork that takes the landing. Each bang the library reports lights a flame at the car's outlets
+(`render/flame.ts`, the same as in a race), and throws its light on the road and the walls. The tunnel (`render/tunnel.ts`) is one shader, lit by the cars' own lamps and its rings,
 over dry asphalt; it renders at a reduced scale when the graphics chip cannot hold 60 frames. `settings.ts` is the same panel on the home screen and in the pause menu. `routes.ts` draws
 the maps from the very routes the physics reads. `hud.ts` has three levels (H): essential, full, none; messages always show. Stock figures and mounts come
 from `garage/stock.json` and `garage/drawn.json`, so that choosing a car never builds one on the page; `tests/parc.test.ts` compares both with the library.

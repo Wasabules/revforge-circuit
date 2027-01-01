@@ -92,6 +92,17 @@ vec3 tunnelSeen(vec3 p, vec3 d, float rough) {
 }
 `;
 
+/** La flamme d'un échappement, dans l'air du tunnel : ce qu'elle jette en un point, vers n. Sa caisse en cache une partie devant elle. */
+const BLAST = `
+uniform vec4 uBlast;
+vec3 blast(vec3 p, vec3 n) {
+  if (uBlast.w <= 0.) return vec3(0.);
+  vec3 to = uBlast.xyz - p;
+  float r2 = dot(to, to);
+  return vec3(1., .38, .10) * uBlast.w * (.25 + .75 * max(dot(n, to) / sqrt(r2), 0.)) / (r2 + 1.6) * mix(1., .30, smoothstep(-.1, 2.2, p.x - uBlast.x));
+}
+`;
+
 /** La courbe : le tunnel part un peu de côté en s'éloignant, et n'a donc jamais de bout. */
 const BEND = `
 uniform vec2 uBend;
@@ -157,11 +168,11 @@ function wallGeometry(): THREE.BufferGeometry {
   return g;
 }
 
-interface Uniforms { uTravel: { value: number }; uStretch: { value: number }; uTime: { value: number }; uWave: { value: THREE.Vector2 }; uBend: { value: THREE.Vector2 } }
+interface Uniforms { uBlast: { value: THREE.Vector4 }; uTravel: { value: number }; uStretch: { value: number }; uTime: { value: number }; uWave: { value: THREE.Vector2 }; uBend: { value: THREE.Vector2 } }
 
 export class Tunnel {
   readonly root = new THREE.Group();
-  readonly uniforms: Uniforms = { uTravel: { value: 0 }, uStretch: { value: 0 }, uTime: { value: 0 }, uWave: { value: new THREE.Vector2() }, uBend: { value: new THREE.Vector2() } };
+  readonly uniforms: Uniforms = { uBlast: { value: new THREE.Vector4(0, 0.3, 0, 0) }, uTravel: { value: 0 }, uStretch: { value: 0 }, uTime: { value: 0 }, uWave: { value: new THREE.Vector2() }, uBend: { value: new THREE.Vector2() } };
   private readonly walls: THREE.Mesh;
   private readonly road: THREE.Mesh;
   private readonly cars: { uCars: { value: THREE.Vector4[] }; uBody: { value: THREE.Vector4[] } };
@@ -173,7 +184,7 @@ export class Tunnel {
       uniforms: this.uniforms as unknown as Record<string, THREE.IUniform>,
       vertexShader: `attribute float face; attribute float angle; varying vec3 vP; varying float vFace; varying float vAngle; ${BEND}
 void main() { vec4 w = modelMatrix * vec4(position, 1.); vP = w.xyz; vFace = face; vAngle = angle; gl_Position = projectionMatrix * viewMatrix * vec4(bend(w.xyz), 1.); }`,
-      fragmentShader: `varying vec3 vP; varying float vFace; varying float vAngle; ${LAMPS} ${NOISE} ${FOG}
+      fragmentShader: `varying vec3 vP; varying float vFace; varying float vAngle; ${LAMPS} ${BLAST} ${NOISE} ${FOG}
 void main() {
   float s = vP.x + uTravel, up = abs(vAngle - QUARTER), d = (fract(s / PACE) - .5) * PACE;
   vec3 n = normalize(vec3(0., -sin(vAngle) / ${RISE}, -cos(vAngle) / ${HALF}));
@@ -185,7 +196,7 @@ void main() {
   base *= .55 + .45 * smoothstep(0., .03, joint);
   float rib = step(.5, vFace);
   base = mix(base, vec3(.03, .029, .028), rib);
-  vec3 c = base * lampGlow(vP, n) * 1.5 * (vFace > 1.5 ? .45 : 1.);
+  vec3 c = base * (lampGlow(vP, n) * 1.5 + blast(vP, n) * 170.) * (vFace > 1.5 ? .45 : 1.);
   // La lumière que chaque lampe étale autour d'elle, et elle-même.
   float away = max(fwidth(s), .002);
   c += lamps(s, vAngle, vec2(1.5, .16)) * (.05 + base * .9) * (rib > .5 ? .5 : 1.);
@@ -206,7 +217,7 @@ void main() {
       vertexShader: `varying vec3 vP; varying vec3 vEye; ${BEND}
 void main() { vP = position; vec3 w = bend(position); vEye = w - cameraPosition; gl_Position = projectionMatrix * viewMatrix * vec4(w, 1.); }`,
       fragmentShader: `varying vec3 vP; varying vec3 vEye;
-uniform vec4 uCars[${MAX_CARS}]; uniform vec4 uBody[${MAX_CARS}]; ${LAMPS} ${ASPHALT} ${FOG}
+uniform vec4 uCars[${MAX_CARS}]; uniform vec4 uBody[${MAX_CARS}]; ${LAMPS} ${BLAST} ${ASPHALT} ${FOG}
 void main() {
   float s = vP.x + uTravel, z = vP.z, px = fwidth(z), ps = fwidth(s);
   // Un enrobé sec : des granulats pris dans le bitume, des taches plus larges, et ce que le trafic en a fait.
@@ -260,7 +271,8 @@ void main() {
     float b = -at.x - body.x;
     beams += vec3(1., .035, .02) * (.16 + body.z * .6) * smoothstep(-.1, .5, b) * exp(-max(b, 0.) * .8 - at.y * at.y * .7);
   }
-  vec3 c = (base * (glow + beams * 1.1) + sheen) * shade;
+  // La flamme éclaire sous la caisse aussi : son ombre à elle n'y peut rien.
+  vec3 c = (base * (glow + beams * 1.1) + sheen) * shade + base * blast(vec3(vP.x, 0., z), vec3(0., 1., 0.)) * 58.;
   gl_FragColor = vec4(fog(c, vP.x), 1.); ${END}
 }`,
     }));
@@ -290,6 +302,11 @@ void main() {
   setCar(slot: number, on: boolean, x = 0, z = 0, half: readonly [number, number] = [2.2, 0.9], head = 1, brake = 0): void {
     this.cars.uCars.value[slot].set(x, z, head, on ? 1 : 0);
     this.cars.uBody.value[slot].set(half[0], half[1], brake, 0);
+  }
+
+  /** La flamme d'un échappement : où, et sa force (0 : éteinte). */
+  blast(at: THREE.Vector3, power: number): void {
+    this.uniforms.uBlast.value.set(at.x, Math.max(at.y, 0.12), at.z, power);
   }
 
   /** La vague de lumière : où, et de combien les lampes montent. */
