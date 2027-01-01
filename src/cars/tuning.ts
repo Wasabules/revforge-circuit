@@ -36,6 +36,8 @@ export const CHOICES = {
   drive: ['front', 'rear', 'all'],
   placement: ['front', 'mid', 'rear'],
   insulation: ['stripped', 'light', 'standard', 'comfort', 'luxury'],
+  // `body` : ceux de la carrosserie, quand le préréglage n'en dit rien. Le réglage « pneus » du jeu (src/game/sim/handling.ts) les remplace s'il en choisit.
+  tyre: ['body', 'touring', 'summer', 'sport', 'semislick', 'drag', 'slick'],
   // Du moins arrêté au plus arrêté.
   startTemp: ['warm', 'half_hour', 'two_hours', 'cold'],
   oilGrade: ['5w30', '0w20', '10w40', '15w40', '20w50', 'sae30'],
@@ -64,7 +66,7 @@ export const NUMBERS = {
   camLiftMm: { min: 5, max: 16, step: 0.1, zero: 'auto' },
   lobeSeparationDeg: { min: 100, max: 120, step: 1, whole: true, zero: 'auto' },
   intakeClosingDeg: { min: -110, max: 80, step: 5, whole: true },
-  boostBar: { min: 0.3, max: 3.5, step: 0.1 },
+  boostBar: { min: 0.3, max: 3.6, step: 0.1 },
   turboPipeMm: { min: 150, max: 3000, step: 50, whole: true },
   electricTurboKw: { min: 0, max: 100, step: 5, whole: true },
   nitrousKw: { min: 0, max: 150, step: 5, whole: true },
@@ -85,6 +87,8 @@ export const NUMBERS = {
   boxContraSpring: { min: 50, max: 250, step: 5, zero: 'auto' },
   massKg: { min: 100, max: 3000, step: 25, whole: true },
   rimInch: { min: 14, max: 22, step: 1, whole: true },
+  dragArea: { min: 0.2, max: 2, step: 0.01, zero: 'auto' },
+  downforceArea: { min: 0.05, max: 5, step: 0.05, zero: 'auto' },
   ambientC: { min: -30, max: 50, step: 1 },
   altitudeM: { min: 0, max: 4500, step: 100, whole: true },
 } as const satisfies Record<string, Bounds>;
@@ -123,7 +127,7 @@ export const DEFAULTS: CarConfig = {
   ignitionOffsetDeg: 0, fullLoadLambda: 0, leanLambda: 0, fuelFlowKgH: 0, fuelFlowRpm: 0, revLimiter: 'stock', launchRpm: 0, flatShift: false, tractionControl: 'off',
   exhaust: 'stock', mufflerPercent: 100, headers: 'stock', routing: 'single', pops: 'off',
   boxKind: 'synchro', boxGears: 0, boxFamily: 'matched', boxRatios: '', boxFinal: 0, boxTeeth: 'helical', boxHelix: 0, boxModule: 0, boxLimit: 0, boxFlywheel: 'single', boxRollerG: 0, boxClutchIn: 0, boxContraSpring: 0,
-  drive: 'front', placement: 'front', insulation: 'standard', massKg: 1300, rimInch: 16,
+  drive: 'front', placement: 'front', insulation: 'standard', massKg: 1300, rimInch: 16, tyre: 'body', dragArea: 0, downforceArea: 0,
   ambientC: 20, altitudeM: 0, startTemp: 'warm', oilGrade: '5w30',
 };
 export const CONFIG_KEYS = Object.keys(DEFAULTS) as ConfigKey[];
@@ -357,12 +361,12 @@ export const SECTIONS: Readonly<Record<SectionId, readonly (readonly [SettingKey
     ['boxRollerG', rollers], ['boxClutchIn', rollers], ['boxContraSpring', rollers],
     ['boxTeeth', gears], ['boxHelix', (c) => gears(c) && c.boxTeeth === 'helical'], ['boxModule', gears], ['boxLimit', always], ['boxFlywheel', gears],
   ],
-  car: [['drive', always], ['placement', always], ['insulation', always], ['massKg', always], ['rimInch', always]],
+  car: [['drive', always], ['placement', always], ['insulation', always], ['massKg', always], ['rimInch', always], ['tyre', always], ['dragArea', always], ['downforceArea', always]],
   conditions: [['ambientC', always], ['altitudeM', always], ['startTemp', always], ['oilGrade', always]],
 };
 export const SECTION_IDS = Object.keys(SECTIONS) as SectionId[];
 /** Sur une moto ou une monoplace, il n'y a qu'une place pour le moteur, la roue arrière pousse, la tête est dehors, et les jantes sont les siennes. */
-const CLOSED_ONLY: ReadonlySet<SettingKey> = new Set<SettingKey>(['drive', 'placement', 'insulation', 'rimInch']);
+export const CLOSED_ONLY: ReadonlySet<SettingKey> = new Set<SettingKey>(['drive', 'placement', 'insulation', 'rimInch']);
 /** Les réglages d'une section qui ont un objet sur cette voiture ; `open`, une carrosserie à ciel ouvert. */
 export const settingsOf = (section: SectionId, c: CarConfig, open = false): SettingKey[] => SECTIONS[section].filter(([key, when]) => when(c) && !(open && CLOSED_ONLY.has(key))).map(([key]) => key);
 
@@ -427,6 +431,7 @@ export function startOf(key: NumberKey, c: CarConfig, known: Known): number {
     launchRpm: Math.min(4000, Math.round((0.6 * c.redlineRpm) / 100) * 100),
     boxFinal: known.finalDrive ?? (c.boxKind === 'cvt' ? 4.83 : c.boxKind === 'rollers' ? 11.93 : 3.9),
     boxHelix: 28,
+    dragArea: 0.5, downforceArea: 0.3,
     boxLimit: limit,
     boxModule: (70 * Math.cbrt(limit / 300)) / (c.boxTeeth === 'spur' ? 22 : 28),
   };
@@ -518,7 +523,11 @@ export const isTuned = (changes: Changes | undefined): changes is Changes => cha
 /** Le nom d'une voiture : son préréglage, et ce qu'on y a changé, dans un ordre fixe. */
 export const carKey = (preset: string, changes: Changes = {}): string => (isTuned(changes) ? `${preset}|${JSON.stringify(changes, Object.keys(changes).sort())}` : preset);
 /** Le seul endroit qui écrit une voiture réglée au format de la bibliothèque. */
-export const carJson = (preset: Preset, changes: Changes = {}): Record<string, unknown> => ({ ...preset, ...configOf(preset, changes) });
+export function carJson(preset: Preset, changes: Changes = {}): Record<string, unknown> {
+  const { tyre, ...car } = configOf(preset, changes), { tyre: _, ...rest } = preset as Record<string, unknown>;
+  // Sans pneus à elle, la voiture prend ceux de sa carrosserie : la bibliothèque le lit à ce que le champ manque.
+  return { ...rest, ...car, ...(tyre === 'body' ? {} : { tyre }) };
+}
 
 /**
  * Des écarts gardés, venus d'une autre version, d'une autre main ou d'un stockage abîmé : ce qui n'existe pas s'ignore, un nombre rentre dans ses bornes, et
@@ -532,7 +541,8 @@ export function cleaned(preset: Preset, kept: unknown): Changes {
   for (const k of SWITCHES) if (has(k) && typeof from[k] === 'boolean') out[k] = from[k];
   for (const k of Object.keys(NUMBERS) as NumberKey[]) {
     const v = has(k) ? from[k] : undefined;
-    if (typeof v !== 'number' || !Number.isFinite(v)) continue;
+    // Un préréglage va parfois plus loin que les curseurs : ses propres valeurs sont toujours bonnes.
+    if (typeof v !== 'number' || !Number.isFinite(v) || v === base[k]) continue;
     // Le nombre de cylindres vient d'abord : la cylindrée et l'alésage en dépendent.
     const b: Bounds = k === 'cylinders' ? NUMBERS.cylinders : boundsOf(k, { ...base, ...out } as CarConfig);
     out[k] = b.zero && v === 0 ? 0 : clamp(b.whole ? Math.round(v) : round(v), b.min, b.max);

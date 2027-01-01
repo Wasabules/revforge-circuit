@@ -94,11 +94,17 @@ A best lap is kept per map, body and engine, separately for a tuned car.
 preset (`Changes`): going back to stock means deleting them, and a preset that changes carries along whatever was left alone. `settingsOf` says which
 settings apply to this engine, `valuesOf` and `boundsOf` which of their values; `coherent` brings a configuration that cannot exist back to one that
 can. `carJson` is the only place that makes the JSON the library reads: `CarSetup.tuning` goes through it for the physics, `readPhysics` for the drawing
-(rims, outlets, engine), and the sound is made from the vehicle's own bytes, hence from the same car. Tyres, body and electric drive are not in it.
+(rims, outlets, engine), and the sound is made from the vehicle's own bytes, hence from the same car. A car
+without tyres of its own (`tyre: 'body'`) gets its bodywork's; body and electric drive are not in it.
 
 The screen (`src/game/ui/tuning.ts`, its text in `tuningTexts.ts`) opens from the home screen. Its figures are measured, in a worker (`src/game/garage`):
 `measure.ts` drives the car flat out on the library's reference chassis. The settings (per preset) and the cars saved under a name are in
 `localStorage` (`revforge-circuit.tuning`); `store.ts` reads everything back field by field and skips what it does not understand.
+
+A car from the simulator is fitted by its share link: in the address (`jeu.html#m=…`, which is what the site's “Drive it in the 3D game” button does),
+or pasted into “My cars”. `src/cars/link.ts` reads it and starts from the preset of that body with the least to change, so a preset comes back as it
+is. A start state is kept unless it is “overnight”, the site's default, and tyres unless they are “all-season”. `tests/liens.json` holds links written
+and read back by the simulator itself; redo it if it gains a setting.
 
 ## The budget
 

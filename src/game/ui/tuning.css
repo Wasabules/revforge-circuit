@@ -54,17 +54,17 @@
 .tune .go { grid-area: go; justify-self: end; width: 288px; max-width: 100%; height: 70px; }
 
 .undo { display: flex; align-items: center; justify-content: space-between; gap: 12px; background: var(--raised); padding: 8px 8px 8px 14px; margin: 0 0 18px; }
-.undo button, .save button, .saved button { background: var(--high); padding: 6px 12px; }
-.undo button:hover, .save button:hover:enabled, .saved button:hover { background: #3a322a; }
+.undo button, :is(.save, .link) button, .saved button { background: var(--high); padding: 6px 12px; }
+.undo button:hover, :is(.save, .link) button:hover:enabled, .saved button:hover { background: #3a322a; }
 .changed li { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr) auto; gap: 4px 12px; align-items: baseline; padding: 8px 0; border-bottom: 1px solid var(--line); }
 .changed .values { display: flex; flex-wrap: wrap; gap: 2px 10px; }
 .changed s { color: var(--quiet); }
 .changed strong { font-weight: 600; }
-.save { display: grid; grid-template-columns: 1fr auto; gap: 6px; margin-bottom: 14px; }
-.save input { background: var(--raised); border: 0; padding: 8px 12px; min-width: 0; }
-.save input::placeholder { color: var(--quiet); }
-.save button:disabled { color: var(--quiet); cursor: default; }
-.save .help { grid-column: 1 / -1; }
+:is(.save, .link) { display: grid; grid-template-columns: 1fr auto; gap: 6px; margin-bottom: 14px; }
+:is(.save, .link) input { background: var(--raised); border: 0; padding: 8px 12px; min-width: 0; }
+:is(.save, .link) input::placeholder { color: var(--quiet); }
+:is(.save, .link) button:disabled { color: var(--quiet); cursor: default; }
+:is(.save, .link) .help { grid-column: 1 / -1; }
 .saved li { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 6px; align-items: center; padding: 9px 0; border-bottom: 1px solid var(--line); }
 .saved .about { all: unset; display: grid; min-width: 0; }
 .saved strong { font-weight: 600; overflow-wrap: anywhere; }

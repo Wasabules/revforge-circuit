@@ -97,12 +97,17 @@ carte, par carrosserie et par moteur, à part pour une voiture réglée.
 préréglage (`Changes`) : revenir à l'origine, c'est les effacer, et un préréglage qui change emporte ce qu'on n'a pas touché. `settingsOf` dit quels
 réglages ont un objet sur ce moteur, `valuesOf` et `boundsOf` lesquelles de leurs valeurs ; `coherent` ramène une configuration qui n'existe pas à
 celle qui existe. `carJson` est le seul endroit qui fait le JSON que lit la bibliothèque : `CarSetup.tuning` y passe pour la physique, `readPhysics`
-pour le dessin (jantes, sorties, moteur), et le son se fait des octets du véhicule, donc de la même voiture. Pneus, carrosserie et électrique n'y
-sont pas.
+pour le dessin (jantes, sorties, moteur), et le son se fait des octets du véhicule, donc de la même voiture. Une voiture
+sans pneus à elle (`tyre: 'body'`) a ceux de sa carrosserie ; carrosserie et électrique n'y sont pas.
 
 L'écran (`src/game/ui/tuning.ts`, ses textes dans `tuningTexts.ts`) s'ouvre de l'accueil. Sa fiche est mesurée, dans un worker (`src/game/garage`) :
 `measure.ts` fait rouler la voiture, pied au plancher, sur le châssis de référence de la bibliothèque. Les réglages (par préréglage) et les voitures
 gardées sous un nom sont dans `localStorage` (`revforge-circuit.tuning`) ; `store.ts` relit tout champ par champ et laisse ce qu'il ne comprend pas.
+
+Une voiture du simulateur se monte par son lien de partage : dans l'adresse (`jeu.html#m=…`, ce que fait le bouton « Conduire dans le jeu 3D » du site),
+ou collé dans « Mes voitures ». `src/cars/link.ts` le lit et part du préréglage de cette carrosserie où il y a le moins à changer : un préréglage
+revient donc tel quel. Il ne reste de l'état au départ que ce qui n'est pas « une nuit dehors », le défaut du site, et des pneus que ce qui n'est pas
+« toutes saisons ». `tests/liens.json` garde des liens écrits et relus par le simulateur lui-même ; à refaire s'il gagne un réglage.
 
 ## Le budget
 

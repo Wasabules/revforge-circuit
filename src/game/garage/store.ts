@@ -45,6 +45,18 @@ export function readTunings(text: string | null): Tunings {
 }
 export const writeTunings = (t: Tunings): string => JSON.stringify({ version: VERSION, changes: t.changes, saved: t.saved });
 
+/** Ce qu'a changé une voiture mise à la place d'une autre, pour tout remettre : le préréglage qu'on regardait, et ce qui était réglé sur le sien. */
+export interface Swap {
+  engine: string;
+  was: string;
+  before: Changes;
+}
+/** Les réglages gardés d'un préréglage ; rien, s'il est tel quel. */
+export function tune(t: Tunings, engine: string, changes: Changes): void {
+  if (isTuned(changes)) t.changes[engine] = changes;
+  else delete t.changes[engine];
+}
+
 /** Enregistre une voiture sous ce nom ; le même nom remplace la sienne. */
 export function save(t: Tunings, car: SavedCar): boolean {
   const name = cleanName(car.name);
