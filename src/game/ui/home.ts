@@ -8,10 +8,11 @@ import type { PaintSpec } from '../../cars/materials.ts';
 import { engineFor, presetOf } from '../../cars/library.ts';
 import { SECTION_IDS, baseOf, carKey, changedIn, configOf, isTuned, type CarConfig, type Changes } from '../../cars/tuning.ts';
 import { SOURCES } from '../../links.ts';
+import type { Refused } from '../../cars/link.ts';
 import { Bench } from '../garage/bench.ts';
 import { VEHICLES, vehicleName, vehicleOf, type Vehicle } from '../garage/fleet.ts';
 import type { Figures } from '../garage/measure.ts';
-import type { SavedCar, Tunings } from '../garage/store.ts';
+import { tune, type SavedCar, type Swap, type Tunings } from '../garage/store.ts';
 import type { MapKey } from '../maps.ts';
 import type { GameGarage } from '../render/garage.ts';
 import { Parade, type Entry, type Stage } from '../render/parade.ts';
@@ -89,7 +90,10 @@ export class Home {
       engine: () => this.engine,
       changes: () => this.changes,
       put: (changes) => this.tune(changes),
-      wear: (car) => this.load(car),
+      wear: (car) => {
+        const swap = this.load(car);
+        return () => this.unload(swap);
+      },
       saved: () => d.tunings.saved,
       keep: d.keepTunings,
       physics: () => this.parade.physics ?? this.read(),
@@ -239,20 +243,33 @@ export class Home {
   }
 
   private write(engine: string, changes: Changes): void {
-    if (isTuned(changes)) this.d.tunings.changes[engine] = changes;
-    else delete this.d.tunings.changes[engine];
+    tune(this.d.tunings, engine, changes);
     this.d.keepTunings();
   }
 
   /** Une voiture enregistrée prend la place de celle qu'on regarde. */
-  private load(car: SavedCar): void {
-    const engine = engineFor(car.body, car.engine);
+  private load(car: Omit<SavedCar, 'name'>): Swap {
+    const engine = engineFor(car.body, car.engine), swap = { engine, was: this.engine, before: this.d.tunings.changes[engine] ?? {} };
+    this.put(engine, { ...car.changes });
+    return swap;
+  }
+  /** Tout revient : la voiture qu'on regardait, et ce qui était réglé sur celle qui l'a remplacée. */
+  private unload({ engine, was, before }: Swap): void {
+    if (engine !== was) this.write(engine, before);
+    this.put(was, engine === was ? before : this.d.tunings.changes[was] ?? {});
+  }
+  private put(engine: string, changes: Changes): void {
     if (engine === this.engine) {
-      this.tune({ ...car.changes });
+      this.tune(changes);
       return;
     }
-    this.write(engine, { ...car.changes });
+    this.write(engine, changes);
     this.choose(vehicleOf(engine));
+  }
+  /** Ce qu'a donné le lien du simulateur que portait l'adresse : l'écran de réglages s'ouvre, et le dit. */
+  arrive(by: Swap | Refused): void {
+    this.openTuner();
+    this.tuner.arrived(typeof by === 'string' ? by : () => this.unload(by));
   }
 
   private openTuner(): void {

@@ -7,6 +7,7 @@ import {
   pistonSpeed, put, putBack, putRatio, ratioBounds, ratiosOf, settingsOf, startOf, strokeBounds, strokeNotch, strokeOf, valuesOf, withStroke,
   type Bounds, type CarConfig, type Changes, type ChoiceKey, type Known, type NumberKey, type SectionId, type SettingKey, type SwitchKey,
 } from '../../cars/tuning.ts';
+import { readLink, type Refused } from '../../cars/link.ts';
 import { vehicleName } from '../garage/fleet.ts';
 import { finalDriveOf, type Figures } from '../garage/measure.ts';
 import { NAME_MOST, cleanName, save, type SavedCar } from '../garage/store.ts';
@@ -18,8 +19,8 @@ export interface TunerDeps {
   changes: () => Changes;
   /** La voiture change : elle se garde, se dessine et se mesure. */
   put: (changes: Changes) => void;
-  /** Une voiture enregistrée remplace celle qu'on regarde. */
-  wear: (car: SavedCar) => void;
+  /** Une voiture enregistrée, ou venue d'un lien, remplace celle qu'on regarde ; rend de quoi tout remettre. */
+  wear: (car: Omit<SavedCar, 'name'>) => () => void;
   saved: () => SavedCar[];
   keep: () => void;
   physics: () => CarPhysics;
@@ -61,6 +62,7 @@ function numberText(key: NumberKey | 'stroke', v: number): string {
     case 'mufflerPercent': case 'flywheelPercent': case 'boxContraSpring': return fill('unit.percent', { v: fixed(v, 0) });
     case 'boxLimit': return `${fixed(v, 0)} Nm`;
     case 'massKg': return `${fixed(v, 0)} kg`;
+    case 'dragArea': case 'downforceArea': return `${fixed(v, 2)} m²`;
     case 'rimInch': return `${fixed(v, 0)} ${t('unit.inches')}`;
     case 'ambientC': return `${fixed(v, 0)} °C`;
     case 'altitudeM': return `${fixed(v, 0)} m`;
@@ -79,7 +81,7 @@ export class Tuner {
   /** Ce que montrent les textes des curseurs pendant qu'on en glisse un. */
   private live: ((shown: CarConfig) => void)[] = [];
   /** De quoi revenir sur le dernier geste qui remplace tout. */
-  private undo: { text: string; back: () => void } | null = null;
+  private undo: { text: string; back?: () => void } | null = null;
   private el!: { title: HTMLElement; state: HTMLElement; all: HTMLButtonElement; nav: HTMLElement; body: HTMLElement; view: HTMLElement; sheet: HTMLElement };
 
   constructor(private readonly d: TunerDeps) {}
@@ -202,13 +204,15 @@ export class Tuner {
       const { text, back } = this.undo;
       const line = make_('p', 'undo', body, text);
       line.setAttribute('role', 'status');
-      const b = make_('button', '', line, t('tune.undo'));
-      b.dataset.f = 'undo';
-      b.addEventListener('click', () => {
-        this.undo = null;
-        back();
-        this.draw();
-      });
+      if (back) {
+        const b = make_('button', '', line, t('tune.undo'));
+        b.dataset.f = 'undo';
+        b.addEventListener('click', () => {
+          this.undo = null;
+          back();
+          this.draw();
+        });
+      }
     }
     if (this.page === 'mine') this.mine(body, c, base);
     else {
@@ -398,6 +402,7 @@ export class Tuner {
   // ── Ce qui est changé, et les voitures qu'on garde ──
 
   private mine(body: HTMLElement, c: CarConfig, base: CarConfig): void {
+    this.link(body);
     make_('h3', '', body, t('tune.mine.changed'));
     const changed = SECTION_IDS.flatMap((id) => changedIn(id, c, base));
     if (changed.length === 0) make_('p', 'help', body, t('tune.mine.nothing'));
@@ -454,9 +459,7 @@ export class Tuner {
       const load = make_('button', 'load', li, t('tune.mine.load'));
       load.dataset.f = `load:${s.name}`;
       load.addEventListener('click', () => {
-        const was: SavedCar = { name: '', body: this.d.body(), engine: this.d.engine(), changes: this.d.changes() };
-        this.d.wear(s);
-        this.undo = { text: fill('tune.mine.loaded', { name: s.name }), back: () => this.d.wear(was) };
+        this.undo = { back: this.d.wear(s), text: fill('tune.mine.loaded', { name: s.name }) };
         this.draw();
       });
       const drop = make_('button', 'drop', li, t('tune.mine.delete'));
@@ -473,6 +476,43 @@ export class Tuner {
         this.draw();
       });
     });
+  }
+
+  /** Un lien du simulateur, collé ici : la voiture se monte à la place de celle qu'on regarde. */
+  private link(body: HTMLElement): void {
+    make_('h3', '', body, t('tune.link'));
+    const form = make_('form', 'link', body), field = make_('input', '', form);
+    field.type = 'text';
+    field.inputMode = 'url';
+    field.autocomplete = 'off';
+    field.spellcheck = false;
+    field.dataset.f = 'link';
+    field.placeholder = t('tune.link.name');
+    field.setAttribute('aria-label', t('tune.link.name'));
+    const button = make_('button', '', form, t('tune.mine.load')), help = make_('p', 'help', form, t('tune.link.help'));
+    const see = (): void => {
+      button.disabled = field.value.trim() === '';
+    };
+    field.addEventListener('input', see);
+    see();
+    form.addEventListener('submit', (e) => {
+      e.preventDefault();
+      if (button.disabled) return;
+      const car = readLink(field.value);
+      if (typeof car !== 'string') {
+        this.arrived(this.d.wear(car));
+        return;
+      }
+      help.textContent = t(`tune.link.${car}`);
+      help.setAttribute('role', 'alert');
+    });
+  }
+  /** Une voiture vient d'un lien, et voici de quoi remettre celle d'avant ; ou bien le lien n'en donne pas, et pourquoi. */
+  arrived(by: (() => void) | Refused): void {
+    this.page = 'mine';
+    this.undo = typeof by === 'string' ? { text: t(`tune.link.${by}`) } : { text: fill('tune.link.loaded', { name: vehicleName(this.d.engine(), currentLang()) }), back: by };
+    this.draw();
+    this.el.body.scrollTop = 0;
   }
 
   // ── La fiche ──
