@@ -1,7 +1,7 @@
 // Le parc : chaque véhicule du jeu est un préréglage de Revforge, avec son nom, sa famille, la voiture dont il s'inspire et sa fiche d'origine.
 import presets from '#revforge/presets.json' with { type: 'json' };
 import { CAR_ENGINES, presetOf } from '../../cars/library.ts';
-import { BODY_IDS, type BodyId, type CarPhysics } from '../../cars/physics.ts';
+import { BODY_IDS, ownStyle, type BodyId, type CarPhysics } from '../../cars/physics.ts';
 import drawn from './drawn.json' with { type: 'json' };
 import type { Figures } from './measure.ts';
 import stock from './stock.json' with { type: 'json' };
@@ -36,7 +36,7 @@ export const drawnStock = (id: string): CarPhysics | undefined => DRAWN[id] && {
 
 export const VEHICLES: readonly Vehicle[] = BODY_IDS.flatMap((body) => CAR_ENGINES[body].map((id, k) => {
   const p = LISTED.get(id)!;
-  return { id, body, family: p.category, like: p.inspiredBy, rimInch: p.rimInch, stock: STOCK[id], paint: k };
+  return { id, body, family: p.category, like: p.inspiredBy, rimInch: p.rimInch, stock: STOCK[id], paint: ownStyle(id) === undefined ? k : 0 };
 })).sort((a, b) => FAMILIES.indexOf(a.family) - FAMILIES.indexOf(b.family));
 
 export function vehicleOf(id: string): Vehicle {
@@ -79,5 +79,6 @@ const FRENCH: Readonly<Record<string, string>> = {
   formula_v10: 'Formule 1 V10',
   scooter_50: 'Scooter 50 deux temps',
   sedan_16v: 'Berline 2.0 16V des années 90',
+  sedan_record: 'Berline de record, 500 km/h',
 };
 export const vehicleName = (id: string, lang: 'en' | 'fr'): string => (lang === 'fr' ? FRENCH[id] : undefined) ?? LISTED.get(id)?.name ?? id;

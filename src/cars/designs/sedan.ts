@@ -12,6 +12,7 @@ import { offset, slab, type Panel } from '../body/panel.ts';
 import { wheelCenterOf } from '../cabin/cabin.ts';
 import { box2, dense, doorCut, evenGap, screen, sideWindows } from './common.ts';
 import { discRadius, type BuiltDesign, type Design } from './design.ts';
+import { bonnetVents, bulge, recordParts } from './sedan-record.ts';
 
 /** Un rectangle aux coins ronds, en polygone, dans le sens direct. */
 const rounded = (hx: number, hy: number, r: number, cx = 0, cy = 0, n = 5): [number, number][] =>
@@ -67,8 +68,10 @@ function spoiler(kit: BodyKit): void {
  * sur un coffre court, un pied milieu noir et une custode pleine, des pare-chocs gris à jonc chromé, des feux carrés à deux étages.
  */
 function build(p: CarPhysics, lod: Lod, style = 0): BuiltDesign {
-  // La version sport : l'aileron, et les plastiques couleur carrosserie.
-  const sport = style === 1;
+  // La version sport : l'aileron, et les plastiques couleur carrosserie. Celle de record : tout ce qui accroche l'air est lissé, caréné ou retiré.
+  const sport = style === 1, record = style === 2;
+  /** Sous un pavillon abaissé, les vitres se tassent au-dessus de la ceinture. */
+  const squash = (z: number): number => (record && z > 0.9 ? 0.9 + 0.8 * (z - 0.9) : z);
   const xf = p.front, xr = p.rear, H = p.height;
   const [fa, ra] = p.axleX;
   // Le haut des pare-chocs, devant et derrière ; le bas de leur partie grise.
@@ -79,8 +82,10 @@ function build(p: CarPhysics, lod: Lod, style = 0): BuiltDesign {
   const shoulder: Fn = spline([[xf, 0.58], [fa, 0.64], [0, 0.65], [ra, 0.68], [xr, 0.64]]);
   // Ce que le pare-chocs ajoute à la caisse, selon la hauteur : plat sous le jonc, plein au milieu, une marche sous le gris.
   const pad = (low: number, top: number): Fn => soft([[0.1, -0.004], [low - 0.012, -0.004], [low + 0.002, 0.015], [low + 0.028, 0.029], [(low + top) / 2 - 0.008, 0.036], [top - 0.052, 0.032], [top - 0.024, 0.021], [top, 0.011], [1.2, 0.011]], 0.006);
+  // Sur la version de record, les boudins ne sont plus qu'un galbe, et la tôle descend d'aplomb jusqu'aux jupes.
+  const smooth = record ? 0.35 : 1;
   const padF = pad(lowF, topF), padR = pad(lowR, topR);
-  const flareFoot: Fn = (z) => mix(0.3, 1, ramp(0.2, 0.44, z));
+  const flareFoot: Fn = (z) => (record ? 1 : mix(0.3, 1, ramp(0.2, 0.44, z)));
   /** Le dessus des phares, et le bord du capot. */
   const headTop = (y: number): number => 0.7135 - 0.034 * Math.max(y - 0.36, 0);
   const shape: ShapeSpec = {
@@ -89,28 +94,28 @@ function build(p: CarPhysics, lod: Lod, style = 0): BuiltDesign {
         plan: spline([[xf, 0.852], [1.9, 0.859], [fa, 0.865], [0.5, 0.864], [-0.5, 0.866], [ra, 0.866], [-1.9, 0.86], [xr, 0.842]]),
         shoulder,
         // Les bouts rentrent sous les pare-chocs, le bas de caisse reste droit.
-        tuck: spline([[xf, 0.1], [1.8, 0.095], [fa + 0.35, 0.075], [fa, 0.05], [0, 0.045], [ra, 0.05], [ra - 0.35, 0.08], [xr, 0.1]]),
-        sill: 0.18,
+        tuck: record ? spline([[xf, 0.05], [fa, 0.03], [ra, 0.03], [xr, 0.08]]) : spline([[xf, 0.1], [1.8, 0.095], [fa + 0.35, 0.075], [fa, 0.05], [0, 0.045], [ra, 0.05], [ra - 0.35, 0.08], [xr, 0.1]]),
+        sill: record ? 0.1 : 0.18,
         tuckPow: 2.2,
         // Les flancs se couchent vers le haut, moins à la poupe : elle reste large jusqu'aux feux.
         lean: spline([[xf, 0.026], [1.85, 0.03], [fa, 0.05], [-1.2, 0.052], [-1.9, 0.034], [xr, 0.03]]),
         leanPow: 1.9,
         flares: [
           { x: fa, z: p.wheelZ[0] + 0.055, r: 0.365, width: 0.13, foot: flareFoot },
-          { x: ra, z: p.wheelZ[1] + 0.02, r: 0.345, width: 0.11, foot: flareFoot },
+          { x: ra, z: p.wheelZ[1] + 0.02, r: 0.345, width: record ? 0.17 : 0.11, foot: flareFoot },
         ],
-        rocker: { z: constant(0.325), slope: 0.22, soft: 0.006 },
+        rocker: { z: constant(record ? 0.15 : 0.325), slope: 0.22, soft: 0.006 },
         deck: spline([[xf, 0.655], [2.093, 0.708], [1.972, 0.745], [1.706, 0.815], [1.32, 0.876], [0.968, 0.918], [0.5, 0.94], [-0.5, 0.955], [-1.4, 0.975], [-1.842, 0.994], [-2.0, 0.987], [-2.156, 0.977], [xr, 0.974]]),
         crown: spline([[xf, 0.012], [1.9, 0.028], [fa, 0.055], [0.5, 0.05], [-1.5, 0.045], [xr, 0.022]]),
         // Deux longs plis de capot, qui s'ouvrent vers le pare-brise.
-        crests: [{ y: spline([[xf, 0.42], [fa, 0.56], [0.9, 0.62]]), h: soft([[2.05, 0], [1.8, 0.005], [fa, 0.009], [1.0, 0.004], [0.85, 0]], 0.06), w: constant(0.07) }],
-        nose: soft([[0.16, xf - 0.26], [0.27, xf - 0.16], [0.335, xf - 0.112], [0.37, xf - 0.084], [0.42, xf - 0.048], [0.45, xf - 0.036], [0.58, xf - 0.036], [0.61, xf - 0.04], [0.622, xf - 0.056], [0.715, xf - 0.114], [0.82, xf - 0.24]], 0.009),
+        crests: [{ y: spline([[xf, 0.42], [fa, 0.56], [0.9, 0.62]]), h: soft([[2.05, 0], [1.8, 0.005], [fa, 0.009], [1.0, 0.004], [0.85, 0]], 0.06), w: constant(0.07) }, ...(record ? [{ y: constant(0), h: bulge, w: constant(0.27) }] : [])],
+        nose: soft([...(record ? [[0.1, xf - 0.1], [0.25, xf - 0.075], [0.34, xf - 0.058]] as [number, number][] : [[0.16, xf - 0.26], [0.27, xf - 0.16], [0.335, xf - 0.112], [0.37, xf - 0.084]] as [number, number][]), [0.42, xf - 0.048], [0.45, xf - 0.036], [0.58, xf - 0.036], [0.61, xf - 0.04], [0.622, xf - 0.056], [0.715, xf - 0.114], [0.82, xf - 0.24]], 0.009),
         noseBow: constant(0.248),
         noseBowPow: 1.95,
         tail: soft([[0.16, xr + 0.135], [0.26, xr + 0.132], [0.31, xr + 0.126], [0.36, xr + 0.105], [0.4, xr + 0.083], [0.435, xr + 0.052], [0.46, xr + 0.038], [0.52, xr + 0.036], [0.62, xr + 0.038], [0.636, xr + 0.043], [0.65, xr + 0.064], [0.75, xr + 0.07], [0.86, xr + 0.068], [0.95, xr + 0.058], [1.05, xr + 0.056]], 0.01),
         tailBow: constant(0.17),
         tailBowPow: 2.6,
-        bottom: soft([[xf, 0.27], [xf - 0.45, 0.25], [fa, 0.18], [ra, 0.18], [xr + 0.4, 0.245], [xr, 0.255]], 0.06),
+        bottom: record ? soft([[xf, 0.13], [fa, 0.12], [ra, 0.12], [xr + 0.5, 0.14], [xr, 0.22]], 0.06) : soft([[xf, 0.27], [xf - 0.45, 0.25], [fa, 0.18], [ra, 0.18], [xr + 0.4, 0.245], [xr, 0.255]], 0.06),
         rTop: spline([[xf, 0.06], [1.8, 0.08], [fa, 0.1], [0, 0.09], [-1.5, 0.08], [xr, 0.06]]),
         rNose: spline([[0.2, 0.1], [0.55, 0.085], [0.64, 0.05], [0.7, 0.03], [0.8, 0.03]]),
         // L'arête du coffre est vive, les coins sous elle sont ronds.
@@ -126,8 +131,9 @@ function build(p: CarPhysics, lod: Lod, style = 0): BuiltDesign {
         curve: 0.12,
         roof,
         roofCrown: 0.055,
-        front: { base: [0.968, 0.92], top: [0.265, H - 0.046], bow: 0.17, half: 0.7, sag: 0.034 },
-        back: { base: [-1.842, 0.994], top: [-1.176, H - 0.066], bow: 0.13, half: 0.64, sag: 0.03 },
+        // Sous un pavillon plus bas, les vitres sont plus couchées : aussi bombées, leur prolongement rognerait le toit.
+        front: { base: [0.968, 0.92], top: [0.265, H - 0.046], bow: 0.17, half: 0.7, sag: record ? 0.02 : 0.034 },
+        back: { base: [-1.842, 0.994], top: [-1.176, H - 0.066], bow: 0.13, half: 0.64, sag: record ? 0.01 : 0.03 },
         rCant: 0.075,
         rFront: 0.06,
         rBack: 0.05,
@@ -141,7 +147,7 @@ function build(p: CarPhysics, lod: Lod, style = 0): BuiltDesign {
         const d = front ? Math.hypot(x - fa, Math.max(z - p.wheelZ[0] - 0.055, 0)) : Math.hypot(x - ra, Math.max(z - p.wheelZ[1] - 0.02, 0));
         const near = front ? 0.385 : 0.37, top = front ? topF : topR;
         const out = ramp(near, near + 0.09, d) * mix(0.62, 1, front ? ramp(1.84, 2.08, x) : ramp(-1.86, -2.08, x));
-        return f - out * (front ? padF : padR)(z) * ramp(top + 0.006, top - 0.003, z);
+        return f - out * smooth * (front ? padF : padR)(z) * ramp(top + 0.006, top - 0.003, z);
       },
     };
   // Le bord du capot passe au ras des phares : là où la tôle est à la hauteur de leur dessus.
@@ -166,7 +172,7 @@ function build(p: CarPhysics, lod: Lod, style = 0): BuiltDesign {
       // Le bord du coffre suit l'arête de la poupe.
       frontEdge: bonnetEdge,
       rearEdge: (y) => xr + 0.082 + 0.17 * (y / (p.width / 2)) ** 2.6,
-      bottom: soft([[xf, 0.282], [xf - 0.45, 0.262], [fa, 0.19], [ra, 0.19], [xr + 0.4, 0.257], [xr, 0.267]], 0.06),
+      bottom: record ? soft([[xf, 0.142], [fa, 0.132], [ra, 0.132], [xr + 0.5, 0.152], [xr, 0.232]], 0.06) : soft([[xf, 0.282], [xf - 0.45, 0.262], [fa, 0.19], [ra, 0.19], [xr + 0.4, 0.257], [xr, 0.267]], 0.06),
       rows: [constant(0.3), constant(0.332), constant(0.43), constant(0.51), constant(0.6), constant(0.609), constant(0.632), constant(0.641)],
       frontRows: [constant(0.33), constant(lowF - 0.011), constant(lowF + 0.004), constant(0.475), constant(0.545), constant(topF - 0.024), constant(topF - 0.003), constant(topF + 0.006), constant(0.625), constant(0.7)],
       rearRows: [constant(0.33), constant(lowR - 0.011), constant(lowR + 0.004), constant(0.49), constant(0.575), constant(topR - 0.026), constant(topR - 0.003), constant(topR + 0.006), constant(0.656), constant(0.797)],
@@ -175,7 +181,7 @@ function build(p: CarPhysics, lod: Lod, style = 0): BuiltDesign {
     },
     lod,
     1,
-    [0.035, 0],
+    [record ? 0.012 : 0.035, 0],
   );
   const rubber: Look = { color: 0x0e0f11, rough: 0.82, metal: 0 };
   // Le gris grené des pare-chocs et des baguettes.
@@ -187,6 +193,13 @@ function build(p: CarPhysics, lod: Lod, style = 0): BuiltDesign {
   const greyF: Field = (x, _y, z) => smax(smax(z - topF + 0.002, lowF - z, 0.01), 1.655 + 0.27 * (topF - z) - x, 0.018);
   const greyR: Field = (x, _y, z) => smax(smax(z - topR + 0.002, lowR - z, 0.01), x - (-1.75 - 0.45 * (topR - z)), 0.018);
   /** Un plastique de bas de caisse : gris, ou peint sur la version sport. */
+  /** Une tôle peinte ; sur la version de record, le bas est de la seconde teinte, sous une ligne qui monte vers l'arrière. */
+  const panel = (g: Panel): void => {
+    if (!record) return kit.paint(g);
+    const [low, high] = kit.split(g, (x, _y, z) => z - 0.335 - 0.02 * (fa - x), 0);
+    if (low.t.length > 0) kit.paint(low, { accent: true });
+    kit.paint(high);
+  };
   const plastic = (g: Panel, h = 0, round = 0.002): void => {
     if (!sport) kit.trim(g, grained, h, round);
     else if (h > 0 && lod === 0) kit.out.paint.addBoth(slab(g, h, round), { color: 0xffffff, rough: 0.4, metal: 0 });
@@ -196,6 +209,10 @@ function build(p: CarPhysics, lod: Lod, style = 0): BuiltDesign {
   const bumper = (g: Panel, front: boolean, dress: (skirt: Panel) => Panel = (k) => k): Panel => {
     const top = front ? topF : topR;
     const [low, above] = kit.split(g, (x, _y, z) => Math.max(z - top - 0.002, front ? fa - x : x - ra), 0.0016);
+    if (record) {
+      panel(dress(low));
+      return above;
+    }
     // Le coin où finit le gris, plus petit qu'une maille : resserré, il ne laisse pas de trou.
     const knife = front ? greyF : greyR, xe = front ? 1.66 : -1.757;
     const corner: Field = (x, _y, z) => Math.hypot(x - xe, z - top + 0.012) - 0.03;
@@ -211,7 +228,7 @@ function build(p: CarPhysics, lod: Lod, style = 0): BuiltDesign {
 
   // ── Le flanc ──
   let side = kit.side();
-  const dloPoly = polygon([[0.845, 0.84], [0.575, 1.066], [0.3, 1.235], [0.15, 1.33], [0.0, 1.42], [-0.72, 1.42], [-0.83, 1.29], [-1.275, 0.94], [-1.275, 0.84]], 0.012);
+  const dloPoly = polygon(([[0.845, 0.84], [0.575, 1.066], [0.3, 1.235], [0.15, 1.33], [0.0, 1.42], [-0.72, 1.42], [-0.83, 1.29], [-1.275, 0.94], [-1.275, 0.84]] as const).map(([x, z]): [number, number] => [x, squash(z)]), 0.012);
   const dlo: Field = (x, _y, z) => smax(smax(belt(x) - z, z - (kit.edgeZ(x) - 0.034), 0.03), dloPoly(x, z), 0.02);
   side = sideWindows(kit, side, dlo, {
     frame: 0.011, look: rubber, postLook: rubber, recess: 0.006,
@@ -225,8 +242,9 @@ function build(p: CarPhysics, lod: Lod, style = 0): BuiltDesign {
   // Les baguettes : grises, un jonc dessus, biseautées à leurs bouts.
   const gapAt = (z: number): number => -0.2 - 0.17 * Math.max(z - 0.6, 0) ** 1.15 - 0.09 * Math.max(0.6 - z, 0);
   const strip: Field = (x, _y, z) => smax(Math.abs(z - 0.561) - 0.05, Math.max(x - 0.985 + 0.35 * (0.611 - z), -1.152 + 0.62 * (0.611 - z) - x), 0.008);
-  const [rubAll, s1] = kit.split(side, strip, 0.0006);
-  for (const [a, b] of [[gapAt(0.56) - 0.006, -3], [0.868, gapAt(0.56) + 0.006], [3, 0.874]] as const) {
+  // Rien ne dépasse du flanc de la version de record.
+  const [rubAll, s1] = record ? [undefined, side] : kit.split(side, strip, 0.0006);
+  if (rubAll) for (const [a, b] of [[gapAt(0.56) - 0.006, -3], [0.868, gapAt(0.56) + 0.006], [3, 0.874]] as const) {
     const rub = kit.keep(rubAll, (x) => Math.max(x - a, b - x));
     const inlay: Field = (x, _y, z) => Math.max(Math.abs(z - 0.592) - 0.0105, x - Math.min(a - 0.02, 0.835), Math.max(b + 0.02, -1.1) - x);
     const [jonc, pad] = kit.split(rub, inlay, 0.0002);
@@ -237,7 +255,7 @@ function build(p: CarPhysics, lod: Lod, style = 0): BuiltDesign {
   // Les portes : l'avant descend droit, l'arrière suit le montant puis le passage de roue.
   const top: Fn = (x) => kit.edgeZ(x) - 0.01;
   const doorF = doorCut(kit, (z) => 0.882 - 0.35 * Math.max(0.5 - z, 0) ** 1.1 - 0.35 * Math.max(z - 0.86, 0), (z) => gapAt(z) + 0.002, 0.337, { r: 0.03, top });
-  const rearLine: Fn = spline([[0.3, -1.05], [0.45, -1.095], [0.587, -1.186], [0.655, -1.325], [0.74, -1.352], [0.86, -1.36], [0.986, -1.325], [1.15, -1.105], [1.34, -0.83]]);
+  const rearLine: Fn = spline([[0.3, -1.05], [0.45, -1.095], [0.587, -1.186], [0.655, -1.325], [0.74, -1.352], [0.86, -1.36], [0.986, -1.325], [1.15, -1.105], [1.34, -0.83]].map(([z, x]): [number, number] => [squash(z), x]));
   const doorR = doorCut(kit, (z) => gapAt(z) - 0.002, (z) => rearLine(z), 0.337, { r: 0.03, top, arch: 1, gap: 0.05 });
   const [d1, r1] = kit.split(side, evenGap(kit, doorF), 0.0022);
   const [d2, r2] = kit.split(r1, evenGap(kit, doorR), 0.0022);
@@ -246,12 +264,17 @@ function build(p: CarPhysics, lod: Lod, style = 0): BuiltDesign {
   // Les poignées : une platine noire aux coins ronds, sa niche, et la palette qui la coiffe.
   for (const [x, z] of [[-0.05, 0.765], [-1.19, 0.778]] as const) {
     const m = frame(kit.onSide(x, z));
+    if (record) {
+      // Affleurantes : il n'en reste que le contour.
+      kit.out.trim.addBoth(prism(rounded(0.06, 0.016, 0.012), 0.0012, 0.0006), LOOK.darkAlloy, { m });
+      continue;
+    }
     kit.out.trim.addBoth(prism(rounded(0.104, 0.038, 0.018), 0.004, 0.0015), rubber, { m });
     if (lod >= 2) continue;
     kit.out.trim.addBoth(prism(rounded(0.078, 0.022, 0.012, 0, -0.01), 0.0046), LOOK.cavity, { m });
     kit.out.trim.addBoth(prism(rounded(0.08, 0.013, 0.008, 0, 0.011), 0.013, 0.004), rubber, { m });
   }
-  for (const g of [d1, d2]) kit.paint(g);
+  for (const g of [d1, d2]) panel(g);
   // La trappe à essence, sur l'aile droite seulement : son jour, au ras de la tôle.
   if (lod <= 1) {
     const flap = rounded(0.093, 0.049, 0.022);
@@ -259,8 +282,10 @@ function build(p: CarPhysics, lod: Lod, style = 0): BuiltDesign {
     kit.out.trim.add(mirrored(tube(kit.trace(ring, 0.001), 0.0021, 5)), LOOK.cavity);
   }
   // Le répétiteur, sur l'aile.
-  const rep = [1.006, 1.02, 1.036, 1.052, 1.066].map((x) => kit.onSide(x, 0.712));
-  kit.out.trim.addBoth(blade(rep, [[-0.002, -0.014], [0.005, -0.013], [0.007, 0], [0.005, 0.013], [-0.002, 0.014]]), { color: 0xd8660a, rough: 0.14, metal: 0.2, glow: GLOW.indicator });
+  if (!record) {
+    const rep = [1.006, 1.02, 1.036, 1.052, 1.066].map((x) => kit.onSide(x, 0.712));
+    kit.out.trim.addBoth(blade(rep, [[-0.002, -0.014], [0.005, -0.013], [0.007, 0], [0.005, 0.013], [-0.002, 0.014]]), { color: 0xd8660a, rough: 0.14, metal: 0.2, glow: GLOW.indicator });
+  }
 
   // ── L'avant : deux phares larges qui finissent en clignotant, une calandre à trois lames entre eux ──
   const E = (y: number, z: number) => kit.onEnd(y, z, 1);
@@ -275,6 +300,8 @@ function build(p: CarPhysics, lod: Lod, style = 0): BuiltDesign {
   let nose = bumper(kit.refine(kit.nose(), beam, winker, (_x, y, z) => mouth(y, z)), true, (skirt) => {
     const low = box2(0, 0.365, 0.43, 0.033, 0.01), fog = box2(0.605, 0.367, 0.078, 0.032, 0.012);
     const g = grille(kit, kit.refine(skirt, (_x, y, z) => low(y, z), (_x, y, z) => fog(y, z)), (_x, y, z) => low(y, z), { depth: 0.04, lines: rowsOf(-0.003, 0.45, 0.349, 0.385, 0.018), spot: E, look: rubber, bar: [0.006, 0.012], recess: 0.006 });
+    // À la place des antibrouillards, l'air des freins.
+    if (record) return grille(kit, g, (_x, y, z) => fog(y, z), { depth: 0.06, lines: [], spot: E, look: rubber, bar: [0.006, 0.012], recess: 0.006 });
     return lamp(kit, g, (_x, y, z) => fog(y, z), { depth: 0.03, rim: 0.005, bezel: clear });
   });
   /** Une optique à cheval sur la nappe du bout et celle du flanc. */
@@ -301,9 +328,10 @@ function build(p: CarPhysics, lod: Lod, style = 0): BuiltDesign {
     }
   });
   nose = across(nose, winker, { depth: 0.045, rim: 0.004, bezel: clear }, 1, (g) => lightPanel(kit, g, 0.022, 0xe2e3e0, GLOW.indicator));
-  nose = grille(kit, nose, (_x, y, z) => mouth(y, z), { depth: 0.06, lines: rowsOf(-0.003, 0.37, 0.65, 0.672, 0.02), spot: E, bar: [0.01, 0.03], recess: 0.012 });
+  // La calandre de la version de record est close : tout l'air entre par le bas.
+  if (!record) nose = grille(kit, nose, (_x, y, z) => mouth(y, z), { depth: 0.06, lines: rowsOf(-0.003, 0.37, 0.65, 0.672, 0.02), spot: E, bar: [0.01, 0.03], recess: 0.012 });
   kit.paint(nose);
-  plate(kit, [E(0, 0.505).p[0] + 0.006, 0, 0.5], [1, 0, 0.02], 0.5, 0.108);
+  if (!record) plate(kit, [E(0, 0.505).p[0] + 0.006, 0, 0.5], [1, 0, 0.02], 0.5, 0.108);
 
   // ── L'arrière ──
   const T = (y: number, z: number) => kit.onEnd(y, z, -1);
@@ -327,19 +355,21 @@ function build(p: CarPhysics, lod: Lod, style = 0): BuiltDesign {
   let skin = across(bumper(kit.refine(kit.tail(), inner, outer, (_x, y, z) => niche(y, z)), false), outer, tailLamp(0x433a37), -1, floors(GLOW.stop, GLOW.indicator, 0x6b5a54));
   skin = across(skin, inner, tailLamp(0x4a4340), -1, floors(GLOW.tail, GLOW.reverse, 0x8a817c));
   const hatch: Field = (_x, y, z) => y - (z > lampTop - 0.004 ? 0.735 + 0.05 * (z - lampTop) : seam);
-  const [mid, t1] = kit.split(skin, (_x, y, z) => niche(y, z), 0.0008);
-  // Le logement de la plaque, peint comme le reste ; ses bords restent dans l'ombre.
-  kit.paint(offset(mid, -0.022));
-  kit.pocket(skin, (_x, y, z) => niche(y, z), 0.022, rubber);
-  skin = t1;
-  plate(kit, [T(0, 0.765).p[0] + 0.012, 0, 0.765], [-1, 0, 0.03], 0.5, 0.108);
+  if (!record) {
+    const [mid, t1] = kit.split(skin, (_x, y, z) => niche(y, z), 0.0008);
+    // Le logement de la plaque, peint comme le reste ; ses bords restent dans l'ombre.
+    kit.paint(offset(mid, -0.022));
+    kit.pocket(skin, (_x, y, z) => niche(y, z), 0.022, rubber);
+    skin = t1;
+    plate(kit, [T(0, 0.765).p[0] + 0.012, 0, 0.765], [-1, 0, 0.03], 0.5, 0.108);
+  }
   const [back, corners] = kit.split(skin, hatch, 0.002);
   // Le troisième feu de stop de la version sport : une barre rouge sur le hayon, sous la lame.
   const bar = box2(0, 0.926, 0.14, 0.0095, 0.006);
   const hatchBack = sport ? kit.refine(back, (_x, y, z) => bar(y, z)) : back;
   const lid = sport ? lamp(kit, hatchBack, (_x, y, z) => bar(y, z), { depth: 0.012, rim: 0.002, bezel: { color: 0x1d0a0a, rough: 0.35, metal: 0.2 }, lens: redGlass, far: redFar }) : hatchBack;
   if (sport && lod <= 1) lightPanel(kit, kit.keep(hatchBack, (_x, y, z) => bar(y, z) + 0.002), 0.008, 0xc8090f, GLOW.stop);
-  for (const g of [lid, corners, wings]) kit.paint(g);
+  for (const g of [lid, corners, wings]) panel(g);
 
   // ── Le dessus ──
   const cowl: Fn = (y) => 0.972 - 0.165 * (y / 0.7) ** 2;
@@ -348,35 +378,39 @@ function build(p: CarPhysics, lod: Lod, style = 0): BuiltDesign {
   const glassEnd: Fn = (y) => -1.85 + 0.125 * (y / 0.64) ** 2;
   const bonnet: Fn = (y) => kit.lines.frontEdge(y) - (lod <= 1 ? 0.0045 : 0);
   if (lod <= 1) kit.trim(kit.top((y) => kit.lines.frontEdge(y) + 0.012, (y) => bonnet(y) - 0.02), LOOK.cavity, -0.007);
-  kit.paint(kit.top(bonnet, (y) => cowl(y) + 0.06, 0.0025));
+  const lidF = kit.top(bonnet, (y) => cowl(y) + 0.06, 0.0025);
+  kit.paint(record ? bonnetVents(kit, lidF) : lidF);
   kit.trim(kit.top((y) => cowl(y) + 0.06, (y) => cowl(y) - 0.006, 0.0025), rubber, -0.005);
   screen(kit, (y) => cowl(y) - 0.006, header, 0.02, 0.006);
   kit.paint(kit.top((y) => header(y) - 0.004, (y) => roofEnd(y) + 0.004, 0.004));
   screen(kit, roofEnd, (y) => glassEnd(y) + 0.003, 0.03, 0.006);
   kit.paint(kit.top((y) => glassEnd(y) - 0.003, kit.lines.rearEdge, 0.0025));
-  wipers(kit, cowl, 0.6);
-  // L'essuie-glace de la lunette, couché à son pied, et l'antenne au bord du toit.
-  wiper(kit, [-1.865, 0.2], [-1.79, -0.13], [[-1.795, 0.06], [-1.785, -0.34]]);
-  if (lod <= 1) {
-    const a = kit.onTop(0.2, 0);
-    kit.out.trim.add(cylinder([a.p[0], 0, a.p[2] - 0.004], [a.p[0] - 0.03, 0, a.p[2] + 0.02], 0.011, 10), LOOK.blackPlastic);
-    kit.out.trim.add(cylinder([a.p[0] - 0.02, 0, a.p[2] + 0.012], [a.p[0] - 0.36, 0, a.p[2] + 0.27], 0.0028, 6), LOOK.blackPlastic);
+  if (!record) {
+    wipers(kit, cowl, 0.6);
+    // L'essuie-glace de la lunette, couché à son pied, et l'antenne au bord du toit.
+    wiper(kit, [-1.865, 0.2], [-1.79, -0.13], [[-1.795, 0.06], [-1.785, -0.34]]);
+    if (lod <= 1) {
+      const a = kit.onTop(0.2, 0);
+      kit.out.trim.add(cylinder([a.p[0], 0, a.p[2] - 0.004], [a.p[0] - 0.03, 0, a.p[2] + 0.02], 0.011, 10), LOOK.blackPlastic);
+      kit.out.trim.add(cylinder([a.p[0] - 0.02, 0, a.p[2] + 0.012], [a.p[0] - 0.36, 0, a.p[2] + 0.27], 0.0028, 6), LOOK.blackPlastic);
+    }
+    doorMirror(kit, { x: 0.65, z: 0.93, out: 0.125, up: 0.06, back: 0.035, cap: sport ? 'paint' : 'inset', look: LOOK.blackPlastic, size: [0.07, 0.098, 0.068], square: 0.55, stalk: 0.024 });
   }
-  doorMirror(kit, { x: 0.65, z: 0.93, out: 0.125, up: 0.06, back: 0.035, cap: sport ? 'paint' : 'inset', look: LOOK.blackPlastic, size: [0.07, 0.098, 0.068], square: 0.55, stalk: 0.024 });
   if (sport) spoiler(kit);
+  if (record) recordParts(kit);
   kit.wheelhouses();
 
   const wheelCenter = wheelCenterOf(p.seat, 0.5, 0.38);
   const wheel = (a: 0 | 1) => ({
-    radius: p.tyreRadius[a], width: p.tyreWidth[a], rim: p.rimRadius[a], style: 'star' as const, face: { color: 0xc3c6c8, rough: 0.34, metal: 0.45 }, body: { color: 0x3a3c40, rough: 0.5, metal: 0.6 },
-    bolts: 4, et: 0.025, dish: 0.004, tread: 'road' as const, disc: { radius: discRadius(p.rimRadius[a], a === 0 ? 0.74 : 0.62), thickness: a === 0 ? 0.022 : 0.01, drilled: false, slotted: false, vented: a === 0 }, cap: { color: 0xb4b7b9, rough: 0.38, metal: 0.45 },
+    radius: p.tyreRadius[a], width: p.tyreWidth[a], rim: p.rimRadius[a], style: record ? 'moon' as const : 'star' as const, face: record ? { color: 0xa4a8ab, rough: 0.27, metal: 0.85 } : { color: 0xc3c6c8, rough: 0.34, metal: 0.45 }, body: { color: 0x3a3c40, rough: 0.5, metal: 0.6 },
+    bolts: 4, et: 0.025, dish: 0.004, tread: record ? 'sport' as const : 'road' as const, disc: { radius: discRadius(p.rimRadius[a], a === 0 ? 0.74 : 0.62), thickness: a === 0 ? 0.022 : 0.01, drilled: false, slotted: false, vented: a === 0 }, cap: { color: 0xb4b7b9, rough: 0.38, metal: 0.45 },
   });
   return {
     kit,
     cabin: {
-      seats: 'comfort', rear: 'bench', rearX: -0.83, rearZ: -0.045, main: { color: 0x3b3f47, rough: 0.95, metal: 0, ao: 0.85 }, second: { color: 0x2b2e34, rough: 0.9, metal: 0, ao: 0.8 }, headliner: { color: 0xa9aaa8, rough: 0.95, metal: 0, ao: 0.7 },
+      seats: record ? 'bucket' : 'comfort', rear: record ? 'none' : 'bench', rearX: -0.83, rearZ: -0.045, main: { color: 0x3b3f47, rough: 0.95, metal: 0, ao: 0.85 }, second: { color: 0x2b2e34, rough: 0.9, metal: 0, ao: 0.8 }, headliner: { color: 0xa9aaa8, rough: 0.95, metal: 0, ao: 0.7 },
       accent: { color: 0x1f2125, rough: 0.6, metal: 0 }, cowlX: cowl(0), cowl, backX: -1.62, belt, dlo, floorZ: 0.215, dashTop: 0.92, dashStyle: 'modern', wheel: 'round', wheelRadius: 0.19, columnTilt: 0.42, wheelCenter,
-      roof: [header, roofEnd], driver: { suit: 0x2b3a55, helmet: 0xe6e4dd },
+      roof: [header, roofEnd], driver: record ? { suit: 0x1b1d20, helmet: 0xd8dadb } : { suit: 0x2b3a55, helmet: 0xe6e4dd },
     },
     chassis: {
       wheels: [wheel(0), wheel(1)], look: { caliper: LOOK.castIron, spring: { color: 0x1c1d20, rough: 0.4, metal: 0.3 }, arm: LOOK.darkSteel, damper: { color: 0x3a3c3f, rough: 0.4, metal: 0.4 } },
@@ -389,7 +423,7 @@ function build(p: CarPhysics, lod: Lod, style = 0): BuiltDesign {
 export const sedan: Design = {
   name: 'Berline',
   build,
-  styles: ['plain', 'sport'],
+  styles: ['plain', 'sport', 'record'],
   paints: [
     { name: 'bleu-nuit', color: 0x10204e, metal: 0.45, flake: 0.7 },
     { name: 'vert', color: 0x0d3a38, metal: 0.45, flake: 0.8 },
@@ -398,4 +432,13 @@ export const sedan: Design = {
     { name: 'argent', color: 0x9aa0a3, metal: 0.8, flake: 1 },
     { name: 'blanc', color: 0xe2e3e0, metal: 0, flake: 0 },
   ],
+  ownPaints: {
+    record: [
+      { name: 'aluminium', color: 0xa6abae, metal: 0.85, flake: 0.6, accent: 0xc23a14 },
+      { name: 'sel', color: 0xe6e7e3, metal: 0, flake: 0, accent: 0x1c1f23 },
+      { name: 'petrole', color: 0x0e3946, metal: 0.45, flake: 0.8, accent: 0xe2a22c },
+      { name: 'graphite', color: 0x23262a, metal: 0.5, flake: 0.8, accent: 0xd8dad8 },
+      { name: 'rouge', color: 0x8e1013, metal: 0.2, flake: 0.4, accent: 0xe6e3da },
+    ],
+  },
 };

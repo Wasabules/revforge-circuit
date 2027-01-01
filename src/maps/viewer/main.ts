@@ -3,7 +3,7 @@
 import * as THREE from 'three';
 import { GROUNDS, type GroundName } from '#revforge';
 import wasmUrl from '#revforge/revforge.wasm?url';
-import { BODY_IDS, CAR_PRESETS, CarModel, DESIGNS, Garage, loadLibrary, physicsFor, poseState, styled, type BodyId } from '../../cars/index.ts';
+import { BODY_IDS, CAR_PRESETS, CarModel, Garage, loadLibrary, paintsOf, physicsFor, poseState, styled, type BodyId } from '../../cars/index.ts';
 import type { Lod } from '../../cars/body/kit.ts';
 import type { V3 } from '../../cars/kit/vec.ts';
 import { MAPS, MAP_NAMES, mapEntry, type GameMap, type GroundSample, type MapScene, type MapSceneOptions, type ShadowLevel } from '../index.ts';
@@ -81,7 +81,7 @@ async function parkCar(body: BodyId): Promise<void> {
   const vehicle = library.createVehicle({ preset: CAR_PRESETS[body] });
   const physics = physicsFor(library, vehicle, CAR_PRESETS[body]);
   vehicle.destroy();
-  car = new CarModel(styled(physics, Number(q.get('style') ?? 0)), new Garage(), { paint: DESIGNS[body].paints[Number(q.get('teinte') ?? 0)], lod: Number(q.get('detail') ?? 1) as Lod });
+  car = new CarModel(styled(physics, Number(q.get('style') ?? 0)), new Garage(), { paint: paintsOf(body, Number(q.get('style') ?? 0))[Number(q.get('teinte') ?? 0)], lod: Number(q.get('detail') ?? 1) as Lod });
 }
 /** Pose la voiture au sol, dans ce cap, à plat sur la pente. */
 function placeCar(x: number, y: number, heading: number): void {

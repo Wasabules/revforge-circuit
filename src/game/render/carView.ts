@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import type { Lod } from '../../cars/body/kit.ts';
 import { CarModel } from '../../cars/car.ts';
-import { DESIGNS } from '../../cars/designs/index.ts';
+import { paintsOf } from '../../cars/designs/index.ts';
 import type { PaintSpec } from '../../cars/materials.ts';
 import { perchOf } from '../../cars/open/index.ts';
 import { seated, type Perch } from '../../cars/open/rider.ts';
@@ -52,7 +52,7 @@ export class CarView {
   }
 
   paints(): readonly PaintSpec[] {
-    return DESIGNS[this.physics.body].paints;
+    return paintsOf(this.physics.body, this.physics.style);
   }
 
   update(a: Float64Array, k: number, dt: number): void {

@@ -114,7 +114,8 @@ describe.each(SHELLS)('%s', (_name, id, style) => {
       }
     }
     expect(x1 - x0).toBeGreaterThan(p.length - 0.03);
-    expect(x1 - x0).toBeLessThan(p.length + 0.03);
+    // La tablette et le parachute de la berline de record dépassent derrière : la caisse, elle, garde sa longueur.
+    expect(x1 - x0).toBeLessThan(p.length + (CLOSED_DESIGNS[id].styles?.[style] === 'record' ? 0.21 : 0.03));
     expect(2 * y1).toBeGreaterThan(p.width - 0.03);
     expect(2 * y1).toBeLessThan(p.width + 0.03);
     const { kit } = CLOSED_DESIGNS[id].build(p, 3, style);

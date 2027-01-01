@@ -13,7 +13,7 @@ export interface BuiltDesign {
   platform: PlatformSpec;
 }
 /** Les carrosseries d'un dessin qui en a plusieurs. */
-export type StyleId = 'plain' | 'sport';
+export type StyleId = 'plain' | 'sport' | 'record';
 export interface Design {
   /** Le nom du dessin, propre à la démo. */
   name: string;
@@ -21,6 +21,8 @@ export interface Design {
   build: (p: CarPhysics, lod: Lod, style?: number) => BuiltDesign;
   styles?: readonly StyleId[];
   paints: PaintSpec[];
+  /** Les teintes d'une carrosserie qui a les siennes. */
+  ownPaints?: Partial<Record<StyleId, PaintSpec[]>>;
 }
 
 /** Le diamètre de disque que la jante laisse loger avec son étrier (m, rayon). */

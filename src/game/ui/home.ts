@@ -2,8 +2,8 @@
 // se construisent pendant qu'on choisit : le départ est prêt.
 import type * as THREE from 'three';
 import type { Revforge } from '#revforge';
-import { styled, type BodyId, type CarPhysics } from '../../cars/physics.ts';
-import { DESIGNS } from '../../cars/designs/index.ts';
+import { ownStyle, styled, type BodyId, type CarPhysics } from '../../cars/physics.ts';
+import { DESIGNS, paintsOf } from '../../cars/designs/index.ts';
 import type { PaintSpec } from '../../cars/materials.ts';
 import { engineFor, presetOf } from '../../cars/library.ts';
 import { SECTION_IDS, baseOf, carKey, changedIn, configOf, isTuned, type CarConfig, type Changes } from '../../cars/tuning.ts';
@@ -175,15 +175,15 @@ export class Home {
   private get figures(): Figures | 'failed' | undefined {
     return this.failed.has(this.key) ? 'failed' : this.bench.figures(this.engine, this.changes);
   }
-  private paints(body: BodyId = this.o.body): readonly PaintSpec[] {
-    return DESIGNS[body].paints;
+  private paints(body: BodyId = this.o.body, engine = this.engine): readonly PaintSpec[] {
+    return paintsOf(body, ownStyle(engine));
   }
   private get paint(): PaintSpec {
     return this.paints()[this.o.paint % this.paints().length];
   }
   /** La teinte qu'on a donnée à ce véhicule, ou la sienne. */
   private paintOf(v: Vehicle): number {
-    return (this.o.paints[v.id] ?? v.paint) % this.paints(v.body).length;
+    return (this.o.paints[v.id] ?? v.paint) % this.paints(v.body, v.id).length;
   }
 
   /** La physique d'une voiture ; des réglages gardés que la bibliothèque refuserait s'oublient, et la voiture reste d'origine. */
@@ -459,11 +459,13 @@ export class Home {
       b.setAttribute('aria-label', `${t('paint')} ${k + 1}`);
     });
     const { styles } = DESIGNS[v.body];
-    if (styles) {
+    if (styles && ownStyle(v.id) === undefined) {
       const shells = add('div', 'seg', row);
       shells.setAttribute('role', 'group');
       shells.setAttribute('aria-label', t('style'));
       styles.forEach((id, k) => {
+        // Une carrosserie réservée à un préréglage ne se choisit pas.
+        if (id === 'record') return;
         const b = button('', shells, t(`style.${id}`), () => {
           this.o.styles[v.id] = k;
           for (const x of shells.querySelectorAll('button')) x.setAttribute('aria-pressed', String(x === b));

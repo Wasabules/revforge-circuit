@@ -2,8 +2,8 @@
 import * as THREE from 'three';
 import type { Revforge } from '#revforge';
 import { CAR_PRESETS, engineFor, readPhysics } from '../cars/library.ts';
-import { DESIGNS } from '../cars/designs/index.ts';
-import { hasPedal, isTwoWheeler, styled, type BodyId, type CarPhysics } from '../cars/physics.ts';
+import { DESIGNS, paintsOf } from '../cars/designs/index.ts';
+import { hasPedal, isTwoWheeler, ownStyle, styled, type BodyId, type CarPhysics } from '../cars/physics.ts';
 import { carKey, isTuned, type Changes } from '../cars/tuning.ts';
 import { detailTexture, noiseTexture } from '../maps/scene/textures.ts';
 import type { GameMap, GroundSample, MapScene } from '../maps/types.ts';
@@ -55,7 +55,7 @@ export interface RaceOptions {
 
 /** La carrosserie de la voiture du joueur, parmi celles de son dessin. */
 export const styleOf = (o: RaceOptions, body = o.body, engine = engineFor(body, o.engines[body])): number => {
-  const k = o.styles[engine] ?? 0;
+  const k = ownStyle(engine) ?? o.styles[engine] ?? 0;
   return DESIGNS[body].styles?.[k] ? k : 0;
 };
 
@@ -225,7 +225,7 @@ export class Session {
     const statics = new Statics(this.map);
     this.rig = new CameraRig(this.camera, this.map, statics, this.physics[0]);
     setups.forEach((c, k) => {
-      const paints = DESIGNS[c.body].paints;
+      const paints = paintsOf(c.body, this.physics[k].style);
       const view = new CarView(this.physics[k], garage, paints[(c.paint ?? 0) % paints.length], k === 0 ? 0 : 1, 2);
       scene.add(view.model.root);
       this.cars.push(view);

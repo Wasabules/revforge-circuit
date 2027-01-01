@@ -6,7 +6,7 @@ import type { Lod } from './body/kit.ts';
 import { buildCabin } from './cabin/cabin.ts';
 import { buildChassis, columnFrame, type Chassis } from './chassis/build.ts';
 import { buildPlatform } from './chassis/platform.ts';
-import { CLOSED_DESIGNS, DESIGNS } from './designs/index.ts';
+import { CLOSED_DESIGNS, paintsOf } from './designs/index.ts';
 import { GLOW, GLOWS, Soup } from './kit/soup.ts';
 import { blurMaterial, glassMaterial, lensMaterial, paintMaterial, universalMaterial, type PaintSpec } from './materials.ts';
 import { OPEN_DESIGNS } from './open/index.ts';
@@ -243,7 +243,7 @@ export class CarModel {
     private readonly options: CarOptions = {},
   ) {
     this.state = restState(physics);
-    const paint = options.paint ?? DESIGNS[physics.body].paints[0];
+    const paint = options.paint ?? paintsOf(physics.body, physics.style)[0];
     this.materials = {
       paint: paintMaterial(0xffffff, 0, 0),
       accent: paintMaterial(0xffffff, 0, 0),
