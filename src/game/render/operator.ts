@@ -26,6 +26,8 @@ export interface Spot {
   off: number;
   /** La part de route vue de là. */
   seen: number;
+  /** Dans la roche dessinée : on n'y filme pas. Absent, pas encore regardé. */
+  buried?: boolean;
 }
 
 /**

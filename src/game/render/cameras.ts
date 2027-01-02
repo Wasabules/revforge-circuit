@@ -8,6 +8,7 @@ import { clamp } from '../physics/linear.ts';
 import type { Statics } from '../physics/statics.ts';
 import { groundSample } from '../physics/wheelGround.ts';
 import { CAR, WHEEL, carAt, wheelAt } from '../sim/protocol.ts';
+import type { Scenery } from './scenery.ts';
 import { Operator, seeded, type Spot, type Subject } from './operator.ts';
 
 export const CAMERAS = ['chase', 'hood', 'cabin', 'trackside', 'drone', 'suspension'] as const;
@@ -69,6 +70,8 @@ export class CameraRig {
   private readonly dronePosition = new THREE.Vector3();
   /** Le bord de piste : où filmer, d'où l'on filme, et qui tient la caméra. Une autre graine, d'autres prises. */
   seed = 1;
+  /** Le décor dessiné, où la caméra ne doit ni entrer ni se cacher. Absent, on ne connaît que le sol et les murs de la physique. */
+  scenery: Scenery | null = null;
   private readonly stations: Station[] = [];
   private readonly lineAlong: number[] = [];
   private station = -1;
@@ -170,6 +173,15 @@ export class CameraRig {
     return this.sees(s.x, -s.z, s.y, c.x, -c.z, c.y + 0.3);
   }
 
+  private isBuried(w: Spot): boolean {
+    return (w.buried ??= this.scenery?.inside(w.x, w.y, w.z) ?? false);
+  }
+  /** Une place hors de la roche dessinée, d'où rien de dessiné ne cache la voiture, maintenant et dans une seconde. */
+  private inTheOpen(w: Spot, c: Subject, soon: V3 | undefined): boolean {
+    if (!this.scenery) return true;
+    return !this.isBuried(w) && !this.scenery.between(w.x, w.y, w.z, c.x, c.y + 0.7, c.z) && !(soon && this.scenery.between(w.x, w.y, w.z, soon[0], soon[2] + 0.9, -soon[1]));
+  }
+
   /** Le passage suivant : une place devant la voiture, qui la voit arriver, et pas celle du dernier tour. */
   private nextShot(c: Subject): void {
     const random = seeded(Math.imul(this.seed, 0x9e3779b1) + Math.imul(++this.passes, 0x85ebca6b));
@@ -196,16 +208,24 @@ export class CameraRig {
         total += v;
         return v;
       });
-      if (total <= 0) continue;
-      let at = random() * total;
-      spot = weight.findIndex((v) => v > 0 && (at -= v) <= 0);
-      if (spot < 0) spot = weight.findIndex((v) => v > 0);
+      while (total > 1e-9) {
+        let at = random() * total, j = weight.findIndex((v) => v > 0 && (at -= v) <= 0);
+        if (j < 0) j = weight.findIndex((v) => v > 0);
+        if (this.inTheOpen(s.spots[j], c, coming[0])) {
+          spot = j;
+          break;
+        }
+        total -= weight[j];
+        weight[j] = 0;
+        if (!weight.some((v) => v > 0)) break;
+      }
+      if (spot < 0) continue;
       chosen = i;
       break;
     }
     if (spot < 0) {
       // Personne ne la voit : au moins, pas la même place.
-      const elsewhere = (w: Spot): boolean => !here || Math.hypot(w.x - here.x, w.z - here.z) > 3;
+      const elsewhere = (w: Spot): boolean => !this.isBuried(w) && (!here || Math.hypot(w.x - here.x, w.z - here.z) > 3);
       chosen = (ranked.find(({ i }) => this.stations[i].spots.some(elsewhere)) ?? ranked[0]).i;
       spot = Math.max(this.stations[chosen].spots.findIndex(elsewhere), 0);
     }
@@ -216,6 +236,7 @@ export class CameraRig {
     const w = s.spots[spot], room = Math.min(0.35 * w.off, 0.6);
     this.spot = { ...w, x: w.x + room * (random() - 0.5), z: w.z + room * (random() - 0.5), y: w.y + 0.25 * Math.min(w.height, 1) * (random() - 0.5) };
     this.spot.y = Math.max(this.spot.y, this.groundAt(this.spot.x, this.spot.z) + 0.4);
+    if (this.scenery?.inside(this.spot.x, this.spot.y, this.spot.z)) Object.assign(this.spot, { x: w.x, y: w.y, z: w.z });
     this.operator.take(random, c, this.spot, this.camera.aspect);
     this.shotTime = this.leaving = this.hidden = 0;
   }

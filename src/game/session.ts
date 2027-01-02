@@ -15,6 +15,7 @@ import type { MapKey } from './maps.ts';
 import { Statics } from './physics/statics.ts';
 import { clamp } from './physics/linear.ts';
 import { CameraRig, type CameraMode } from './render/cameras.ts';
+import { Scenery } from './render/scenery.ts';
 import { CarView } from './render/carView.ts';
 import { Effects } from './render/effects.ts';
 import type { GameGarage } from './render/garage.ts';
@@ -224,6 +225,7 @@ export class Session {
     await models;
     const statics = new Statics(this.map);
     this.rig = new CameraRig(this.camera, this.map, statics, this.physics[0]);
+    this.rig.scenery = new Scenery(this.mapScene.root);
     // D'autres prises à chaque partie ; les mêmes pour une capture (`?fixe`).
     if (!FIXED) this.rig.seed = Math.floor(Math.random() * 2 ** 31);
     setups.forEach((c, k) => {

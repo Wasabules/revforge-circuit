@@ -8,6 +8,7 @@ import type { GameMap } from '../src/maps/types.ts';
 import { Statics } from '../src/game/physics/statics.ts';
 import { groundSample } from '../src/game/physics/wheelGround.ts';
 import { CameraRig } from '../src/game/render/cameras.ts';
+import { Scenery } from '../src/game/render/scenery.ts';
 import { CAR, SNAPSHOT_SIZE, carAt } from '../src/game/sim/protocol.ts';
 import { createTestMap } from '../src/game/testMap.ts';
 import { library } from './jeu-outils.ts';
@@ -118,4 +119,31 @@ test('au tour suivant, le même endroit se filme autrement ; la même graine red
     const same = starts[i].at.distanceTo(starts[j].at) < 0.01 && Math.abs(starts[i].fov - starts[j].fov) < 0.1;
     expect(same).toBe(false);
   }
+});
+
+test('ne se plante pas dans la roche dessinée, et rien de dessiné ne lui cache la voiture', () => {
+  // Une butte de 4 m, pleine, et un pont au-dessus d'un autre endroit ; le décor est tourné et décalé, comme celui d'une carte.
+  const root = new THREE.Group(), box = (w: number, h: number, d: number, x: number, y: number, z: number): THREE.Mesh => {
+    const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), new THREE.MeshBasicMaterial());
+    m.position.set(x, y, z);
+    root.add(m);
+    return m;
+  };
+  box(200, 0.2, 200, 0, -0.1, 0);
+  box(10, 4, 10, 20, 2, 0);
+  box(10, 0.5, 10, -20, 6, 0);
+  box(4, 3, 0.2, 0, 1.5, 30).material = new THREE.MeshBasicMaterial({ transparent: true });
+  box(3, 2, 3, -20, 1, 30).scale.x = -1;
+  root.rotation.y = 0.4;
+  root.position.set(100, 7, -50);
+  const scenery = new Scenery(root), at = (x: number, y: number, z: number): [number, number, number] => new THREE.Vector3(x, y, z).applyMatrix4(root.matrixWorld).toArray();
+  root.updateMatrixWorld(true);
+  expect(scenery.inside(...at(0, 1, 0)), 'à l’air libre').toBe(false);
+  expect(scenery.inside(...at(20, 1, 0)), 'dans la butte').toBe(true);
+  expect(scenery.inside(...at(20, 4.2, 0)), 'au ras de la butte').toBe(true);
+  expect(scenery.inside(...at(20, 5, 0)), 'sur la butte').toBe(false);
+  expect(scenery.inside(...at(-20, 1, 0)), 'sous le pont').toBe(false);
+  expect(scenery.inside(...at(-20, 1, 30)), 'dans un volume en miroir').toBe(true);
+  expect(scenery.between(...at(0, 1, 0), ...at(40, 1, 0)), 'derrière la butte').toBe(true);
+  expect(scenery.between(...at(0, 1, 0), ...at(0, 1, 50)), 'à travers une vitre').toBe(false);
 });
