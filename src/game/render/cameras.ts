@@ -2,11 +2,13 @@
 // quand elle saute : l'écoute fait alors un fondu au lieu de traverser l'espace.
 import * as THREE from 'three';
 import type { GameMap, Route } from '../../maps/types.ts';
+import type { V3 } from '../../cars/kit/vec.ts';
 import { isTwoWheeler, type CarPhysics } from '../../cars/physics.ts';
 import { clamp } from '../physics/linear.ts';
 import type { Statics } from '../physics/statics.ts';
 import { groundSample } from '../physics/wheelGround.ts';
 import { CAR, WHEEL, carAt, wheelAt } from '../sim/protocol.ts';
+import { Operator, seeded, type Spot, type Subject } from './operator.ts';
 
 export const CAMERAS = ['chase', 'hood', 'cabin', 'trackside', 'drone', 'suspension'] as const;
 export type CameraMode = (typeof CAMERAS)[number];
@@ -31,6 +33,20 @@ class Smooth {
   }
 }
 
+/** Un endroit de la route d'où l'on filme : plusieurs places possibles, des deux côtés, de près, de loin, accroupi ou perché. */
+interface Station {
+  /** L'abscisse le long de la route (m). */
+  along: number;
+  x: number;
+  z: number;
+  spots: Spot[];
+  /** La place du dernier passage. */
+  last: number;
+}
+/** Une prise dure au moins cela (s), sauf si la voiture est sortie du cadre. */
+const SHORTEST = 1.5;
+const FARTHEST = 240;
+
 export class CameraRig {
   mode: CameraMode = 'chase';
   /** La roue de la caméra de suspension. */
@@ -49,8 +65,20 @@ export class CameraRig {
   private readonly roll = new Smooth();
   private droneYaw = new Smooth();
   private readonly dronePosition = new THREE.Vector3();
-  private readonly posts: THREE.Vector3[] = [];
-  private post = -1;
+  /** Le bord de piste : où filmer, d'où l'on filme, et qui tient la caméra. Une autre graine, d'autres prises. */
+  seed = 1;
+  private readonly stations: Station[] = [];
+  private readonly lineAlong: number[] = [];
+  private station = -1;
+  private spot: Spot | null = null;
+  private readonly operator = new Operator();
+  private readonly subject: Subject;
+  private readonly euler = new THREE.Euler(0, 0, 0, 'YXZ');
+  private passes = 0;
+  private shotTime = 0;
+  private leaving = 0;
+  private hidden = 0;
+  private looks = 0;
   private shake = 0;
   private shakeTime = 0;
   private turns = 0;
@@ -74,52 +102,177 @@ export class CameraRig {
     private readonly physics: CarPhysics,
   ) {
     this.bike = isTwoWheeler(physics.body);
-    if (map.routes[0]) this.placePosts(map.routes[0]);
+    this.subject = { x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, length: physics.length, width: physics.width, height: physics.height };
+    if (map.routes[0]) this.placeStations(map.routes[0]);
   }
 
   /**
-   * Les poteaux du bord de piste, tous les 130 m environ : du côté et à la distance d'où l'on voit le plus de route, ni derrière un mur, ni derrière
-   * un talus, ni au fond d'un ravin.
+   * D'où filmer, tous les 60 à 130 m : des places d'où l'on voit la route, ni derrière un mur, ni derrière un talus, ni au fond d'un ravin. On en garde
+   * plusieurs par endroit : au passage suivant, la caméra sera ailleurs.
    */
-  private placePosts(route: Route): void {
-    const { line, halfWidth, closed } = route;
-    const n = line.length;
-    let since = 100, side = 1;
-    for (let k = 0; k < n - (closed ? 0 : 1); k++) {
+  private placeStations(route: Route): void {
+    const { line, closed } = route;
+    const n = line.length, random = seeded(n);
+    let since = 1e9, gap = 0, along = 0;
+    for (let k = 0; k < n; k++) {
+      this.lineAlong.push(along);
       const p = line[k], q = line[(k + 1) % n];
       const l = Math.hypot(q[0] - p[0], q[1] - p[1]);
+      along += l;
       since += l;
-      if (since < 130 || l < 1e-6) continue;
-      since = 0;
-      side = -side;
-      const nx = -(q[1] - p[1]) / l, ny = (q[0] - p[0]) / l;
-      let best = 0.5, at: THREE.Vector3 | null = null;
-      // Sous une voûte, le poteau se serre contre le mur.
-      for (const s of [side, -side]) for (const off of this.ceilingAt(p[0], p[1]) < Infinity ? [0.55] : [6.5, 4, 2.2]) {
-        const d = s * (halfWidth[k] + off);
-        const x = p[0] + nx * d, y = p[1] + ny * d;
-        const ground = this.map.ground(x, y, this.sample).height;
-        const z = Math.max(ground + 1.9, p[2] + 1.7);
-        // Trop au-dessus de son sol, la caméra flotterait.
-        if (z - ground > 6 || ground - p[2] > 5) continue;
-        let seen = 0, total = 0;
-        for (let o = -20; o <= 20; o += 4) {
-          const r = line[closed ? (k + o + n) % n : Math.max(0, Math.min(n - 1, k + o))];
-          total++;
-          const dx = r[0] - x, dy = r[1] - y, dz = r[2] + 0.7 - z;
-          if (this.statics.clearShare(x, y, z, dx, dy, dz, 0.1) < 0.97) continue;
-          let free = true;
-          for (let i = 1; i < 8 && free; i++) free = this.map.ground(x + (dx * i) / 8, y + (dy * i) / 8, this.sample).height < z + (dz * i) / 8 + 0.1;
-          if (free) seen++;
-        }
-        const score = seen / total + (s === side ? 0.04 : 0) + off * 0.008;
-        if (score > best) {
-          best = score;
-          at = new THREE.Vector3(x, z, -y);
+      if (since < gap || l < 1e-6 || (!closed && k === n - 1)) continue;
+      const spots: Spot[] = [], covered = this.ceilingAt(p[0], p[1]) < Infinity;
+      // Sous une voûte, la caméra se serre contre le mur.
+      for (const side of [-1, 1]) for (const off of covered ? [0.55] : [1.6 + random(), 4 + 2 * random(), 8 + 7 * random()]) {
+        for (const up of covered || off < 3 ? [0.6 + 1.3 * random()] : [0.5 + 0.5 * random(), off < 7 ? 1.6 + 0.5 * random() : 2.2 + 2.2 * random()]) {
+          // Jamais tout à fait en face du même point de la route.
+          const m = closed ? (k + Math.round(4 * random() - 2) + n) % n : clamp(k + Math.round(4 * random() - 2), 0, n - 2);
+          const spot = this.spotAt(route, m, side, off, up);
+          if (spot) spots.push(spot);
         }
       }
-      if (at) this.posts.push(at);
+      if (!spots.length) continue;
+      this.stations.push({ along: this.lineAlong[k], x: p[0], z: -p[1], spots, last: -1 });
+      since = 0;
+      gap = 60 + 70 * random();
     }
+    this.lineAlong.push(along);
+  }
+
+  /** La place à `off` mètres du bord de la route, si l'on y voit au moins la moitié des cent mètres autour. */
+  private spotAt({ line, halfWidth, closed }: Route, k: number, side: number, off: number, up: number): Spot | null {
+    const n = line.length, p = line[k], q = line[(k + 1) % n], l = Math.hypot(q[0] - p[0], q[1] - p[1]);
+    if (l < 1e-6) return null;
+    const d = side * (halfWidth[k] + off), x = p[0] - ((q[1] - p[1]) / l) * d, y = p[1] + ((q[0] - p[0]) / l) * d;
+    const ground = this.map.ground(x, y, this.sample).height;
+    const z = Math.max(ground + up, p[2] + Math.min(up, 1.2));
+    // Trop au-dessus de son sol, la caméra flotterait.
+    if (z - ground > 6 || ground - p[2] > 5 || z > this.ceilingAt(x, y) - 0.3) return null;
+    let seen = 0, total = 0;
+    for (let o = -20; o <= 20; o += 4) {
+      const r = line[closed ? (k + o + n) % n : clamp(k + o, 0, n - 1)];
+      total++;
+      if (this.sees(x, y, z, r[0], r[1], r[2] + 0.7)) seen++;
+    }
+    return seen / total > 0.5 ? { x, y: z, z: -y, height: z - ground, side, off, seen: seen / total } : null;
+  }
+
+  /** Ni mur ni relief entre deux points (repère de la carte). */
+  private sees(x: number, y: number, z: number, tx: number, ty: number, tz: number): boolean {
+    const dx = tx - x, dy = ty - y, dz = tz - z;
+    if (this.statics.clearShare(x, y, z, dx, dy, dz, 0.1) < 0.97) return false;
+    for (let i = 1; i < 8; i++) if (this.map.ground(x + (dx * i) / 8, y + (dy * i) / 8, this.sample).height > z + (dz * i) / 8 + 0.1) return false;
+    return true;
+  }
+  private spotSees(s: Spot, c: Subject): boolean {
+    return this.sees(s.x, -s.z, s.y, c.x, -c.z, c.y + 0.3);
+  }
+
+  /** Le passage suivant : une place devant la voiture, qui la voit arriver, et pas celle du dernier tour. */
+  private nextShot(c: Subject): void {
+    const random = seeded(Math.imul(this.seed, 0x9e3779b1) + Math.imul(++this.passes, 0x85ebca6b));
+    for (let i = 0; i < 3; i++) random();
+    const speed = Math.hypot(c.vx, c.vz);
+    const ahead = clamp(speed * (1.2 + 1.3 * random()), 26, 205);
+    const before = this.station, side = this.spot?.side ?? 0, here = before >= 0 ? this.spot : null;
+    const nearest = (far: (s: Station) => number, count: number): { i: number; far: number }[] =>
+      this.stations.map((s, i) => ({ i, far: far(s) + (i === before ? 60 : 0) })).sort((a, b) => a.far - b.far).slice(0, count);
+    // Devant elle ; à défaut, en ville, n'importe où d'où on la voit.
+    const ranked = [...nearest((s) => this.farFrom(s, c, speed, ahead), 4), ...nearest((s) => Math.hypot(s.x - c.x, s.z - c.z), 6)];
+    const coming = this.comingUp(c, speed);
+    let chosen = ranked[0].i, spot = -1;
+    for (const { i } of ranked) {
+      const s = this.stations[i];
+      let total = 0;
+      const weight = s.spots.map((w, j) => {
+        if (Math.hypot(w.x - c.x, w.z - c.z) > 0.9 * FARTHEST || (here && Math.hypot(w.x - here.x, w.z - here.z) < 3) || !this.spotSees(w, c)) return 0;
+        // Trop près d'une voiture très rapide, personne ne la suit ; et une caméra qui la perdrait derrière un mur aussitôt ne sert à rien.
+        const room = clamp(Math.hypot(w.x - s.x, w.z - s.z) / (0.08 * speed + 0.1), 0, 1);
+        let kept = 1;
+        for (const soon of coming) if (this.sees(w.x, -w.z, w.y, soon[0], soon[1], soon[2] + 0.7)) kept++;
+        const v = w.seen * (j === s.last ? 0.02 : 1) * (w.side === side ? 0.6 : 1) * room ** 3 * (kept / 3) ** 3;
+        total += v;
+        return v;
+      });
+      if (total <= 0) continue;
+      let at = random() * total;
+      spot = weight.findIndex((v) => v > 0 && (at -= v) <= 0);
+      if (spot < 0) spot = weight.findIndex((v) => v > 0);
+      chosen = i;
+      break;
+    }
+    if (spot < 0) {
+      // Personne ne la voit : au moins, pas la même place.
+      const elsewhere = (w: Spot): boolean => !here || Math.hypot(w.x - here.x, w.z - here.z) > 3;
+      chosen = (ranked.find(({ i }) => this.stations[i].spots.some(elsewhere)) ?? ranked[0]).i;
+      spot = Math.max(this.stations[chosen].spots.findIndex(elsewhere), 0);
+    }
+    const s = this.stations[chosen];
+    s.last = spot;
+    this.station = chosen;
+    // À un pas près, jamais au même endroit.
+    const w = s.spots[spot], room = Math.min(0.35 * w.off, 0.6);
+    this.spot = { ...w, x: w.x + room * (random() - 0.5), z: w.z + room * (random() - 0.5), y: w.y + 0.25 * Math.min(w.height, 1) * (random() - 0.5) };
+    this.spot.y = Math.max(this.spot.y, this.groundAt(this.spot.x, this.spot.z) + 0.4);
+    this.operator.take(random, c, this.spot, this.camera.aspect);
+    this.shotTime = this.leaving = this.hidden = 0;
+  }
+
+  /** De combien cet endroit s'écarte de celui qu'on cherche, `ahead` mètres devant la voiture, le long de la route si elle y est. */
+  private farFrom(s: Station, c: Subject, speed: number, ahead: number): number {
+    if (this.lineIndex < 0 || speed < 2) return Math.hypot(s.x - c.x - c.vx * 0.8, s.z - c.z - c.vz * 0.8);
+    const { line, closed } = this.map.routes[0], whole = this.lineAlong[line.length];
+    let d = this.wayOf(c) * (s.along - this.lineAlong[this.lineIndex]);
+    if (closed) d = ((d % whole) + whole) % whole;
+    return d < 0 ? 1e4 - d : Math.abs(d - ahead);
+  }
+  /** Où la route aura mené la voiture dans une seconde, puis deux ; rien si elle n'y est pas. */
+  private comingUp(c: Subject, speed: number): V3[] {
+    if (this.lineIndex < 0 || speed < 2) return [[c.x, -c.z, c.y], [c.x, -c.z, c.y]];
+    const { line, closed } = this.map.routes[0], n = line.length, way = this.wayOf(c), points: V3[] = [];
+    let k = this.lineIndex, gone = 0;
+    for (const wanted of [speed, 2 * speed]) {
+      for (let i = 0; i < n && gone < wanted; i++) {
+        const next = k + way;
+        if (!closed && (next < 0 || next >= n)) break;
+        const to = (next + n) % n;
+        gone += Math.hypot(line[to][0] - line[k][0], line[to][1] - line[k][1]);
+        k = to;
+      }
+      points.push(line[k]);
+    }
+    return points;
+  }
+  /** Le sens où elle prend la route. */
+  private wayOf(c: Subject): 1 | -1 {
+    const { line, closed } = this.map.routes[0], n = line.length, k = closed ? this.lineIndex : Math.min(this.lineIndex, n - 2), p = line[k], q = line[(k + 1) % n];
+    return (q[0] - p[0]) * c.vx - (q[1] - p[1]) * c.vz >= 0 ? 1 : -1;
+  }
+  private lineIndex = -1;
+  /** Où la voiture en est sur la route ; −1 : elle en est loin. */
+  private locate(c: Subject): void {
+    const { line } = this.map.routes[0];
+    let best = 45 * 45;
+    this.lineIndex = -1;
+    for (let i = 0; i < line.length; i++) {
+      const dx = line[i][0] - c.x, dy = -line[i][1] - c.z, d = dx * dx + dy * dy;
+      if (d < best) {
+        best = d;
+        this.lineIndex = i;
+      }
+    }
+  }
+
+  /** Faut-il passer à la caméra suivante ? */
+  private finished(c: Subject, w: Spot, dt: number): boolean {
+    this.shotTime += dt;
+    const dx = c.x - w.x, dz = c.z - w.z, distance = Math.hypot(dx, dz);
+    const away = dx * c.vx + dz * c.vz > 0;
+    this.leaving = away ? this.leaving + dt : 0;
+    if (this.looks++ % 6 === 0) this.hidden = this.spotSees(w, c) ? 0 : this.hidden + 6 * dt;
+    if (this.operator.gone && this.shotTime > 0.8) return true;
+    if (this.shotTime < SHORTEST) return false;
+    return distance > FARTHEST || this.hidden > 0.7 || (away && distance > 22 && (this.leaving > this.operator.hold || this.operator.share < 0.05));
   }
 
   setMode(mode: CameraMode): void {
@@ -138,7 +291,7 @@ export class CameraRig {
   }
   jump(): void {
     this.cut = true;
-    this.post = -1;
+    this.station = -1;
   }
   /** Un choc : la caméra le ressent (Δv de la caisse, m/s). */
   hit(impact: number): void {
@@ -261,30 +414,24 @@ export class CameraRig {
       this.attach(p, q, s[0] + hx + 0.09, s[1] + hy, s[2] + hz, wantYaw, -0.06 + wantPitch);
       cam.fov = 64;
       near = 0.04;
-    } else if (mode === 'trackside' && this.posts.length) {
-      let best = 0, distance = Infinity;
-      // On vise un peu devant : le poteau vers lequel la voiture arrive.
-      const px = p.x + vx * 0.8, pz = p.z - vy * 0.8;
-      this.posts.forEach((w, i) => {
-        const d = Math.hypot(w.x - px, w.z - pz);
-        if (d < distance) {
-          best = i;
-          distance = d;
-        }
-      });
-      const current = this.post >= 0 ? Math.hypot(this.posts[this.post].x - p.x, this.posts[this.post].z - p.z) : Infinity;
-      if (this.post < 0 || (best !== this.post && (current > 1.35 * distance + 12 || current > 140))) {
+    } else if (mode === 'trackside' && this.stations.length) {
+      const c = this.subject;
+      c.x = p.x;
+      c.y = p.y - ph.offset[2];
+      c.z = p.z;
+      c.vx = vx;
+      c.vy = vz;
+      c.vz = -vy;
+      if (this.station < 0 || !this.spot || this.finished(c, this.spot, dt)) {
         switched = true;
-        this.post = best;
-      }
-      cam.position.copy(this.posts[this.post]);
-      this.target.set(p.x, p.y + 0.2, p.z);
+        this.locate(c);
+        this.nextShot(c);
+      } else this.operator.update(c, this.spot, cam.aspect, dt);
+      const w = this.spot!, by = this.operator;
+      cam.position.set(w.x, w.y, w.z);
       cam.up.copy(UP);
-      cam.lookAt(this.target);
-      const d = Math.max(cam.position.distanceTo(this.target), 2);
-      const fov = clamp((2 * Math.atan((Math.max(ph.length, 2.8) * 1.5) / d) * 180) / Math.PI, 7, 62);
-      if (switched) this.fov.set(fov);
-      cam.fov = this.fov.to(fov, 0.3, dt);
+      cam.quaternion.setFromEuler(this.euler.set(by.pitch + by.shakePitch, by.yaw + by.shakeYaw, by.roll));
+      cam.fov = (by.fov * 180) / Math.PI;
     } else if (mode === 'drone' || mode === 'trackside') {
       const heading = this.unwrap(Math.atan2(-f.z, f.x), jumped);
       if (jumped) this.droneYaw.set(heading);
@@ -340,7 +487,8 @@ export class CameraRig {
       near = 0.06;
     }
     // Un choc secoue l'image, et passe en un tiers de seconde.
-    if (this.shake > 0.002) {
+    // Au bord de la piste, la caméra n'est pas dans la voiture.
+    if (this.shake > 0.002 && mode !== 'trackside') {
       this.shakeTime += dt;
       const t = this.shakeTime * 34, s = this.shake * (this.interior ? 0.5 : 1);
       cam.position.x += s * 0.16 * Math.sin(t * 1.1);

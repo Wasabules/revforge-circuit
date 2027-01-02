@@ -49,11 +49,6 @@ export function rounded(points = 8193): Float32Array<ArrayBuffer> {
   }
   return curve;
 }
-/**
- * L'oreille rejoint la caméra en trois images au lieu d'une : elles n'arrivent pas à intervalle régulier, et une oreille qui s'arrête entre deux fait
- * trembler la note du Doppler. À vitesse constante, elle suit à la bonne vitesse, 35 ms derrière.
- */
-const GLIDE = 3;
 /** À l'accueil : trois voix (celle qui est là ou qui vient, celles qui s'en vont), et la part du volume que garde une voiture qui a pris sa place : on
  *  reste longtemps devant elle. */
 const GUESTS = 3, SETTLED = 0.55;
@@ -498,7 +493,7 @@ export class GameSound {
   }
 
   /** Où est l'oreille : la caméra du tunnel, face à une voiture posée en `x`, `y`, `z` (three.js), droit devant elle. */
-  hear(guest: Guest, x: number, y: number, z: number, camera: THREE.PerspectiveCamera, seconds: number): void {
+  hear(guest: Guest, x: number, y: number, z: number, camera: THREE.PerspectiveCamera, time: number): void {
     const s = this.slots[this.guests.indexOf(guest)];
     if (!s || !guest.ready || this.state !== 'on') return;
     this.look.set(0, 0, -1).applyQuaternion(camera.quaternion);
@@ -508,7 +503,8 @@ export class GameSound {
       position: [p.x - x, z - p.z, p.y - y],
       forward: [this.look.x, -this.look.z, this.look.y],
       up: [this.up.x, -this.up.z, this.up.y],
-      seconds: s.jump ? 0 : seconds * GLIDE,
+      seconds: s.jump ? 0 : 1 / 60,
+      time,
     });
     this.reflect(s, Math.hypot(p.x - x, p.y - y, p.z - z), 1);
     this.refine(s, 0);
@@ -641,8 +637,11 @@ export class GameSound {
     }
   }
 
-  /** À chaque image : l'auditeur est la caméra, dans le repère de chaque voiture entendue. `seconds` nul : un saut. `cabin` : elle est au volant. */
-  listen(view: Float64Array, camera: THREE.PerspectiveCamera, seconds: number, cut: boolean, cabin = false): void {
+  /**
+   * À chaque image : l'auditeur est la caméra, dans le repère de chaque voiture entendue. `time` : la date de ce que montre l'image (s) ; le son suit le
+   * trajet à sa propre horloge, et la note du Doppler ne tremble pas. `cabin` : elle est au volant.
+   */
+  listen(view: Float64Array, camera: THREE.PerspectiveCamera, time: number, cut: boolean, cabin = false): void {
     if (this.state !== 'on') return;
     this.choose(view, camera.position);
     this.watch();
@@ -665,7 +664,8 @@ export class GameSound {
         position: [rel.x + p.offset[0], -rel.z + p.offset[1], rel.y + p.offset[2]],
         forward: [look.x, -look.z, look.y],
         up: [up.x, -up.z, up.y],
-        seconds: cut || s.jump ? 0 : seconds * GLIDE,
+        seconds: cut || s.jump ? 0 : 1 / 60,
+        time,
       });
       // Une voiture dans le tunnel y résonne, et s'entend encore, moins, depuis sa sortie.
       const shut = cabin && !isOpen(this.physics[0].body);

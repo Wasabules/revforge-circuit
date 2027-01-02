@@ -13,6 +13,10 @@ export class SimClient {
   private readonly ring: Float64Array[] = [];
   private offset = NaN;
   private shown = 0;
+  /** L'horloge de ce qu'on montre (s) : elle avance du temps que l'image a fait avancer, au ralenti comme en temps réel, et s'arrête avec la partie. */
+  clock = 1;
+  /** De combien elle vient d'avancer. */
+  advanced = 0;
   private readonly q = [0, 0, 0, 1];
   /** L'état interpolé : la même disposition qu'un instantané (sans étincelles ni objets). */
   readonly view = new Float64Array(SNAPSHOT_SIZE);
@@ -132,6 +136,10 @@ export class SimClient {
       // Jamais en arrière, sauf au changement de partie.
       if (time < this.shown && this.shown - time < 0.1) time = this.shown;
     }
+    // Une autre partie, ou un trou : l'horloge saute, et l'oreille repart de là.
+    const since = scale > 0 && this.shown > 0 ? (time - this.shown) / scale : 0;
+    this.advanced = since >= 0 && since < 0.5 ? since : 0;
+    this.clock += this.shown > 0 && this.advanced === since ? since : 1;
     this.shown = time;
     let k = n - 1;
     while (k > 0 && this.ring[k - 1][HEAD.time] > time) k--;
