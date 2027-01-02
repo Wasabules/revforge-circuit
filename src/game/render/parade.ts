@@ -556,10 +556,10 @@ export class Parade {
     this.tunnel.wave(a?.x ?? 0, 0.9 * coming);
     this.aim(dt, stage);
     // L'oreille est la caméra.
-    for (const o of this.actors) if (o.voice) this.sound.hear(o.voice, o.holder.position.x, o.holder.position.y, o.holder.position.z, this.camera, dt);
+    for (const o of this.actors) if (o.voice) this.sound.hear(o.voice, o.holder.position.x, o.holder.position.y, o.holder.position.z, this.camera, 1 + this.time);
     for (const o of this.lost) {
       const bend = this.tunnel.at(o.x);
-      if (o.x < SILENT) this.sound.hear(o.voice!, o.x, bend.y, bend.z, this.camera, dt);
+      if (o.x < SILENT) this.sound.hear(o.voice!, o.x, bend.y, bend.z, this.camera, 1 + this.time);
       else this.sound.drop(o.voice!);
     }
     this.lost = this.lost.filter((o) => o.x < SILENT);

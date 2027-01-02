@@ -15,6 +15,7 @@ import type { MapKey } from './maps.ts';
 import { Statics } from './physics/statics.ts';
 import { clamp } from './physics/linear.ts';
 import { CameraRig, type CameraMode } from './render/cameras.ts';
+import { Scenery } from './render/scenery.ts';
 import { CarView } from './render/carView.ts';
 import { Effects } from './render/effects.ts';
 import type { GameGarage } from './render/garage.ts';
@@ -224,6 +225,9 @@ export class Session {
     await models;
     const statics = new Statics(this.map);
     this.rig = new CameraRig(this.camera, this.map, statics, this.physics[0]);
+    this.rig.scenery = new Scenery(this.mapScene.root);
+    // D'autres prises à chaque partie ; les mêmes pour une capture (`?fixe`).
+    if (!FIXED) this.rig.seed = Math.floor(Math.random() * 2 ** 31);
     setups.forEach((c, k) => {
       const paints = paintsOf(c.body, this.physics[k].style);
       const view = new CarView(this.physics[k], garage, paints[(c.paint ?? 0) % paints.length], k === 0 ? 0 : 1, 2);
@@ -458,7 +462,8 @@ export class Session {
     this.cars[0].model.state.inside = this.rig.interior && v[carAt(0) + CAR.fallen] === 0;
     this.frameCars(simDt);
     if (this.rig.mode === 'cabin') this.rig.eye = this.cars[0].eye();
-    const cut = this.rig.update(v, 0, this.paused ? 0 : dt, this.controls.look);
+    // La caméra avance du temps que montre l'image, pas de celui de l'écran : sans cela, elle et la voiture tremblent l'une par rapport à l'autre.
+    const cut = this.rig.update(v, 0, this.paused ? 0 : Math.min(this.client.advanced, 0.1), this.controls.look);
     // La carrosserie en fantôme : la caméra de suspension, ou à la demande.
     const wantGhost = this.rig.mode === 'suspension' ? 0.9 : this.ghost ? 0.85 : 0;
     if (Math.abs(wantGhost - this.ghostAmount) > 0.004) {
@@ -481,7 +486,7 @@ export class Session {
     if (cut) this.pipeline.cut();
     this.pipeline.render(this.scene, this.camera, this.boxes);
     this.gpu.submitted();
-    if (!this.paused) this.sound.listen(v, this.camera, dt, cut, this.rig.interior);
+    if (!this.paused) this.sound.listen(v, this.camera, this.client.clock, cut, this.rig.interior);
     this.vibrate(v, now);
     this.hud.update(v, this.physics[0], { camera: this.cameraLabel(), wheel: this.rig.mode === 'suspension' ? this.rig.wheel : null, bike: isTwoWheeler(this.physics[0].body), mode: `mode.${this.settings.shiftMode}` as TextKey, slow: this.slow, clutch: this.waitsClutch(v), forces: this.forces, touch: this.controls.source === 'touch' }, now);
     this.work.add(performance.now() - t0);
