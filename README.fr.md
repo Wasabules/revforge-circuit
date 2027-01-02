@@ -6,7 +6,7 @@
 
 **[Jouer dans le navigateur](https://wasabules.github.io/revforge-circuit/)** (avec le son, de préférence au casque et à la manette).
 
-![Une compacte rouge dans la spéciale en forêt](docs/images/forest.jpg)
+![Six scènes du jeu : la corniche, la ville la nuit, la vue de la suspension, une Formule 1, une moto et la berline à 500 km/h](docs/images/scenes.jpg)
 
 C'est la démo jouable de la bibliothèque Revforge. Il n'y a ni fichier de modèle, ni texture, ni image : les voitures, les routes, les arbres et le ciel sont faits de code. Aucun bruit de moteur ou de pneu n'est enregistré non plus : il vient, échantillon par échantillon, du modèle qui fait avancer la voiture. Seules la musique et les deux polices de l'interface sont des fichiers.
 
