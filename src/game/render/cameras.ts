@@ -46,6 +46,8 @@ interface Station {
 /** Une prise dure au moins cela (s), sauf si la voiture est sortie du cadre. */
 const SHORTEST = 1.5;
 const FARTHEST = 240;
+/** Ce que vaut une place juste après une autre : du même côté, à la même distance et à la même hauteur, ce serait le même passage. */
+const novelty = (w: Spot, last: Spot): number => (w.side !== last.side ? 1 : Math.abs(w.off - last.off) < 4 && Math.abs(w.height - last.height) < 1.2 ? 0.08 : 0.4);
 
 export class CameraRig {
   mode: CameraMode = 'chase';
@@ -174,7 +176,7 @@ export class CameraRig {
     for (let i = 0; i < 3; i++) random();
     const speed = Math.hypot(c.vx, c.vz);
     const ahead = clamp(speed * (1.2 + 1.3 * random()), 26, 205);
-    const before = this.station, side = this.spot?.side ?? 0, here = before >= 0 ? this.spot : null;
+    const before = this.station, here = before >= 0 ? this.spot : null;
     const nearest = (far: (s: Station) => number, count: number): { i: number; far: number }[] =>
       this.stations.map((s, i) => ({ i, far: far(s) + (i === before ? 60 : 0) })).sort((a, b) => a.far - b.far).slice(0, count);
     // Devant elle ; à défaut, en ville, n'importe où d'où on la voit.
@@ -190,7 +192,7 @@ export class CameraRig {
         const room = clamp(Math.hypot(w.x - s.x, w.z - s.z) / (0.08 * speed + 0.1), 0, 1);
         let kept = 1;
         for (const soon of coming) if (this.sees(w.x, -w.z, w.y, soon[0], soon[1], soon[2] + 0.7)) kept++;
-        const v = w.seen * (j === s.last ? 0.02 : 1) * (w.side === side ? 0.6 : 1) * room ** 3 * (kept / 3) ** 3;
+        const v = w.seen * (j === s.last ? 0.02 : 1) * (here ? novelty(w, here) : 1) * room ** 3 * (kept / 3) ** 3;
         total += v;
         return v;
       });
